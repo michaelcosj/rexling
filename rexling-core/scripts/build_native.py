@@ -90,7 +90,10 @@ def main():
         network_env.update({"GOOS":"android", "GOARCH":"arm64", "CGO_ENABLED":"1", "CC":str(compiler), "CGO_LDFLAGS":"-Wl,-z,max-page-size=16384"})
         run(["go", "build", "-mod=readonly", "-trimpath", "-buildmode=c-shared", "-ldflags=-s -w", "-o", network_prefix / "librex_network.so", "."], cwd=network, env=network_env)
         env["REXLING_NETWORK_PREFIX"] = str(network_prefix)
-    run(command, cwd=source_root, env=env)
+    # The pinned Ghostty archive has no .git directory. Ignore Rexling's
+    # parent repository so its release tags cannot change Ghostty's version.
+    zig_env = dict(env, GIT_CEILING_DIRECTORIES=str(source_root.parent))
+    run(command, cwd=source_root, env=zig_env)
     env["GHOSTTY_PREFIX"] = str(prefix)
     if args.host_test:
         run([cargo, "test", "--locked", "--workspace", "--all-features", "--manifest-path", ROOT / "Cargo.toml"], cwd=ROOT, env=env)
