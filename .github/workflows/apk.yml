@@ -72,6 +72,12 @@ jobs:
       - uses: gradle/actions/setup-gradle@v6
         if: steps.sync.outputs.build == 'true'
 
+      - uses: actions/setup-go@v6
+        if: steps.sync.outputs.build == 'true'
+        with:
+          go-version-file: rexling-network/go.mod
+          cache-dependency-path: rexling-network/go.sum
+
       - uses: dtolnay/rust-toolchain@stable
         if: steps.sync.outputs.build == 'true'
         with:

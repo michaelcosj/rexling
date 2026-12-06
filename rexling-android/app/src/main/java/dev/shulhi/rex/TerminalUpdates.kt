@@ -3,19 +3,32 @@ package dev.shulhi.rex
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
+internal sealed interface TerminalUpdate {
+    data class Full(val state: AppState): TerminalUpdate
+    data class PaneFrames(val frames: Map<String,TerminalScreen>): TerminalUpdate
+}
+
 /** State is decoder-local: row deltas never cross a connection or an unknown base. */
-internal class TerminalUpdates {
+internal class TerminalUpdates(
+    private val prepareImage: (Int,Int,ByteBuffer)->android.graphics.Bitmap? = ::prepareTerminalBitmap,
+) {
     var revision: Long=0;private set
     private var state=AppState()
-    fun decode(bytes: ByteArray): AppState {
+    private val paneFrames=LinkedHashMap<String,TerminalScreen>()
+    /** Materialize the full snapshot for consumers that inspect individual packets. */
+    fun decode(bytes: ByteArray): AppState = when(val update=decodeUpdate(bytes)) {
+        is TerminalUpdate.Full -> update.state
+        is TerminalUpdate.PaneFrames -> state.copy(revision=revision,previewFrames=update.frames)
+    }
+
+    fun decodeUpdate(bytes: ByteArray): TerminalUpdate {
         require(bytes.size in 17..134217728) {"Invalid terminal packet size"}
         val data=ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
         val version=data.int
-        require(version==0x31545852 || version==0x32545852 || version==0x33545852 || version==0x34545852 || version==0x35545852) {"Unsupported terminal packet"}
+        require(version==0x31545852 || version==0x32545852 || version==0x33545852 || version==0x34545852 || version==0x35545852 || version==0x36545852 || version==0x37545852 || version==0x38545852) {"Unsupported terminal packet"}
         val nextRevision=data.long;require(nextRevision>revision)
         fun text(): String {val n=data.int;require(n>=0 && n<=data.remaining());val raw=ByteArray(n);data.get(raw);return raw.toString(Charsets.UTF_8)}
         val metadata=text()
-        var next=if(metadata.isNotEmpty()) AppState.parse(metadata,state.activity) else state.copy(previewFrames=emptyMap())
         fun readFrame(previous: TerminalScreen?): TerminalScreen? = when(val flag=data.get().toInt()) {
             0->previous
             1->null
@@ -25,6 +38,8 @@ internal class TerminalUpdates {
                 val x=data.int;val y=data.int;val fg=data.int;val bg=data.int
                 val scroll=TerminalScroll(data.long,data.long,data.long)
                 val inputFlags=if(version>=0x32545852) data.get().toInt() and 0xff else 0
+                val cursorFlags=if(version>=0x36545852) data.get().toInt() and 0xff else 1
+                require(cursorFlags in 0..7) {"Invalid cursor flags"}
                 if(flag==2) require(previous!=null && previous.columns==columns && previous.rows==rows) {"Missing terminal delta base"}
                 // RXT5: rows moved by `shift` (positive: up) before changed rows apply.
                 val shift=if(version>=0x35545852) data.short.toInt() else 0
@@ -69,8 +84,13 @@ internal class TerminalUpdates {
                 if(flag==3) require(changed==rows)
                 var above=emptyList<List<TerminalCell>>();var below=emptyList<List<TerminalCell>>()
                 if(version>=0x35545852) {
-                    val a=data.get().toInt() and 0xff;require(a<=16);above=List(a) {readRow(-1)}
-                    val b=data.get().toInt() and 0xff;require(b<=16);below=List(b) {readRow(rows)}
+                    fun overscan(old: List<List<TerminalCell>>?,row: Int): List<List<TerminalCell>> {
+                        val count=data.get().toInt() and 0xff
+                        if(count==255) {require(flag==2 && old!=null) {"Missing overscan delta base"};return old}
+                        require(count<=16)
+                        return List(count) {readRow(row)}
+                    }
+                    above=overscan(previous?.above,-1);below=overscan(previous?.below,rows)
                 }
                 var cw=8;var ch=16;var placements=emptyList<TerminalImagePlacement>()
                 if(version>=0x34545852) {
@@ -85,7 +105,9 @@ internal class TerminalUpdates {
                         require(w in 1..8192 && h in 1..8192 && n.toLong()==w.toLong()*h*4 && n<=data.remaining())
                         total+=n;require(total<=64*1024*1024)
                         val key=Pair(id,generation);require(newKeys.add(key))
-                        val bytes=ByteArray(n);data.get(bytes);images[key]=TerminalImage(id,generation,w,h,bytes)
+                        val start=data.position()
+                        images[key]=TerminalImage(id,generation,w,h,prepareImage(w,h,data))
+                        data.position(start+n)
                     }
                     val count=data.short.toInt() and 0xffff;require(count<=4096)
                     placements=List(count) {
@@ -99,21 +121,42 @@ internal class TerminalUpdates {
                         TerminalImagePlacement(image,layer,z,col,row,ox,oy,w,h,sx,sy,sw,sh)
                     }.sortedWith(compareBy({it.layer},{it.z}))
                 }
-                TerminalScreen(columns,rows,x.takeIf {it>=0},y.takeIf {it>=0},fg,bg,lines.flatten(),scroll,lines,inputFlags,placements,cw,ch,above,below)
+                var anchorX: Int?=null;var anchorY: Int?=null
+                if(version>=0x37545852) {
+                    val ax=data.int;val ay=data.int
+                    require((ax==-1 && ay==-1) || (ax in 0 until columns && ay in 0 until rows)) {"Invalid cursor anchor"}
+                    anchorX=ax.takeIf {it>=0};anchorY=ay.takeIf {it>=0}
+                }
+                TerminalScreen(columns,rows,x.takeIf {it>=0},y.takeIf {it>=0},fg,bg,lines.flatten(),scroll,lines,inputFlags,placements,cw,ch,above,below,cursorFlags and 3,cursorFlags and 4!=0,anchorX,anchorY)
             }
             else->error("Invalid terminal frame flag $flag")
         }
+        val mainFrameUnchanged=data.get(data.position())==0.toByte()
         val frame=readFrame(state.screen)
-        if(version>=0x34545852) {
+        val previews=if(version>=0x34545852) {
             val count=data.short.toInt() and 0xffff;require(count<=32)
-            val previews=mutableMapOf<String,TerminalScreen>()
-            repeat(count) {val id=text();require(id.isNotEmpty() && !previews.containsKey(id));previews[id]=readFrame(null) ?: error("Missing preview frame")}
-            next=next.copy(previewFrames=previews)
-        }
+            buildMap(count) {
+                repeat(count) {
+                    val id=text()
+                    require(id.isNotEmpty() && !containsKey(id))
+                    val previous=if(version>=0x38545852) paneFrames[id] else null
+                    put(id,readFrame(previous) ?: error("Missing preview frame"))
+                }
+            }
+        } else emptyMap()
         require(!data.hasRemaining()) {"Trailing terminal packet data"}
-        next=next.copy(revision=nextRevision,screen=frame)
-        state=next;revision=nextRevision
-        return next
+        val paneFramesOnly=metadata.isEmpty() && mainFrameUnchanged && previews.isNotEmpty()
+        if(!paneFramesOnly) {
+            val next=if(metadata.isNotEmpty()) AppState.parse(metadata,state.activity) else state
+            state=next.copy(revision=nextRevision,screen=frame,previewFrames=previews)
+        }
+        if(version>=0x38545852) for((id,screen) in previews) {
+            paneFrames.remove(id)
+            paneFrames[id]=screen
+            if(paneFrames.size>16) paneFrames.remove(paneFrames.keys.first())
+        }
+        revision=nextRevision
+        return if(paneFramesOnly) TerminalUpdate.PaneFrames(previews) else TerminalUpdate.Full(state)
     }
     /** Move rows by [shift] (positive: content moved up), re-tagging each cell's row. */
     private fun shifted(lines: List<List<TerminalCell>>,shift: Int): MutableList<List<TerminalCell>> {

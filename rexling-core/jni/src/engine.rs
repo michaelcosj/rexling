@@ -1,9 +1,9 @@
 //! One actor owns every connection and the !Send Ghostty replica.
 use anyhow::{Context, Result, ensure};
 use rex_core::{
-    control::{Control, Trace},
+    control::{Control, PROGRAM_RESUME_API_REVISION, Trace, UNDO_CLOSE_API_REVISION},
     data::{Data, Resume},
-    ghostty::{Frame, Replica},
+    ghostty::{Frame, Replica, Terminal},
     transport::Endpoint,
 };
 use serde_json::{Value, json};
@@ -11,7 +11,7 @@ use std::{
     collections::{BTreeMap,BTreeSet,VecDeque},
     future::{Future, pending},
     pin::Pin,
-    sync::{Arc, Mutex},
+    sync::{Arc, Mutex, atomic::{AtomicU64,Ordering}},
     time::Duration,
 };
 use tokio::sync::mpsc;
@@ -27,6 +27,7 @@ pub struct Shared {
     pub wire: crate::updates::WireBase,
 }
 pub struct Session {
+    latest_navigation: Arc<AtomicU64>,
     tx: mpsc::Sender<Value>,
     pub shared: Arc<Mutex<Shared>>,
     pub updates: Arc<crate::updates::Updates>,
@@ -42,6 +43,8 @@ impl Session {
             key: String::new(),
             wire: crate::updates::WireBase::default(),activity:Arc::default(),
         }));
+        let latest_navigation=Arc::new(AtomicU64::new(0));
+        let worker_navigation=latest_navigation.clone();
         let worker = shared.clone();
         let updates=Arc::new(crate::updates::Updates::default());
         let notifier=updates.clone();
@@ -52,15 +55,22 @@ impl Session {
                     .enable_all()
                     .build();
                 if let Ok(runtime) = runtime {
-                    runtime.block_on(Actor::new(worker,notifier).run(rx));
+                    let mut actor=Actor::new(worker,notifier);
+                    actor.latest_navigation=worker_navigation;
+                    runtime.block_on(actor.run(rx));
                 }
             })?;
-        Ok(Self { tx, shared, updates })
+        Ok(Self { latest_navigation, tx, shared, updates })
     }
     pub fn command(&self, value: Value) -> Result<()> {
-        self.tx
-            .try_send(value)
-            .context("terminal command queue is full or closed")
+        // Publish intent at admission, even while the actor awaits an older RPC.
+        // A refused command must not supersede work that was actually accepted.
+        let permit=self.tx.try_reserve().context("terminal command queue is full or closed")?;
+        if matches!(value["type"].as_str(),Some("block"|"session")) {
+            if let Some(id)=value["navigationId"].as_u64() {self.latest_navigation.fetch_max(id,Ordering::AcqRel);}
+        }
+        permit.send(value);
+        Ok(())
     }
     pub fn poll(&self, after: u64) -> Result<String> {
         let mut state = self
@@ -94,6 +104,29 @@ fn input_event(paste:bool,text:&str)->Value {
     else if text==SHIFT_ENTER {json!({"type":"key","payload":{"key":"enter","mods":"shift","consumed_mods":"","text":"","unshifted_codepoint":13,"composing":false,"action":"press"}})}
     else {json!({"type":"key","payload":{"key":"unidentified","mods":"","consumed_mods":"","text":text,"unshifted_codepoint":0,"composing":false,"action":"press"}})}
 }
+
+fn wheel_text(terminal: &mut Terminal, value: &Value, lines: i32) -> Result<Option<String>> {
+    let flags = terminal.input_flags()?;
+    let bytes = if flags & 1 != 0 {
+        terminal.wheel(lines > 0,
+            value["col"].as_i64().unwrap_or(0) as i32,
+            value["row"].as_i64().unwrap_or(0) as i32,
+            value["cw"].as_u64().unwrap_or(1).clamp(1, 1024) as u32,
+            value["ch"].as_u64().unwrap_or(1).clamp(1, 1024) as u32)?
+    } else if flags & 6 == 6 {
+        match (flags & 8 != 0, lines < 0) {
+            (true, true) => b"\x1bOA".to_vec(),
+            (true, false) => b"\x1bOB".to_vec(),
+            (false, true) => b"\x1b[A".to_vec(),
+            (false, false) => b"\x1b[B".to_vec(),
+        }
+    } else {
+        return Ok(None);
+    };
+    String::from_utf8(bytes.repeat(lines.unsigned_abs() as usize))
+        .map(Some)
+        .context("Legacy mouse coordinates cannot be sent as UTF-8 terminal input")
+}
 #[cfg(test)]
 mod shift_enter_tests {
     use super::*;
@@ -107,6 +140,37 @@ mod shift_enter_tests {
     }
 }
 type PreviewTask = Pin<Box<dyn Future<Output = Result<Vec<(String, Arc<Frame>)>>>>>;
+fn pane_layout(window: &Value) -> impl Iterator<Item = &Value> {
+    window["layout"].as_array().into_iter().flatten()
+}
+
+fn pane_window<'a>(windows: &'a Value, block: &str) -> Option<&'a Value> {
+    windows.as_array()?.iter().find(|window| {
+        window["blocks"].as_array().into_iter().flatten().any(|pane| pane["id"] == block)
+    })
+}
+
+fn minimized_pane<'a>(windows: &'a Value, block: &str) -> Option<(&'a Value, &'a Value)> {
+    let window = pane_window(windows, block)?;
+    let pane = pane_layout(window).find(|pane| pane["id"] == block && pane["minimized"] == true)?;
+    Some((window, pane))
+}
+
+fn visible_terminal(window: &Value) -> Option<&str> {
+    let focused = window["focused"].as_str();
+    window["blocks"].as_array()?.iter()
+        .filter_map(|pane| pane["id"].as_str())
+        .filter(|id| !pane_layout(window).any(|pane| pane["id"] == *id && pane["minimized"] == true))
+        .min_by_key(|id| (Some(*id) != focused, pane_layout(window).any(|pane| pane["id"] == *id && pane["floating"] == true)))
+}
+
+fn visible_target(windows: &Value, block: String) -> String {
+    let Some((window, _)) = minimized_pane(windows, &block) else { return block };
+    visible_terminal(window)
+        .or_else(|| windows.as_array()?.iter().find_map(visible_terminal))
+        .unwrap_or_default().to_owned()
+}
+
 fn terminal_edit_call(windows:&Value,session:&str,value:&Value)->Result<(&'static str,Value)> {
     ensure!(value["session"].as_str()==Some(session),"The selected session changed");
     let kind=value["type"].as_str().context("terminal action required")?;
@@ -123,6 +187,33 @@ fn terminal_edit_call(windows:&Value,session:&str,value:&Value)->Result<(&'stati
     }
     let layout=window["layout"].as_array().context("Pane layout is unavailable")?;
     let placement=layout.iter().find(|p|p["id"]==id).context("Pane layout changed")?;
+    if matches!(kind, "resize_floating" | "minimize_floating") {
+        let layer=placement["layerId"].as_str().filter(|id|!id.is_empty()).context("Floating layer is unavailable")?;
+        ensure!(placement["floating"]==true && value["layerId"]==layer,"The floating layer changed");
+        if kind == "minimize_floating" {
+            return Ok(("session.set_layer_state",json!({"session_id":session,"layer_id":layer,"state":"minimized"})));
+        }
+        let bounds=value["bounds"].as_array().filter(|rect|rect.len()==4).context("Invalid floating bounds")?;
+        let fields: Option<Vec<_>>=bounds.iter().map(Value::as_f64).collect();
+        let fields=fields.context("Invalid floating bounds")?;
+        let (x,y,w,h)=(fields[0],fields[1],fields[2],fields[3]);
+        ensure!(x>=0.0 && y>=0.0 && w>0.0 && h>0.0 && x<1.0 && y<1.0 &&
+            x+w<=1.000001 && y+h<=1.000001,"Floating panes must fit inside the window");
+        return Ok(("session.resize_layer",json!({"session_id":session,"layer_id":layer,"bounds":[x,y,w.min(1.0-x),h.min(1.0-y)]})));
+    }
+    if kind=="place_pane" {
+        let anchor=value["anchor"].as_str().context("Choose a target pane")?;
+        validate_tiled_drag(window,value,id,anchor)?;
+        let (direction,side)=match value["position"].as_str() {
+            Some("left")=>("horizontal","before"),
+            Some("right")=>("horizontal","after"),
+            Some("above")=>("vertical","before"),
+            Some("below")=>("vertical","after"),
+            _=>anyhow::bail!("Choose a side of the target pane"),
+        };
+        return Ok(("session.move_block",json!({"session_id":session,"block_id":id,"anchor_block_id":anchor,
+            "direction":direction,"side":side,"ratio":0.5})));
+    }
     let tiled:Vec<_>=layout.iter().filter(|p|p["floating"]==false).collect();
     if kind=="float_pane" {
         ensure!(placement["floating"]==false,"This pane is already floating");
@@ -152,8 +243,24 @@ fn split_anchor<'a>(windows: &Value,command: &'a Value)->Result<&'a str> {
         "This pane is no longer available; choose another pane");
     Ok(anchor)
 }
+fn validate_tiled_drag(window: &Value,command: &Value,source: &str,target: &str)->Result<()> {
+    let tiled: Vec<_> = window["layout"].as_array().into_iter().flatten()
+        .filter(|pane| pane["floating"] == false)
+        .filter_map(|pane| pane["id"].as_str())
+        .collect();
+    ensure!(window["zoomed"].as_str().is_none_or(str::is_empty)
+        && command["tiled"] == json!(tiled), "The pane layout changed; try again");
+    ensure!(source != target && tiled.contains(&source) && tiled.contains(&target),
+        "Choose two different tiled panes");
+    Ok(())
+}
 fn pane_reorder_swaps(windows: &Value,command: &Value)->Result<Vec<(String,String)>> {
     let window=windows.as_array().into_iter().flatten().find(|w|w["id"]==command["window"] && w["id"].is_string()).context("That tab is no longer available")?;
+    if let Some(other) = command["swapWith"].as_str() {
+        let block = command["id"].as_str().context("pane ID required")?;
+        validate_tiled_drag(window,command,block,other)?;
+        return Ok(vec![(block.to_owned(), other.to_owned())]);
+    }
     let mut ids:Vec<String>=window["blocks"].as_array().into_iter().flatten().filter_map(|b|b["id"].as_str().map(str::to_owned)).collect();
     ensure!(!ids.is_empty() && ids.len()<=256 && ids.iter().collect::<BTreeSet<_>>().len()==ids.len(),"Invalid pane order");
     ensure!(command["blocks"]==json!(ids),"The pane layout changed; try again");
@@ -183,10 +290,84 @@ fn collect_pane_layout(node: &Value,ids: &BTreeSet<&str>,layer: usize,floating: 
     }
     for child in ["before","after"] {collect_pane_layout(&node["split"][child],ids,layer,floating,depth+1,out);}
 }
+/// Any terminal block in a layout subtree; it stands for that side of a split in session.resize_pane.
+fn first_block<'a>(node: &'a Value,ids: &BTreeSet<&str>,depth: usize) -> Option<&'a str> {
+    if !node.is_object() || depth>64 {return None;}
+    if let Some(id)=node["block_id"].as_str() && ids.contains(id) {return Some(id);}
+    ["before","after"].iter().find_map(|child|first_block(&node["split"][*child],ids,depth+1))
+}
+/// A tiled layer's splits, for dragging pane borders: direction, ratio, the split's rect, and one
+/// block from each side. Rex resolves the innermost split between two such blocks, which is this one.
+fn collect_splits(node: &Value,ids: &BTreeSet<&str>,depth: usize,out: &mut Vec<Value>) {
+    if !node.is_object() || depth>64 || out.len()>=64 {return;}
+    let split=&node["split"];
+    if !split.is_object() {return;}
+    if let (Some(direction),Some(ratio),Some(rect),Some(before),Some(after))=(
+        split["direction"].as_str().filter(|d|matches!(*d,"horizontal"|"vertical")),
+        split["ratio"].as_f64().filter(|r|r.is_finite()),
+        node["rect"].as_array().filter(|r|r.len()==4 && r.iter().all(|v|v.as_f64().is_some_and(f64::is_finite))),
+        first_block(&split["before"],ids,depth+1),first_block(&split["after"],ids,depth+1)) {
+        out.push(json!({"id":split["split_id"],"direction":direction,"ratio":ratio,"rect":rect,"before":before,"after":after}));
+    }
+    for child in ["before","after"] {collect_splits(&split[child],ids,depth+1,out);}
+}
 type ConnectTask = Pin<Box<dyn Future<Output = Result<Control>>>>;
 type ProgramTask = Pin<Box<dyn Future<Output = Result<Value>>>>;
 type SummaryTask = Pin<Box<dyn Future<Output = Result<Value>>>>;
+// One inactive floating terminal stays live while its tiled pane is viewed.
+// It never owns input, publishes pixels, or delivers clipboard side effects.
+struct RetainedFloating {
+    block: String,
+    data: Data,
+    replica: Replica,
+}
+struct ProgramResumeWatch {
+    target: Target,
+    initial: Option<ProgramTask>,
+    status: Value,
+}
+
+fn program_resume_status(payload: &Value) -> Value {
+    let Some(records) = payload["records"].as_array() else {
+        return json!({"state":"unavailable"});
+    };
+    let record = records.iter().find(|record| record["chosen"] == true && record["trusted"] == true)
+        .or_else(|| records.iter().find(|record| record["chosen"] == true))
+        .or_else(|| records.first());
+    let Some(record) = record else { return json!({"state":"none"}); };
+    let ready = record["chosen"] == true && record["trusted"] == true;
+    let state = if ready { "ready" } else if record["trusted"] == true { "notSelected" } else { "blocked" };
+    let program: String = record["program"].as_str().unwrap_or("").chars()
+        .filter(|c| !c.is_control()).take(80).collect();
+    // Resume commands may contain secrets. Keep only the status fields needed by the drawer.
+    let reason = record["untrusted_reason"].as_str().filter(|reason| matches!(*reason,
+        "no_rule" | "dir_not_allowed" | "flag_not_listed" | "flag_value" | "flags_differ" |
+        "program_differs" | "wrapped" | "launch_unreadable" | "config_incomplete"));
+    json!({"state":state,"program":program,"reason":reason})
+}
+
+#[cfg(test)]
+#[test]
+fn resume_status_requires_a_trusted_chosen_record_and_drops_command() {
+    let ready = json!({"chosen":true,"trusted":true,"program":"claude","command":["claude","--resume","secret"]});
+    let blocked = json!({"chosen":true,"program":"codex","untrusted_reason":"flag_not_listed"});
+    assert_eq!(program_resume_status(&json!({"records":[blocked, ready]})),
+        json!({"state":"ready","program":"claude","reason":null}));
+    assert_eq!(program_resume_status(&json!({"records":[blocked]})),
+        json!({"state":"blocked","program":"codex","reason":"flag_not_listed"}));
+    assert_eq!(program_resume_status(&json!({"records":[]})), json!({"state":"none"}));
+}
+
+const UNDO_CLOSE_WINDOW: Duration = Duration::from_secs(55);
+
+struct UndoClose {
+    serial: u64,
+    tab: bool,
+    expires: tokio::time::Instant,
+}
+
 struct Actor {
+    latest_navigation: Arc<AtomicU64>,
     shared: Arc<Mutex<Shared>>,
     updates: Arc<crate::updates::Updates>,
     visible: bool,
@@ -202,24 +383,40 @@ struct Actor {
     connection_epoch: u64,
     other_owner: bool,
     data: Option<Data>,
+    retained_floating: Option<RetainedFloating>,
+    /// The multi-pane layout's other panes; empty, and inert, in the single-pane layout.
+    mirror: crate::mirror::Mirror,
+    mirror_waiting: Vec<String>,
     replica: Option<Replica>,
     control_token: Option<String>,
     data_resume: Option<Resume>,
     phase: String,
     identity: String,
+    server_version: String,
+    server_version_reply: Option<ProgramTask>,
     error: String,
     notice: String,
+    supports_undo_close: bool,
+    program_resume: Option<ProgramResumeWatch>,
+    undo_close_serial: u64,
+    undo_close: Option<UndoClose>,
+    progress_reports: BTreeMap<String,Value>,
+    clipboard_serial: u64,
+    clipboard: Value,
     sessions: Value,
     windows: Value,
     screen: Option<Arc<Frame>>,
-    /// Predictive local echo; `screen` is the server frame with its guesses drawn over it.
+    /// Local guesses are applied only to the frame published to Android.
     predictor: crate::prediction::Predictor,
     selected_session: String,
+    stale_session: String,
     selected_block: String,
+    awaiting_pane_selection: bool,
     navigation_id: u64,
     tab_move_id: u64,
     pane_move_id: u64,
     controlled: bool,
+    owned_blocks: BTreeSet<String>,
     theme: Option<Value>,
     creating: bool,
     paused: bool,
@@ -228,6 +425,8 @@ struct Actor {
     dirty: bool,
     preview_task: Option<PreviewTask>,
     summary_task: Option<SummaryTask>,
+    pane_catalog_task: Option<SummaryTask>,
+    pane_catalog: Value,
     activity_open: bool,
     monitoring: bool,
     activity_task: Option<ProgramTask>,
@@ -260,6 +459,7 @@ struct Actor {
 impl Actor {
     fn new(shared: Arc<Mutex<Shared>>,updates: Arc<crate::updates::Updates>) -> Self {
         Self {
+            latest_navigation:Arc::new(AtomicU64::new(0)),
             shared,
             updates,
             visible: true,
@@ -267,23 +467,37 @@ impl Actor {
             server: String::new(),
             control: None,commands:Commands::default(),input_acks:VecDeque::new(),input_limit:8,batch_text:true,connect_task:None,network_online:true,connection_epoch:0,other_owner:false,
             data: None,
+            retained_floating: None,
+            mirror: Default::default(),
+            mirror_waiting: Vec::new(),
             replica: None,
             control_token: None,
             data_resume: None,
             phase: "disconnected".into(),
             identity: String::new(),
+            server_version: String::new(),
+            server_version_reply: None,
             error: String::new(),
             notice: String::new(),
+            supports_undo_close: false,
+            program_resume: None,
+            undo_close_serial: 0,
+            undo_close: None,
+            progress_reports:BTreeMap::new(),
+            clipboard_serial: 0,clipboard: Value::Null,
             sessions: json!([]),
             windows: json!([]),
             screen: None,
             predictor: crate::prediction::Predictor::new(),
             selected_session: String::new(),
+            stale_session: String::new(),
             selected_block: String::new(),
+            awaiting_pane_selection: false,
             navigation_id: 0,
             tab_move_id: 0,
             pane_move_id: 0,
             controlled: false,
+            owned_blocks: BTreeSet::new(),
             theme: None,
             creating: false,
             paused: false,
@@ -292,6 +506,8 @@ impl Actor {
             dirty: false,
             preview_task: None,
             summary_task: None,
+            pane_catalog_task: None,
+            pane_catalog: Value::Null,
             activity_open:false,monitoring:false,activity_task:None,activity_refresh:tokio::time::Instant::now(),
             activity:json!([]),activity_snapshot:Arc::default(),activity_dirty:true,activity_panes:json!([]),activity_titles:BTreeMap::new(),activity_full:false,activity_inflight_full:false,activity_pending:BTreeSet::new(),activity_inflight:BTreeSet::new(),activity_seen:json!({}),attention_count:0,activity_error:String::new(),activity_partial:false,
             program_task: None,
@@ -307,26 +523,65 @@ impl Actor {
             session_details: json!({}),
         }
     }
+    fn supports_program_resume(&self) -> bool {
+        self.phase == "connected" && self.control.as_ref().is_some_and(|control|
+            control.welcome()["api_revision"].as_u64().is_some_and(|revision| revision >= PROGRAM_RESUME_API_REVISION))
+    }
+
     fn publish(&mut self) {
-        if self.activity_dirty {self.activity_snapshot=Arc::new(self.activity.clone());self.activity_dirty=false;}
+        self.mirror_waiting = self.mirror.waiting().map(str::to_owned).collect();
+        if self.activity_dirty {
+            let mut items=crate::progress::activity(&self.activity,&self.activity_panes,&self.progress_reports);
+            for item in items.as_array_mut().into_iter().flatten().filter(|v|v["progressOnly"]==true && v["session"]==self.selected_session) {
+                let id=item["block"].as_str().unwrap_or("").to_owned();
+                if let Some(app)=self.programs[&id].as_array().and_then(|v|v.first()).and_then(Value::as_str) {item["app"]=json!(app);}
+                if let Some(title)=self.titles[&id].as_str().filter(|v|!v.is_empty()) {item["title"]=json!(title);}
+            }
+            self.activity_snapshot=Arc::new(items);self.activity_dirty=false;
+        }
+        let resume = self.program_resume.as_ref().filter(|watch| watch.target == self.input_target());
+        let supports_program_resume = self.supports_program_resume();
         if let Ok(mut shared) = self.shared.lock() {
             shared.activity=self.activity_snapshot.clone();
             shared.revision += 1;
-            shared.frame=self.screen.clone();
+            shared.frame=self.presented_frame();
             shared.key=format!("{}:{}",self.selected_session,self.selected_block);
             shared.json=json!({"phase":self.phase,"endpoint":self.server,
-                "identity":self.identity,"error":self.error,"notice":self.notice,"sessions":self.sessions,
-                "windows":self.windows,"selectedSession":self.selected_session,
-                "selectedBlock":self.selected_block,"navigationId":self.navigation_id,"tabMoveId":self.tab_move_id,"paneMoveId":self.pane_move_id,"connectionEpoch":self.connection_epoch,"otherOwner":self.other_owner,"controlled":self.controlled,"creating":self.creating,"sessionDetails":self.session_details,"programs":self.programs,"directories":self.directories,"titles":self.titles,"working":self.working,"activityError":self.activity_error,"activityPartial":self.activity_partial,"activityLoading":(self.activity_open || self.monitoring) && (self.activity_task.is_some() || self.activity_full),"attentionCount":self.attention_count}).to_string();
+                "terminalProgress":crate::progress::selected(&self.progress_reports,&self.selected_session),"identity":self.identity,"error":self.error,"notice":self.notice,"clipboard":self.clipboard,"sessions":self.sessions,
+                "mirrorWaiting":self.mirror_waiting,"windows":self.windows,"selectedSession":self.selected_session,"staleSession":self.stale_session,
+                "awaitingPaneSelection":self.awaiting_pane_selection,
+                "serverVersion":self.server_version, "supportsProgramResume":supports_program_resume, "programResume":resume.map(|watch|&watch.status),
+                "supportsUndoClose":self.phase=="connected" && self.supports_undo_close,
+                "undoClose":self.undo_close.as_ref().map(|close|json!({"serial":close.serial,"tab":close.tab})),
+                "selectedBlock":self.selected_block,"navigationId":self.navigation_id,"tabMoveId":self.tab_move_id,"paneMoveId":self.pane_move_id,"connectionEpoch":self.connection_epoch,"otherOwner":self.other_owner,"controlled":self.controlled,"creating":self.creating,"sessionDetails":self.session_details,"paneCatalog":self.pane_catalog,"paneCatalogLoading":self.pane_catalog_task.is_some(),"programs":self.programs,"directories":self.directories,"titles":self.titles,"working":self.working,"activityError":self.activity_error,"activityPartial":self.activity_partial,"activityLoading":(self.activity_open || self.monitoring) && (self.activity_task.is_some() || self.activity_full),"attentionCount":self.attention_count}).to_string();
             shared
                 .pending_previews
                 .extend(std::mem::take(&mut self.preview_updates));
             self.updates.publish(shared.revision);
         }
     }
+    /// Hands mirror frames to Android without rebuilding the state JSON, which they leave unchanged.
+    fn publish_mirror_frames(&mut self) {
+        if let Ok(mut shared)=self.shared.lock() {
+            shared.revision+=1;
+            shared.pending_previews.extend(std::mem::take(&mut self.preview_updates));
+            self.updates.publish(shared.revision);
+        }
+    }
+    fn publish_mirror_status(&mut self) {
+        if !self.mirror.waiting().eq(self.mirror_waiting.iter().map(String::as_str)) {
+            self.publish();
+        }
+    }
+    fn presented_frame(&self)->Option<Arc<Frame>> {
+        let frame=self.screen.clone()?;
+        if self.controlled && self.predictor.targets(&prediction_key(&self.input_target())) {
+            Some(self.predictor.display(frame))
+        } else {Some(frame)}
+    }
     fn publish_frame(&mut self) {
         if let Ok(mut shared)=self.shared.lock() {
-            shared.revision+=1;shared.frame=self.screen.clone();
+            shared.revision+=1;shared.frame=self.presented_frame();
             self.updates.publish(shared.revision);
         }
     }
@@ -353,25 +608,37 @@ impl Actor {
                 continue;
             }
             let active = !self.paused;
+            if self.visible && active && let Some(control) = self.control.as_mut() {
+                self.mirror.start(control).await;
+            }
+            let mirror_due = self.mirror.due().filter(|_| self.visible);
+            let mirror_retry = self.mirror.retry_due().filter(|_| self.visible && active && self.control.is_some());
+            let undo_expires = self.undo_close.as_ref().map(|close| close.expires);
             tokio::select! {
+                _ = async { if let Some(expires) = undo_expires { tokio::time::sleep_until(expires).await; } else { pending::<()>().await; } } => {
+                    self.undo_close = None;
+                    self.publish();
+                },
                 value=rx.recv()=>{
                     let Some(value)=value else{break;};
                     if value["type"]=="shutdown"{break;}
                     if value["type"]=="visibility" {
                         self.visible=!self.monitoring && value["visible"].as_bool().unwrap_or(true);
                         if self.visible {self.dirty=true;render_at=tokio::time::Instant::now();}
-                        else {self.commands.clear();if let Err(error)=self.release_selected().await {self.recover(error);}self.publish();}
+                        else {
+                            self.commands.clear();
+                            if let Err(error)=self.release_session_panes().await {self.recover(error);}self.publish();
+                        }
                         continue;
                     }
-                    // Local viewport scrolling never touches the server: apply it straight
-                    // away instead of queueing behind input and its acknowledgements.
-                    // render_at already paces frames to at most one per 16 ms.
-                    if value["type"]=="scroll" {
-                        self.execute_command(value).await;
-                        continue;
-                    }
+                    // Local scrollback does not issue RPCs or mutate input ownership.
+                    // Render a scroll on the next loop pass instead of the next 16 ms slot: the view is
+                    // sliding locally and runs out of overscan rows while it waits for this frame.
+                    if value["type"]=="scroll" {self.execute_command(value).await;if self.dirty {render_at=tokio::time::Instant::now();}continue;}
                     if matches!(value["type"].as_str(),Some("connect"|"retry"|"network"|"resume"|"activity")) {maintenance_at=tokio::time::Instant::now();}
-                    if matches!(value["type"].as_str(),Some("monitor"|"connect"|"disconnect"|"pause"|"network"|"retry")) {
+                    if value["type"]=="network" {
+                        self.execute_command(value).await;
+                    } else if matches!(value["type"].as_str(),Some("monitor"|"connect"|"disconnect"|"pause"|"retry")) {
                         self.commands.clear();self.execute_command(value).await;
                     } else if let Err(error)=self.commands.push(value,&self.input_target()) {self.error=error.to_string();self.publish();}
 
@@ -386,6 +653,29 @@ impl Actor {
                                 let _=self.commands.push(json!({"type":"refresh"}),&self.input_target());self.publish();
                             }
                         } else if ack.target.connection==self.connection_epoch {self.recover(error);self.notice="Request outcome is uncertain; input was not resent".into();self.publish();}
+                    }
+                },
+                result=async {match &mut self.server_version_reply {
+                    Some(reply)=>reply.await,None=>pending().await
+                }}=>{
+                    self.server_version_reply = None;
+                    if let Ok(version) = result
+                        && let Some(version) = version["rex_version"].as_str()
+                        && !version.trim().is_empty() {
+                        self.server_version = version.trim().chars().filter(|c| !c.is_control()).take(100).collect();
+                        self.publish();
+                    }
+                },
+                result=async {match self.program_resume.as_mut().and_then(|watch| watch.initial.as_mut()) {
+                    Some(task)=>task.await,None=>pending().await
+                }}=>{
+                    let target = self.input_target();
+                    if let Some(watch) = self.program_resume.as_mut() {
+                        watch.initial = None;
+                        if watch.target == target && watch.status.is_null() {
+                            watch.status = program_resume_status(&result.unwrap_or(Value::Null));
+                            self.publish();
+                        }
                     }
                 },
                 result=async {match &mut self.connect_task {Some(task)=>task.await,None=>pending().await}}=>{
@@ -413,13 +703,57 @@ impl Actor {
                         Err(e)=>self.recover(e),
                     }
                 },
+                event = self.mirror.next(), if self.visible && active && self.control.is_some() => {
+                    if let Some(endpoint) = self.endpoint.as_ref() {
+                        self.mirror.handle(event, endpoint);
+                        self.publish_mirror_status();
+                    }
+                },
+                _ = async { if let Some(at) = mirror_retry { tokio::time::sleep_until(at).await; } else { pending::<()>().await; }} => {},
+                _ = async { if let Some(at) = mirror_due { tokio::time::sleep_until(at).await; } else { pending::<()>().await; }} => {
+                    let frames = self.mirror.frames();
+                    if !frames.is_empty() {
+                        self.preview_updates.extend(frames);
+                        if self.mirror.waiting().eq(self.mirror_waiting.iter().map(String::as_str)) {
+                            self.publish_mirror_frames();
+                        } else {
+                            self.publish();
+                        }
+                    } else {
+                        self.publish_mirror_status();
+                    }
+                },
+                chunk=async {match &mut self.retained_floating {Some(p)=>p.data.read().await,None=>pending().await}}=>{
+                    let keep=if let (Ok(bytes),Some(pane))=(chunk,self.retained_floating.as_mut()) {
+                        let ok=pane.replica.feed(&bytes).is_ok();
+                        // Inactive terminals must not replay clipboard writes or old
+                        // status events when restored; control events track status.
+                        pane.replica.events.clear();pane.replica.clipboard_write=None;
+                        ok
+                    } else {false};
+                    if !keep {self.close_retained_floating().await;}
+                },
                 result=async {match &mut self.preview_task {Some(task)=>task.await,None=>pending().await}}=>{
                     self.preview_task=None;
-                    if let Ok(frames)=result {for(id,frame) in frames {self.preview_updates.insert(id,frame);}self.publish();}
+                    if let Ok(frames)=result {
+                        self.preview_updates.extend(frames.into_iter().filter(|(id,_)| minimized_pane(&self.windows,id).is_none()));
+                        self.publish();
+                    }
                 },
                 result=async {match &mut self.summary_task {Some(task)=>task.await,None=>pending().await}}=>{
                     self.summary_task=None;
                     if let Ok(details)=result {self.session_details=details;self.publish();}
+                },
+                result=async {match &mut self.pane_catalog_task {Some(task)=>task.await,None=>pending().await}}=>{
+                    self.pane_catalog_task=None;
+                    match result {
+                        Ok(catalog)=>self.pane_catalog=catalog,
+                        Err(_)=> {
+                            if self.pane_catalog.is_null() {self.pane_catalog=json!({});}
+                            self.pane_catalog["error"]=json!(true);
+                        }
+                    }
+                    self.publish();
                 },
                 result=async {match &mut self.activity_task {Some(task)=>task.await,None=>pending().await}}=>{
                     self.activity_task=None;self.activity_refresh=tokio::time::Instant::now()+Duration::from_secs(1);
@@ -461,7 +795,11 @@ impl Actor {
                         self.retry=None;
                         if let Some(endpoint)=self.endpoint.clone() {
                             let token=self.control_token.clone();
-                            self.connect_task=Some(Box::pin(async move {Control::connect(endpoint,token.as_deref(),Trace::default()).await}));
+                            let monitoring=self.monitoring;
+                            self.connect_task=Some(Box::pin(async move {
+                                if monitoring {Control::connect(endpoint,token.as_deref(),Trace::default()).await}
+                                else {Control::connect_workspace(endpoint,token.as_deref()).await}
+                            }));
                         }
                     }
                     if self.phase=="connected" && self.activity_task.is_none() && self.activity_refresh<=now && (self.activity_full || !self.activity_pending.is_empty()) {
@@ -488,15 +826,16 @@ impl Actor {
                     if self.visible && (self.dirty || animation_at.is_some_and(|at|at<=now)) {
                         self.dirty=false;animation_at=None;
                         if let Some(replica)=self.replica.as_mut().filter(|r|r.ready()) {
-                            match replica.terminal().and_then(|t|t.frame()) {
-                                Ok(frame)=>{
+                            match replica.terminal().and_then(|t|if t.render_ready()? {t.frame().map(Some)} else {Ok(None)}) {
+                                Ok(Some(frame))=>{
                                     animation_at=frame.next_image_delay_ms.map(|ms|now+Duration::from_millis(ms));
                                     let frame=Arc::new(frame);
-                                    let target=self.input_target();
-                                    self.predictor.retarget(&prediction_key(&target));
+                                    self.predictor.retarget(&prediction_key(&self.input_target()));
                                     self.predictor.observe(frame.clone(),std::time::Instant::now());
-                                    self.screen=Some(self.predictor.display(frame));self.publish_frame();
+                                    self.screen=Some(frame);
+                                    self.publish_frame();
                                 }
+                                Ok(None)=>{self.dirty=true;}
                                 Err(e)=>{self.error=e.to_string();self.publish();}
                             }
                         }
@@ -514,11 +853,27 @@ impl Actor {
         }
         self.disconnect().await;
     }
+    async fn close_retained_floating(&mut self) {
+        if let Some(mut pane)=self.retained_floating.take() {
+            let _=tokio::time::timeout(Duration::from_secs(2),pane.data.close()).await;
+        }
+    }
     async fn disconnect(&mut self) {
+        self.program_resume = None;
+        self.server_version.clear();
+        self.server_version_reply = None;
+        self.undo_close = None;
+        let _ = tokio::time::timeout(Duration::from_secs(2), self.release_session_panes()).await;
+        self.close_retained_floating().await;
+        self.awaiting_pane_selection = false;
+        self.mirror=Default::default();
+        self.stale_session.clear();
         self.commands.clear();self.input_acks.clear();
         self.connect_task=None;self.other_owner=false;
         self.preview_task = None;
         self.summary_task = None;
+        self.pane_catalog_task = None;
+        self.pane_catalog = Value::Null;
         self.activity_task=None;
         self.program_task = None;
         self.preview_updates.clear();
@@ -535,12 +890,22 @@ impl Actor {
             let _ = tokio::time::timeout(Duration::from_secs(2), c.close()).await;
         }
         self.controlled = false;
+        self.owned_blocks.clear();
     }
     fn lose_connections(&mut self) {
+        self.program_resume = None;
+        self.server_version.clear();
+        self.server_version_reply = None;
+        self.undo_close = None;
+        self.owned_blocks.clear();
+        self.retained_floating=None;
+        self.mirror.clear();
+        self.progress_reports.clear();self.activity_dirty=true;
         self.commands.clear();self.input_acks.clear();
         self.connect_task=None;self.other_owner=false;
         self.preview_task = None;
         self.summary_task = None;
+        self.pane_catalog_task = None;
         self.activity_task=None;
         self.program_task = None;
         if let Some(c) = self.control.take() {
@@ -564,9 +929,61 @@ impl Actor {
         }
         self.publish();
     }
+    fn clear_ended_session(&mut self, session: String) {
+        if self.selected_session == session { self.undo_close = None; }
+        self.owned_blocks.clear();
+        self.stale_session = session;
+        self.selected_session.clear();
+        self.selected_block.clear();
+        self.awaiting_pane_selection = false;
+        self.windows = json!([]);
+        self.mirror = Default::default();
+        self.retained_floating = None;
+        self.data = None;
+        self.data_resume = None;
+        self.replica = None;
+        self.predictor.clear_frame();
+        self.screen = None;
+        self.dirty = false;
+        self.controlled = false;
+        self.other_owner = false;
+        self.clipboard = Value::Null;
+        self.commands.discard_input();
+        self.preview_task = None;
+        self.program_task = None;
+        self.summary_task = None;
+        self.preview_updates.clear();
+        if let Ok(mut shared) = self.shared.lock() {
+            shared.pending_previews.clear();
+        }
+        self.programs = json!({});
+        self.directories = json!({});
+        self.titles = json!({});
+        self.working = json!([]);
+        self.title_owners = json!({});
+        self.title_events.clear();
+        self.process_events.clear();
+        if let Some(sessions) = self.sessions.as_array_mut() {
+            sessions.retain(|item| item["session_id"] != self.stale_session);
+        }
+        self.progress_reports.retain(|_, report| report["session"] != self.stale_session);
+        self.activity_full = true;
+        self.activity_dirty = true;
+        self.error.clear();
+        self.notice = "Session ended. Start or choose another session.".into();
+    }
+
+    async fn refresh_session_catalog(&mut self) -> Result<()> {
+        self.sessions = self.control.as_mut().context("not connected")?
+            .call("session.list", json!({})).await?["sessions"].clone();
+        Ok(())
+    }
+
     async fn connected(&mut self,mut control: Control) -> Result<()> {
         let endpoint=self.endpoint.clone().context("server missing")?;
-        let resumed = control.welcome()["client"]["resumed"] == true;
+        let welcome = control.welcome();
+        let resumed = welcome["client"]["resumed"] == true;
+        self.supports_undo_close = welcome["api_revision"].as_u64().is_some_and(|revision| revision >= UNDO_CLOSE_API_REVISION);
         self.control_token = control.token().map(str::to_owned);
         self.sessions = control
             .call("session.attach_all", json!({"event_scope":"all"}))
@@ -577,15 +994,39 @@ impl Actor {
             .as_str()
             .unwrap_or("Connected")
             .to_owned();
+        // Version is supplementary metadata. Don't wait for it before opening a pane.
+        if !self.monitoring && let Ok(reply) = control.start_call("server.version", json!({})).await {
+            self.server_version_reply = Some(Box::pin(reply.receive()));
+        }
         self.control = Some(control);
         self.phase = "connected".into();self.connection_epoch=self.connection_epoch.wrapping_add(1);
+        self.awaiting_pane_selection = false;
         self.activity_full=true;self.activity_refresh=tokio::time::Instant::now();
         self.error.clear();
         self.backoff = 1;
         if !self.selected_session.is_empty() {
             let session = self.selected_session.clone();
-            let attached = self.control.as_mut().unwrap().attach(&session).await?;
+            let attached = match self.control.as_mut().unwrap().attach(&session).await {
+                Ok(attached) => attached,
+                Err(error) if missing_terminal(&error) => {
+                    self.clear_ended_session(session);
+                    self.publish();
+                    return Ok(());
+                }
+                Err(error) => return Err(error),
+            };
             self.set_view(&attached["view"]);
+            if !self.visible && !self.owned_blocks.is_empty() {
+                self.release_session_panes().await?;
+            }
+            if minimized_pane(&self.windows, &self.selected_block).is_some() {
+                self.release_selected().await?;
+                self.selected_block = visible_target(&self.windows, std::mem::take(&mut self.selected_block));
+                self.data_resume = None;
+                self.replica = None;
+                self.predictor.clear_frame();
+                self.screen = None;
+            }
             if !self.selected_block.is_empty() {
                 let block = self.selected_block.clone();
                 self.apply_theme().await?;
@@ -615,11 +1056,13 @@ impl Actor {
                 }
                 .into();
             }
+
         }
         self.publish();
         Ok(())
     }
     fn set_view(&mut self, view: &Value) {
+        self.stale_session.clear();
         self.other_owner=false;
         let client = self
             .control
@@ -628,19 +1071,37 @@ impl Actor {
             .unwrap_or("");
         let mut windows = Vec::new();
         let mut selected_exists = false;
+        self.owned_blocks.clear();
+        let mut minimized = BTreeSet::new();
         for window in view["windows"].as_array().into_iter().flatten() {
             let mut blocks = Vec::new();
             let mut layout=Vec::new();
+            let mut splits=Vec::new();
             for (index,layer) in window["layers"].as_array().into_iter().flatten().enumerate() {
                 let ids=layer["blocks"].as_array().into_iter().flatten()
                     .filter(|b|b["creator_name"]=="com.superlogical.terminal")
                     .filter_map(|b|b["block_id"].as_str()).collect();
+                let start=layout.len();
                 collect_pane_layout(&layer["layout"],&ids,index,layer["kind"]!="tiled",0,&mut layout);
+                if layer["kind"]=="floating" && layer["layer_id"].is_string() {
+                    for pane in &mut layout[start..] {
+                        pane["layerId"]=layer["layer_id"].clone();
+                        pane["layerBounds"]=layer["bounds"].clone();
+                        if layer["state"] == "minimized" {
+                            pane["minimized"] = json!(true);
+                            if let Some(id) = pane["id"].as_str() { minimized.insert(id.to_owned()); }
+                        }
+                    }
+                }
+                if layer["kind"]=="tiled" {collect_splits(&layer["layout"],&ids,0,&mut splits);}
                 for block in layer["blocks"].as_array().into_iter().flatten() {
                     if block["creator_name"] != "com.superlogical.terminal" {
                         continue;
                     }
                     let id = block["block_id"].as_str().unwrap_or("");
+                    if !id.is_empty() && !client.is_empty() && block["owner"].as_str() == Some(client) {
+                        self.owned_blocks.insert(id.to_owned());
+                    }
                     if id == self.selected_block {
                         selected_exists = true;
                         self.controlled = block["owner"].as_str() == Some(client);
@@ -652,7 +1113,9 @@ impl Actor {
                     );
                 }
             }
-            windows.push(json!({"id":window["window_id"],"label":window["label"],"blocks":blocks,"layout":layout}));
+            // Rex draws a zoomed block over its whole window; layouts keep their normal sizes.
+            windows.push(json!({"id":window["window_id"],"label":window["label"],"blocks":blocks,"layout":layout,"splits":splits,
+                "zoomed":window["zoomed_block_id"].as_str().unwrap_or(""),"focused":window["focused_block_id"]}));
         }
         let next = json!(windows);
         let ids = |windows: &Value| -> BTreeSet<String> {
@@ -676,10 +1139,20 @@ impl Actor {
             self.program_refresh = tokio::time::Instant::now();
         }
         self.windows = next;
+        let live: BTreeSet<_>=self.windows.as_array().into_iter().flatten().flat_map(|w|w["blocks"].as_array().into_iter().flatten()).filter_map(|b|b["id"].as_str().map(str::to_owned)).collect();
+        if self.retained_floating.as_ref().is_some_and(|p|!live.contains(&p.block)) {self.retained_floating=None;}
+        self.mirror.retain(|block| live.contains(block) && !minimized.contains(block));
+        if !minimized.is_empty() {
+            self.preview_updates.retain(|id, _| !minimized.contains(id));
+        }
+        let before=self.progress_reports.len();
+        self.progress_reports.retain(|_,r|r["session"]!=self.selected_session || r["block"].as_str().is_some_and(|id|live.contains(id)));
+        if self.progress_reports.len()!=before {self.activity_dirty=true;}
         if !self.selected_block.is_empty() && !selected_exists {
             self.data = None;
             self.data_resume = None;
             self.replica = None;
+            self.predictor.clear_frame();
             self.screen = None;
             self.selected_block.clear();
             self.controlled = false;
@@ -690,17 +1163,36 @@ impl Actor {
         if self.selected_session.is_empty() {
             return Ok(());
         }
-        let view = self
-            .control
-            .as_mut()
-            .context("not connected")?
-            .call("session.view", json!({"session_id":self.selected_session}))
-            .await?;
-        self.set_view(&view);
+        let mut switched_pane = false;
+        const MAX_VIEW_ATTEMPTS: usize = 3;
+        for attempt in 1..=MAX_VIEW_ATTEMPTS {
+            let view = self.control.as_mut().context("not connected")?
+                .call("session.view", json!({"session_id":self.selected_session})).await?;
+            self.set_view(&view);
+            if self.retained_floating.as_ref().is_some_and(|pane| minimized_pane(&self.windows, &pane.block).is_some()) {
+                self.close_retained_floating().await;
+            }
+            if minimized_pane(&self.windows, &self.selected_block).is_none() { break; }
+            if attempt == MAX_VIEW_ATTEMPTS {
+                self.open_block_stream(String::new(), false).await?;
+                self.awaiting_pane_selection = true;
+                self.error = "Floating panes are changing on another client. Choose a pane to continue.".into();
+                switched_pane = false;
+                break;
+            }
+            let block = visible_target(&self.windows, self.selected_block.clone());
+            self.open_block_stream(block, true).await?;
+            switched_pane = true;
+            if self.selected_block.is_empty() { break; }
+        }
         self.publish();
+        if switched_pane && self.controlled {
+            self.focus_selected().await?;
+        }
         Ok(())
     }
     fn apply_program_details(&mut self, details: Value) {
+        if !self.progress_reports.is_empty() {self.activity_dirty=true;}
         self.programs=details["programs"].clone();self.directories=details["directories"].clone();
         self.titles=details["titles"].clone();self.working=details["working"].clone();
         self.title_owners=details["owners"].clone();
@@ -717,8 +1209,10 @@ impl Actor {
         if !self.windows.as_array().into_iter().flatten().any(|w|
             w["blocks"].as_array().into_iter().flatten().any(|b|b["id"]==id)) {return;}
         match name {
+            "progress_report" => {if crate::progress::update(&mut self.progress_reports,&self.selected_session,id,payload) {self.activity_dirty=true;}},
             "process_changed" => {
                 let owner=json!({"pid":payload["foreground"]["pid"],"name":payload["foreground"]["name"]});
+                if !same_process(&self.title_owners[id],&owner) && self.progress_reports.remove(&crate::activity::pane_key(&self.selected_session,id)).is_some() {self.activity_dirty=true;}
                 self.title_owners[id]=owner.clone();self.process_events.insert(id.into(),owner);
                 if self.title_events.get(id).is_some_and(|event|!same_process(&self.title_owners[id],&event["owner"])) {
                     self.title_events.remove(id);self.titles[id]=json!("");
@@ -726,12 +1220,14 @@ impl Actor {
                 self.program_refresh=tokio::time::Instant::now();
             }
             "title_changed" => {
+                if self.progress_reports.contains_key(&crate::activity::pane_key(&self.selected_session,id)) {self.activity_dirty=true;}
                 if self.title_owners[id]["pid"].is_number() && !same_process(&self.title_owners[id],&payload["owner"]) {return;}
                 self.title_events.insert(id.into(),payload.clone());
                 if same_process(&self.title_owners[id],&payload["owner"]) {self.titles[id]=json!(display_title(payload));}
                 if crate::activity::apply_title(&mut self.activity,&self.selected_session,id,payload) {self.activity_dirty=true;}
             }
-            "program_status_changed" | "program_status_removed" | "child_exited" => self.program_refresh=tokio::time::Instant::now(),
+            "child_exited" => {if self.progress_reports.remove(&crate::activity::pane_key(&self.selected_session,id)).is_some() {self.activity_dirty=true;}self.program_refresh=tokio::time::Instant::now();},
+            "program_status_changed" | "program_status_removed" => self.program_refresh=tokio::time::Instant::now(),
             _=>()
         }
     }
@@ -740,28 +1236,14 @@ impl Actor {
         if event["type"] == "session_destroyed"
             && event["payload"]["session_id"].as_str() == Some(self.selected_session.as_str())
         {
-            self.selected_session.clear();
-            self.selected_block.clear();
-            self.data = None;
-            self.data_resume = None;
-            self.replica = None;
-            self.screen = None;
-            self.windows = json!([]);
-            self.controlled = false;
-            self.notice = "That session has closed".into();
+            self.clear_ended_session(self.selected_session.clone());
         }
         if matches!(
             event["type"].as_str(),
             Some("session_created" | "session_destroyed" | "session_changed")
         ) {
             self.activity_full=true;
-            self.sessions = self
-                .control
-                .as_mut()
-                .unwrap()
-                .call("session.list", json!({}))
-                .await?["sessions"]
-                .clone();
+            self.refresh_session_catalog().await?;
         }
         if event["type"] == "session_event" {
             let inner = &event["payload"]["event"];
@@ -772,6 +1254,23 @@ impl Actor {
             if inner["type"]=="block_event" {
                 let block=&inner["payload"];let sid=event["payload"]["session_id"].as_str().unwrap_or("");
                 if block["creator_name"]=="com.superlogical.terminal" && let (Some(id),Some(name))=(block["block_id"].as_str(),block["name"].as_str()) {
+                    if name=="program_resume_changed" {
+                        let target = self.input_target();
+                        if let Some(watch) = self.program_resume.as_mut()
+                            && watch.target == target && target.session == sid && target.block == id {
+                            let status = program_resume_status(&block["payload"]);
+                            if status != watch.status {
+                                watch.status = status;
+                                self.publish();
+                            }
+                        }
+                        return Ok(());
+                    }
+                    if name=="progress_report" {
+                        if crate::progress::update(&mut self.progress_reports,sid,id,&block["payload"]) {self.activity_dirty=true;self.publish();}
+                        return Ok(());
+                    }
+                    if (name=="child_exited" || (name=="process_changed" && sid!=self.selected_session)) && self.progress_reports.remove(&crate::activity::pane_key(sid,id)).is_some() {self.activity_dirty=true;self.publish();}
                     if matches!(name,"program_status_changed"|"program_status_removed"|"process_changed"|"child_exited") {
                         let key=crate::activity::pane_key(sid,id);
                         if self.activity_panes.as_array().into_iter().flatten().any(|p|
@@ -795,7 +1294,7 @@ impl Actor {
                 inner["type"].as_str(),
                 Some("session_view_changed" | "block_owner_changed" | "block_closed")
             ) {
-                self.refresh_view().await?;
+                self.refresh_close_view().await?;
             }
         }
         self.publish();
@@ -806,7 +1305,12 @@ impl Actor {
             return;
         };
         let events: Vec<_>=replica.events.drain(..).collect();
-        let changed=!events.is_empty();
+        let clipboard=replica.clipboard_write.take();
+        let changed=!events.is_empty() || clipboard.is_some();
+        if let Some(text)=clipboard {
+            self.clipboard_serial+=1;
+            self.clipboard=json!({"serial":self.clipboard_serial,"text":text,"block":self.selected_block,"connection":self.connection_epoch,"navigation":self.navigation_id});
+        }
         for event in events {
             // Data and control streams have independent delivery order. Resize APCs
             // still update the grid in Replica, but cannot override canonical ownership.
@@ -821,16 +1325,21 @@ impl Actor {
         Target {session:self.selected_session.clone(),block:self.selected_block.clone(),navigation:self.navigation_id,connection:self.connection_epoch}
     }
     fn command_error(&mut self,error:anyhow::Error,navigation:Option<u64>,input:bool) {
-        if let Some(id)=navigation {self.navigation_id=id;}
+        let superseded=navigation.is_some_and(|id|id<self.latest_navigation.load(Ordering::Acquire));
+        if !superseded {if let Some(id)=navigation {self.navigation_id=self.navigation_id.max(id);}}
         self.creating=false;
         let message=error.to_string();
         if message.contains("timed out") || message.contains("WebSocket") {
             self.recover(error);
             if input {self.notice="Request outcome is uncertain; input was not resent".into();self.publish();}
-        } else {self.error=message;self.publish();}
+        } else if !superseded {self.error=message;self.publish();}
     }
     async fn execute_command(&mut self,value:Value) {
         let navigation=value["navigationId"].as_u64();
+        // Only replaceable navigation/control work is skipped. Mutations, input,
+        // paste and release retain their original ordering and target checks.
+        if matches!(value["type"].as_str(),Some("block"|"session"|"take"|"resize")) &&
+            navigation.is_some_and(|id|id<self.latest_navigation.load(Ordering::Acquire)) {return;}
         let tab_move=if value["type"]=="move_tab" {value["requestId"].as_u64()} else {None};
         let pane_move=if value["type"]=="move_pane" {value["requestId"].as_u64()} else {None};
         if let Err(error)=self.command(value).await {self.command_error(error,navigation,false);}
@@ -840,8 +1349,14 @@ impl Actor {
     }
     async fn send_input(&mut self,value:Value)->Result<()> {
         ensure!(!self.monitoring,"Background monitor is read-only");
+        if value["type"]=="wheel" && value["mirror"]==true {
+            return self.send_mirror_wheel(&value).await;
+        }
         let target=self.input_target();
         if !target.matches(&value) {return Ok(());}
+        if value["type"]=="wheel" {
+            return self.send_wheel(&value,target).await;
+        }
         if value["type"]=="click" && (!self.visible || self.paused || self.phase!="connected" || !self.controlled) {return Ok(());}
         ensure!(self.visible && !self.paused && self.phase=="connected" && self.controlled,"Take control before typing");
         let click=value["type"]=="click";
@@ -856,23 +1371,113 @@ impl Actor {
             if encoded.is_empty() {return Ok(());}
             encoded.as_str()
         } else {value["text"].as_str().context("text required")?};
+        let key=prediction_key(&target);
+        self.predictor.retarget(&key);
+        let prediction_was_visible=self.predictor.has_visible_predictions();
         if value["type"]=="input" {
-            // Guess the echo locally; the next render draws it before the server answers.
             let program=crate::prediction::program(&self.programs[target.block.as_str()]);
-            self.predictor.input(&prediction_key(&target),text,program,std::time::Instant::now());
-        } else if !click {self.predictor.reset();}
-        if !click && let Some(replica)=self.replica.as_mut().filter(|r|r.ready()) {replica.terminal()?.scroll_to_bottom();self.dirty=true;}
+            self.predictor.input(&key,text,program,std::time::Instant::now());
+        } else {
+            self.predictor.reset();
+        }
+        if prediction_was_visible || self.predictor.has_visible_predictions() {self.dirty=true;}
+        // Render only if typing actually moved the viewport. An unconditional render here
+        // publishes an unchanged frame and starts the 16 ms render throttle just before
+        // the echo arrives, so every echo waited a full frame interval.
+        let scrolled_back=self.screen.as_ref().is_some_and(|f|f.scroll_offset+f.scroll_visible<f.scroll_total);
+        if !click && let Some(replica)=self.replica.as_mut().filter(|r|r.ready()) {replica.terminal()?.scroll_to_bottom();if scrolled_back {self.dirty=true;}}
         // Unlike terminal.write, block.event is serialized by Rex on this connection.
         // An unidentified key with text preserves our already-encoded input bytes;
         // it bypasses Lua bindings, matching the previous raw-write behavior.
-        let payload=json!({"session_id":target.session,"block_id":target.block,"event":input_event(value["type"]=="paste",text)});
+        self.start_input(target,value["type"]=="paste",text).await
+    }
+    async fn start_input(&mut self,target:Target,paste:bool,text:&str)->Result<()> {
+        let payload=json!({"session_id":target.session,"block_id":target.block,"event":input_event(paste,text)});
         let reply=self.control.as_mut().context("not connected")?.start_call("block.event",payload).await?;
-        self.input_acks.push_back(InputAck {target,paste:value["type"]=="paste",reply:Box::pin(reply.receive())});Ok(())
+        self.input_acks.push_back(InputAck {target,paste,reply:Box::pin(reply.receive())});
+        Ok(())
+    }
+    fn mirror_scroll_block<'a>(&self, value: &'a Value) -> Option<&'a str> {
+        let block = value["block"].as_str()?;
+        if !self.visible || self.paused || self.phase != "connected"
+            || value["session"] != self.selected_session || block == self.selected_block
+            || value["navigationId"].as_u64() != Some(self.navigation_id)
+            || value["connectionEpoch"].as_u64() != Some(self.connection_epoch)
+            || self.navigation_id < self.latest_navigation.load(Ordering::Acquire)
+            || !self.mirror.wants(&self.selected_session, block) {
+            return None;
+        }
+        let window = pane_window(&self.windows, &self.selected_block)?;
+        let zoomed = window["zoomed"].as_str().unwrap_or("");
+        (window["id"] == value["window"] && (zoomed.is_empty() || zoomed == block)).then_some(block)
+    }
+
+    async fn send_mirror_wheel(&mut self, value: &Value) -> Result<()> {
+        let Some(block) = self.mirror_scroll_block(value) else { return Ok(()); };
+        let lines = crate::input_queue::wheel_lines(value) as i32;
+        if lines == 0 || !self.owned_blocks.contains(block) {
+            return Ok(());
+        }
+        let Some(terminal) = self.mirror.owned_terminal(block)? else { return Ok(()); };
+        match wheel_text(terminal, value, lines)? {
+            Some(text) if !text.is_empty() => {
+                let mut target = self.input_target();
+                target.block = block.to_owned();
+                self.start_input(target, false, &text).await
+            }
+            None => self.mirror.scroll(block, Some(lines)),
+            _ => Ok(()),
+        }
+    }
+
+    async fn send_wheel(&mut self,value:&Value,target:Target)->Result<()> {
+        if !self.visible || self.paused || self.phase!="connected"
+            || target.navigation<self.latest_navigation.load(Ordering::Acquire) {return Ok(());}
+        let lines=crate::input_queue::wheel_lines(value) as i32;
+        if lines==0 {return Ok(());}
+        let Some(replica)=self.replica.as_mut().filter(|r|r.ready()) else{return Ok(());};
+        let terminal=replica.terminal()?;
+        let Some(text)=wheel_text(terminal,value,lines)? else {
+            terminal.scroll_viewport(lines);
+            self.dirty=true;
+            return Ok(());
+        };
+        if text.is_empty(){return Ok(());}
+        if !self.controlled {
+            self.take_selected().await?;
+            if target!=self.input_target() || target.navigation<self.latest_navigation.load(Ordering::Acquire) {return Ok(());}
+            if let (Some(cols),Some(rows))=(value["columns"].as_u64(),value["rows"].as_u64())
+                && cols>0 && rows>0 {
+                self.control.as_mut().context("not connected")?.terminal(&target.session,&target.block,"resize",
+                    json!({"columns":cols.clamp(1,512),"rows":rows.clamp(1,256)})).await?;
+            }
+        }
+        if self.controlled && target.navigation>=self.latest_navigation.load(Ordering::Acquire) {
+            self.start_input(target,false,&text).await?;
+        }
+        Ok(())
     }
     async fn command(&mut self, value: Value) -> Result<()> {
         let kind=value["type"].as_str().context("command type missing")?;
         ensure!(!self.monitoring || matches!(kind,"monitor"|"connect"|"disconnect"|"network"|"retry"|"activity_seen"),"Background monitor is read-only");
         match kind {
+            "program_resume" => {
+                let target = self.input_target();
+                if value["watch"] == true {
+                    if !target.matches(&value) || !self.supports_program_resume() || target.block.is_empty() {return Ok(());}
+                    let control = self.control.as_mut().expect("connected control");
+                    let reply = control.start_call("com.superlogical.terminal.program_resume_records",
+                        json!({"session_id":target.session,"block_id":target.block,"args":{}})).await;
+                    let (initial, status) = match reply {
+                        Ok(reply) => (Some(Box::pin(reply.receive()) as ProgramTask), Value::Null),
+                        Err(_) => (None, json!({"state":"unavailable"})),
+                    };
+                    self.program_resume = Some(ProgramResumeWatch {target, initial, status});
+                } else if self.program_resume.as_ref().is_some_and(|watch|watch.target.matches(&value)) {
+                    self.program_resume = None;
+                }
+                self.publish();
+            }
             "monitor" => {
                 // Irreversible for this handle. Must be enabled before connecting or selecting a pane.
                 ensure!(self.endpoint.is_none() && self.selected_session.is_empty() && self.data.is_none(),"Enable monitoring before connecting");
@@ -889,8 +1494,9 @@ impl Actor {
                     server.starts_with("https://")
                         || server.starts_with("http://")
                         || server.starts_with("wss://")
-                        || server.starts_with("ws://"),
-                    "Enter a complete http(s) or ws(s) server URL"
+                        || server.starts_with("ws://")
+                        || server.starts_with("ssh://"),
+                    "Enter a complete HTTP(S), WS(S), or SSH server URL"
                 );
                 let endpoint = Endpoint::new(&server, Duration::from_secs(10))?;
                 self.disconnect().await;
@@ -899,6 +1505,7 @@ impl Actor {
                 self.selected_session.clear();
                 self.selected_block.clear();
                 self.windows = json!([]);
+                self.predictor.clear_frame();
                 self.screen = None;
                 self.replica = None;
                 self.paused = false;
@@ -912,6 +1519,7 @@ impl Actor {
                 self.disconnect().await;
                 self.endpoint = None;
                 self.replica = None;
+                self.predictor.clear_frame();
                 self.screen = None;
                 self.phase = "disconnected".into();
                 self.error.clear();
@@ -930,8 +1538,12 @@ impl Actor {
                 let network=value["type"]=="network";
                 if network {self.network_online=value["online"].as_bool().unwrap_or(true);}
                 if self.paused || self.endpoint.is_none() {return Ok(());}
-                let force=value["force"].as_bool().unwrap_or(false);
-                if network && self.network_online && self.phase=="connected" && !force {return Ok(());}
+                // Android's default route may briefly disappear or change underneath
+                // an established VPN/TCP socket. A route callback is not a socket
+                // failure: keep the existing channels, ownership and in-flight input.
+                // Actual I/O failure still goes through recover(); availability then
+                // controls when a replacement handshake can start.
+                if network && self.phase=="connected" {return Ok(());}
                 self.lose_connections();self.backoff=1;self.phase="reconnecting".into();
                 self.retry=self.network_online.then(tokio::time::Instant::now);self.error.clear();
                 self.notice=if self.network_online {"Reconnecting; input is paused"} else {"Waiting for network; input is paused"}.into();
@@ -960,15 +1572,7 @@ impl Actor {
                     .into_iter()
                     .flatten()
                     .filter_map(Value::as_str)
-                    .filter(|id| {
-                        self.windows.as_array().into_iter().flatten().any(|w| {
-                            w["blocks"]
-                                .as_array()
-                                .into_iter()
-                                .flatten()
-                                .any(|b| b["id"].as_str() == Some(*id))
-                        })
-                    })
+                    .filter(|id| pane_window(&self.windows,id).is_some() && minimized_pane(&self.windows,id).is_none())
                     .take(2)
                     .map(str::to_owned)
                     .collect();
@@ -994,6 +1598,16 @@ impl Actor {
                         sessions,
                         own,
                     ));
+                }
+            }
+            "pane_catalog" => {
+                if value["open"]==false {
+                    self.pane_catalog_task=None;
+                    self.pane_catalog=Value::Null;
+                    self.publish();
+                } else if self.phase=="connected" && self.pane_catalog_task.is_none() {
+                    self.pane_catalog_task=Some(pane_catalog_task(self.endpoint.clone().context("no server")?));
+                    self.publish();
                 }
             }
             "rename_session" => {
@@ -1034,13 +1648,10 @@ impl Actor {
                 let _=closer.close().await;
                 if let Err(error)=result
                     && error.downcast_ref::<rex_core::control::RpcError>().is_none_or(|e| e.code!="session_not_found") {return Err(error);}
-                if self.selected_session==id {
-                    self.selected_session.clear();self.selected_block.clear();self.windows=json!([]);
-                    self.data=None;self.data_resume=None;self.replica=None;self.screen=None;self.controlled=false;
-                    self.preview_task=None;self.program_task=None;self.summary_task=None;
-                    self.programs=json!({});self.directories=json!({});self.titles=json!({});self.working=json!([]);self.title_owners=json!({});self.title_events.clear();self.process_events.clear();self.preview_updates.clear();
+                if self.selected_session == id {
+                    self.clear_ended_session(id);
                 }
-                self.sessions=self.control.as_mut().context("not connected")?.call("session.list",json!({})).await?["sessions"].clone();
+                self.refresh_session_catalog().await?;
                 self.creating=false;self.notice="Session closed".into();self.publish();
             }
             "new_session" => {
@@ -1064,7 +1675,7 @@ impl Actor {
                     .as_str()
                     .context("No shell block")?
                     .to_owned();
-                self.release_selected().await?;
+                self.release_session_panes().await?;
                 if let Some(mut data) = self.data.take() {
                     let _ = data.close().await;
                 }
@@ -1080,8 +1691,10 @@ impl Actor {
                         .await;
                 }
                 let attached = self.control.as_mut().unwrap().attach(&id).await?;
+                self.undo_close = None;
                 self.selected_session = id;
                 self.selected_block.clear();
+                self.awaiting_pane_selection = false;
                 self.set_view(&attached["view"]);
                 self.sessions = self
                     .control
@@ -1094,14 +1707,23 @@ impl Actor {
                 self.creating = false;
                 self.publish();
             }
-            "rename_tab" | "rename_pane" | "float_pane" | "dock_pane" => {
+            "rename_tab" | "rename_pane" | "float_pane" | "dock_pane" | "resize_floating" | "minimize_floating" | "place_pane" => {
                 ensure!(self.visible && !self.paused && self.phase=="connected" && !self.creating,"Connect before editing a terminal");
                 self.refresh_view().await?;
                 let (method,args)=terminal_edit_call(&self.windows,&self.selected_session,&value)?;
                 self.error.clear();
                 // Send once: never repeat a layout mutation after an uncertain reply.
-                self.control.as_mut().context("not connected")?.call(method,args).await?;
+                let control = self.control.as_mut().context("not connected")?;
+                if method == "session.set_layer_state" {
+                    ensure!(control.welcome()["api_revision"].as_u64().is_some_and(|revision| revision >= 9),
+                        "Update this Rex server to sync floating panes");
+                }
+                control.call(method,args).await?;
                 self.refresh_view().await?;
+                if value["type"]=="float_pane" && value["focus"]==true {
+                    let block=value["id"].as_str().context("pane ID required")?.to_owned();
+                    self.open_block_with_layout(block,true).await?;
+                }
             }
             "move_tab" => {
                 ensure!(self.visible && !self.paused && self.phase=="connected" && !self.creating,"Connect before moving tabs");
@@ -1138,48 +1760,52 @@ impl Actor {
                 self.refresh_view().await?;
             }
             "session" => {
-                self.preview_task = None;
-                self.summary_task = None;
-                self.program_task = None;
-                self.programs = json!({});
-                self.directories = json!({});self.titles=json!({});self.working=json!([]);self.title_owners=json!({});self.title_events.clear();self.process_events.clear();
-                self.program_refresh = tokio::time::Instant::now();
-                self.preview_updates.clear();
                 let session = value["id"]
                     .as_str()
                     .context("session ID required")?
                     .to_owned();
-                self.release_selected().await?;
-                if let Some(mut data) = self.data.take() {
-                    let _ = data.close().await;
+                if self.selected_session != session {
+                    self.undo_close = None;
+                    self.preview_task = None;
+                    self.summary_task = None;
+                    self.program_task = None;
+                    self.programs = json!({});
+                    self.directories = json!({});self.titles=json!({});self.working=json!([]);self.title_owners=json!({});self.title_events.clear();self.process_events.clear();
+                    self.program_refresh = tokio::time::Instant::now();
+                    self.preview_updates.clear();
+                    self.release_session_panes().await?;
+                    if let Some(mut data) = self.data.take() {
+                        let _ = data.close().await;
+                    }
+                    self.close_retained_floating().await;
+                    self.data_resume = None;
+                    self.replica = None;
+                    self.predictor.clear_frame();
+                    self.screen = None;
+                    self.selected_block.clear();
+                    if !self.selected_session.is_empty() {
+                        self.control.as_mut().context("not connected")?
+                            .call("session.detach", json!({"session_id":self.selected_session})).await?;
+                    }
                 }
-                self.data_resume = None;
-                self.replica = None;
-                self.screen = None;
-                self.selected_block.clear();
-                self.controlled = false;
-                if !self.selected_session.is_empty() && self.selected_session != session {
-                    self.control
-                        .as_mut()
-                        .context("not connected")?
-                        .call(
-                            "session.detach",
-                            json!({"session_id":self.selected_session}),
-                        )
-                        .await?;
-                }
-                let attached = self
-                    .control
-                    .as_mut()
-                    .context("not connected")?
-                    .attach(&session)
-                    .await?;
-                self.selected_session = session;
                 self.navigation_id = value["navigationId"].as_u64().unwrap_or(0);
+                let attached = match self.control.as_mut().context("not connected")?.attach(&session).await {
+                    Ok(attached) => attached,
+                    Err(error) if missing_terminal(&error) => {
+                        self.clear_ended_session(session);
+                        self.refresh_session_catalog().await?;
+                        self.publish();
+                        return Ok(());
+                    }
+                    Err(error) => return Err(error),
+                };
+                self.selected_session = session;
+                self.awaiting_pane_selection = false;
                 self.set_view(&attached["view"]);
                 self.error.clear();
                 if let Some(block)=value["block"].as_str() {
                     ensure!(self.windows.as_array().into_iter().flatten().any(|w|w["blocks"].as_array().into_iter().flatten().any(|b|b["id"]==block)),"This pane is no longer available. Refresh activity.");
+                    if value["restoreMinimized"] == true { self.restore_minimized(block).await?; }
                     self.open_block(block.to_owned()).await?;
                 }
                 self.publish();
@@ -1190,7 +1816,8 @@ impl Actor {
                     .as_str()
                     .context("block ID required")?
                     .to_owned();
-                self.open_block(block).await?;
+                if value["restoreMinimized"] == true { self.restore_minimized(&block).await?; }
+                self.open_block_with_layout(block,value["keepTiled"]==true).await?;
             }
             "close_tab" | "close_pane" => {
                 ensure!(self.phase=="connected" && !self.paused && !self.creating,"Connect before closing a terminal");
@@ -1209,10 +1836,19 @@ impl Actor {
                         let actual: Vec<_>=window["blocks"].as_array().into_iter().flatten().map(|b|b["id"].clone()).collect();
                         ensure!(value["blocks"].as_array()==Some(&actual),"This tab changed while you were confirming. Review it before closing");
                     }
-                    let (method,args)=if tab {("session.close_window",json!({"session_id":self.selected_session,"window_id":id}))}
+                    let (method,mut args)=if tab {("session.close_window",json!({"session_id":self.selected_session,"window_id":id}))}
                         else {("block.close",json!({"session_id":self.selected_session,"block_id":id}))};
-                    if let Err(error)=self.control.as_mut().context("not connected")?.call(method,args).await
-                        && !missing_terminal(&error) {return Err(error);}
+                    let expires=tokio::time::Instant::now()+UNDO_CLOSE_WINDOW;
+                    if self.supports_undo_close {args["undoable"]=json!(true);}
+                    match self.control.as_mut().context("not connected")?.call(method,args).await {
+                        Ok(_) if self.supports_undo_close => {
+                            self.undo_close_serial+=1;
+                            self.undo_close=Some(UndoClose {serial:self.undo_close_serial,tab,expires});
+                        }
+                        Ok(_) => {}
+                        Err(error) if missing_terminal(&error) => {}
+                        Err(error) => return Err(error),
+                    }
                 }
                 if self.refresh_close_view().await? && self.selected_block.is_empty() {
                     let windows=self.windows.as_array().context("invalid window list")?;
@@ -1221,6 +1857,33 @@ impl Actor {
                     if let Some(block)=fallback {self.open_block(block).await?;}
                 }
                 self.creating=false;self.notice=if tab {"Tab closed"} else {"Pane closed"}.into();self.publish();
+            }
+            "undo_close" => {
+                if !self.visible || self.phase!="connected" || self.paused || self.creating
+                    || value["session"]!=self.selected_session
+                    || value["connectionEpoch"].as_u64()!=Some(self.connection_epoch)
+                    || value["navigationId"].as_u64()!=Some(self.navigation_id)
+                    || self.navigation_id<self.latest_navigation.load(Ordering::Acquire)
+                    || !self.undo_close.as_ref().is_some_and(|close|
+                        value["serial"].as_u64()==Some(close.serial) && tokio::time::Instant::now()<close.expires) {
+                    return Ok(());
+                }
+                self.undo_close=None;
+                self.creating=true;self.error.clear();self.publish();
+                let result=self.control.as_mut().context("not connected")?.call("client.undo_close",json!({})).await;
+                if let Err(error)=&result
+                    && error.downcast_ref::<rex_core::control::RpcError>().is_some_and(|rpc|rpc.code=="not_found") {
+                    anyhow::bail!("This close can no longer be undone.");
+                }
+                let restored=result?;
+                if restored["session_id"]==self.selected_session
+                    && self.navigation_id>=self.latest_navigation.load(Ordering::Acquire)
+                    && self.refresh_close_view().await? {
+                    if let Some(block)=restored["block_id"].as_str() {
+                        self.open_block(block.to_owned()).await?;
+                    }
+                }
+                self.creating=false;self.publish();
             }
             "new_tab" | "new_pane" => {
                 ensure!(
@@ -1259,7 +1922,9 @@ impl Actor {
                     .as_str()
                     .context("Server created no terminal block")?
                     .to_owned();
-                self.open_block(block).await?;
+                let keep_tiled=value["type"]=="new_pane" && value["keepTiled"]==true;
+                if keep_tiled {self.refresh_view().await?;}
+                self.open_block_with_layout(block,keep_tiled).await?;
                 self.creating = false;
                 self.publish();
             }
@@ -1281,56 +1946,98 @@ impl Actor {
                 if let (Some(columns),Some(rows))=(value["columns"].as_u64(),value["rows"].as_u64())
                     && columns>0 && rows>0 {
                     self.control.as_mut().context("not connected")?.terminal(&self.selected_session,&self.selected_block,"resize",
-                        resize_args(columns,rows,&value)).await?;
+                        json!({"columns":columns.clamp(1,512),"rows":rows.clamp(1,256)})).await?;
                 }
             }
-            "release" => {
-                if let Some(c) = &mut self.control {
-                    c.call("session.disown_block",json!({"session_id":self.selected_session,"block_ids":[self.selected_block]})).await?;
+            "zoom" => {
+                // Zoom a pane to fill its window, or restore the layout, for every client.
+                ensure!(value["session"]==self.selected_session,"Session changed");
+                let block=value["block"].as_str().filter(|b|!b.is_empty()).context("block required")?;
+                let zoom=value["zoom"].as_bool().context("zoom required")?;
+                self.control.as_mut().context("not connected")?.call("session.zoom_block",json!({"session_id":self.selected_session,
+                    "block_id":block,"zoom":zoom})).await?;
+            }
+            "resize_split" => {
+                // Dragging a pane border in the multi-pane layout.
+                ensure!(value["session"]==self.selected_session,"Session changed");
+                let direction=value["direction"].as_str().filter(|d|matches!(*d,"horizontal"|"vertical")).context("direction required")?;
+                let ratio=value["ratio"].as_f64().filter(|r|r.is_finite()).context("ratio required")?.clamp(0.05,0.95);
+                self.control.as_mut().context("not connected")?.call("session.resize_pane",json!({"session_id":self.selected_session,
+                    "direction":direction,"before_block_id":value["before"],"after_block_id":value["after"],"ratio":ratio})).await?;
+            }
+            "mirror_obscured" => {
+                let obscured = value["obscured"].as_bool().context("Missing mirror visibility")?;
+                self.mirror.set_obscured(obscured);
+            }
+            "mirror" => {
+                let (session,wanted)=crate::mirror::parse(&value);
+                if !self.visible || session != self.selected_session {
+                    return Ok(());
                 }
-                self.controlled = false;self.other_owner=false;
+                let Some(window)=pane_window(&self.windows,&self.selected_block).filter(|w|w["id"]==value["window"])
+                    else {return Ok(());};
+                let zoomed=window["zoomed"].as_str().filter(|id|!id.is_empty());
+                let wanted: Vec<_> = wanted.into_iter().filter(|want| {
+                    want.block != self.selected_block && zoomed.is_none_or(|id|id==want.block) &&
+                        pane_layout(window).any(|pane|pane["id"]==want.block && pane["minimized"]!=true)
+                }).collect();
+                if self.retained_floating.as_ref().is_some_and(|pane|wanted.iter().any(|want|want.block==pane.block))
+                    && let Some(pane)=self.retained_floating.take() {
+                    self.mirror.adopt(&session,pane.block,pane.data,pane.replica,false);
+                }
+                self.mirror.request(&session, wanted);
+                self.publish_mirror_status();
+            }
+            "release" => {
+                self.release_selected().await?;
+                self.other_owner=false;
                 self.notice = "Viewing terminal".into();
                 self.publish();
             }
-            "wheel" => {
-                if !self.visible || self.paused || self.phase!="connected"
-                    || value["block"].as_str()!=Some(self.selected_block.as_str())
-                    || value["session"].as_str()!=Some(self.selected_session.as_str()) {return Ok(());}
-                let lines=value["lines"].as_i64().unwrap_or(0).clamp(-32,32) as i32;
-                if lines==0 {return Ok(());}
+            "copy_semantic" => {
+                if !self.visible || self.paused || !self.input_target().matches(&value) {return Ok(());}
                 let Some(replica)=self.replica.as_mut().filter(|r|r.ready()) else{return Ok(());};
-                let terminal=replica.terminal()?;let flags=terminal.input_flags()?;
-                let bytes=if flags&1!=0 {
-                    terminal.wheel(lines>0,value["col"].as_i64().unwrap_or(0) as i32,value["row"].as_i64().unwrap_or(0) as i32,
-                        value["cw"].as_u64().unwrap_or(1).clamp(1,1024) as u32,value["ch"].as_u64().unwrap_or(1).clamp(1,1024) as u32)?
-                } else if flags&6==6 {match (flags&8!=0,lines<0) {(true,true)=>b"\x1bOA".to_vec(),(true,false)=>b"\x1bOB".to_vec(),(false,true)=>b"\x1b[A".to_vec(),(false,false)=>b"\x1b[B".to_vec()}}
-                else {terminal.scroll_viewport(lines);self.dirty=true;return Ok(());};
-                if bytes.is_empty(){return Ok(());}
-                let text=String::from_utf8(bytes.repeat(lines.unsigned_abs() as usize)).context("Legacy mouse coordinates cannot be sent as UTF-8 terminal input")?;
-                if !self.controlled {
-                    self.take_selected().await?;
-                    if let (Some(cols),Some(rows))=(value["columns"].as_u64(),value["rows"].as_u64())
-                        && cols>0 && rows>0 {
-                        self.control.as_mut().context("not connected")?.terminal(&self.selected_session,&self.selected_block,"resize",
-                            resize_args(cols,rows,&value)).await?;
-                    }
-                }
-                if let Err(error)=self.control.as_mut().context("not connected")?.terminal(&self.selected_session,&self.selected_block,"write",json!({"data":text})).await {
-                    self.recover(error);self.notice="Scroll outcome uncertain; wheel input was not resent".into();self.publish();
+                let terminal=replica.terminal()?;let frame=terminal.frame()?;
+                ensure!(value["columns"].as_u64()==Some(frame.columns as u64) && value["rows"].as_u64()==Some(frame.rows as u64) &&
+                    value["scrollTotal"].as_u64()==Some(frame.scroll_total) && value["scrollOffset"].as_u64()==Some(frame.scroll_offset) &&
+                    value["viewport"].as_str()==Some(frame.text().as_str()),"Terminal changed. Select the text again.");
+                let col=u16::try_from(value["col"].as_u64().context("selection column missing")?)?;
+                let row=u16::try_from(value["row"].as_u64().context("selection row missing")?)?;
+                ensure!(col<frame.columns && row<frame.rows,"Selection is outside the terminal");
+                let text=terminal.command_text(col,row,value["output"]==true)?;
+                if let Some(text)=text.filter(|text|!text.is_empty()) {
+                    self.clipboard_serial+=1;
+                    self.clipboard=json!({"serial":self.clipboard_serial,"text":text,"block":self.selected_block,
+                        "connection":self.connection_epoch,"navigation":self.navigation_id,"local":true});
+                } else {self.notice="Command boundaries are not available for this selection".into();}
+                self.publish();
+            }
+            "scroll_prompt" => {
+                if !self.visible || self.paused || value["block"].as_str()!=Some(self.selected_block.as_str()) ||
+                    value["session"].as_str()!=Some(self.selected_session.as_str()) ||
+                    value["navigationId"].as_u64()!=Some(self.navigation_id) ||
+                    value["connectionEpoch"].as_u64()!=Some(self.connection_epoch) {return Ok(());}
+                if let Some(replica)=self.replica.as_mut().filter(|r|r.ready()) {
+                    replica.terminal()?.scroll_prompts(value["direction"].as_i64().unwrap_or(0).clamp(-1,1) as i32);
+                    self.dirty=true;
                 }
             }
             "scroll" => {
+                let lines = (value["bottom"] != true).then(|| value["lines"].as_i64().unwrap_or(0).clamp(-100000, 100000) as i32);
+                if value["mirror"] == true {
+                    if let Some(block) = self.mirror_scroll_block(&value) {
+                        self.mirror.scroll(block, lines)?;
+                    }
+                    return Ok(());
+                }
                 if value["block"].as_str() != Some(self.selected_block.as_str()) {
                     return Ok(());
                 }
                 if let Some(replica) = self.replica.as_mut().filter(|r| r.ready()) {
                     let terminal = replica.terminal()?;
-                    if value["bottom"] == true {
-                        terminal.scroll_to_bottom();
-                    } else {
-                        terminal.scroll_viewport(
-                            value["lines"].as_i64().unwrap_or(0).clamp(-100000, 100000) as i32,
-                        );
+                    match lines {
+                        Some(lines) => terminal.scroll_viewport(lines),
+                        None => terminal.scroll_to_bottom(),
                     }
                     self.dirty = true;
                 }
@@ -1356,7 +2063,7 @@ impl Actor {
                     _=>{
                         let cols=value["columns"].as_u64().context("columns required")?.clamp(1,512);
                         let rows=value["rows"].as_u64().context("rows required")?.clamp(1,256);
-                        c.terminal(&self.selected_session,&self.selected_block,"resize",resize_args(cols,rows,&value)).await
+                        c.terminal(&self.selected_session,&self.selected_block,"resize",json!({"columns":cols,"rows":rows})).await
                     }
                 };
                 if let Err(e) = result {
@@ -1369,7 +2076,7 @@ impl Actor {
             }
             "pause" => {
                 // Always drop connections after this bounded explicit-release attempt.
-                let _=tokio::time::timeout(Duration::from_secs(2),self.release_selected()).await;
+                let _=tokio::time::timeout(Duration::from_secs(2),self.release_session_panes()).await;
                 self.paused = true;
                 self.retry = None;
                 self.lose_connections();
@@ -1430,42 +2137,134 @@ impl Actor {
         Ok(())
     }
     async fn open_block(&mut self, block: String) -> Result<()> {
+        self.open_block_with_layout(block,false).await
+    }
+    async fn restore_minimized(&mut self, block: &str) -> Result<()> {
+        if let Some((_, pane)) = minimized_pane(&self.windows, block) {
+            let layer = pane["layerId"].as_str().context("Floating layer is unavailable")?.to_owned();
+            let args = json!({"session_id":self.selected_session,"layer_id":layer,"state":"normal"});
+            self.control.as_mut().context("not connected")?.call("session.set_layer_state",args).await?;
+            // Rex acknowledged the whole layer. Start opening the stream now;
+            // the normal post-open refresh reconciles any later desktop changes.
+            for window in self.windows.as_array_mut().into_iter().flatten() {
+                for pane in window["layout"].as_array_mut().into_iter().flatten() {
+                    if pane["layerId"] == layer { pane["minimized"] = json!(false); }
+                }
+            }
+        }
+        Ok(())
+    }
+    async fn open_block_with_layout(&mut self, block: String, keep_tiled: bool) -> Result<()> {
         ensure!(!self.selected_session.is_empty(), "Choose a session first");
-        self.release_selected().await?;
-        if let Some(mut data) = self.data.take() {
-            let _ = data.close().await;
+        let block = visible_target(&self.windows, block);
+        if self.selected_block == block && self.data.is_some() && self.replica.is_some() {
+            self.publish();
+            return Ok(());
+        }
+        self.open_block_stream(block.clone(), keep_tiled).await?;
+        self.refresh_view().await?;
+        if self.controlled && self.selected_block == block {
+            // Returning to an owned pane skips take_selected, so restore its keyboard focus here.
+            self.focus_selected().await?;
+        }
+        Ok(())
+    }
+
+    async fn open_block_stream(&mut self, block: String, keep_tiled: bool) -> Result<()> {
+        let minimized = minimized_pane(&self.windows, &self.selected_block).is_some();
+        let window=pane_window(&self.windows,&self.selected_block);
+        let floating=window.is_some_and(|w|pane_layout(w).any(|p|p["id"]==self.selected_block && p["floating"]==true));
+        let same_tab = window.is_some_and(|w| w["blocks"].as_array().into_iter().flatten().any(|pane| pane["id"] == block));
+        let keep_layout=keep_tiled && window.is_some_and(|w| {
+            w["zoomed"].as_str().is_none_or(str::is_empty) &&
+                pane_layout(w).any(|pane|pane["id"]==block && pane["minimized"]!=true)
+        });
+        let handoff = same_tab && self.mirror.wants(&self.selected_session, &block);
+        let keep_claim = self.visible && !self.paused && !minimized && !block.is_empty();
+        let retain_as_mirror = keep_claim && (keep_layout || handoff && !floating) &&
+            self.data.is_some() && self.replica.is_some();
+        let was_controlled = self.controlled;
+        if keep_claim {
+            if was_controlled && let Some(control) = self.control.as_mut() {
+                // The phone keeps sizing the departing pane, but it no longer has keyboard focus.
+                let _ = control.start_call("block.event", json!({
+                    "session_id": self.selected_session, "block_id": self.selected_block,
+                    "event": {"type":"focus","payload":{"action":"out"}}
+                })).await;
+            }
+        } else {
+            self.release_selected().await?;
+        }
+        if !same_tab && !block.is_empty() {
+            self.close_retained_floating().await;
+            if keep_claim {
+                self.owned_blocks.extend(self.mirror.park());
+                self.mirror_waiting.clear();
+            } else {
+                self.mirror.request("", Vec::new());
+            }
+        }
+        let restored = if self.retained_floating.as_ref().is_some_and(|p| p.block == block) {
+            self.retained_floating.take()
+        } else if handoff {
+            self.mirror.take(&block).await.map(|(data, replica)| RetainedFloating {
+                block: block.clone(), data, replica,
+            })
+        } else {
+            // Giving up on focus should leave the other visible panes streaming.
+            if same_tab && !keep_layout && !block.is_empty() {
+                self.mirror.request("", Vec::new());
+                if let Some(control) = self.control.as_mut() {
+                    self.mirror.start(control).await;
+                }
+            }
+            None
+        };
+        if retain_as_mirror && let (Some(data), Some(replica)) = (self.data.take(), self.replica.take()) {
+            // The departing pane stays visible even when the incoming pane was the only mirror.
+            self.mirror.adopt(&self.selected_session,self.selected_block.clone(), data, replica, was_controlled);
+        } else if floating && same_tab && !minimized && let (Some(data),Some(replica))=(self.data.take(),self.replica.take()) {
+            self.close_retained_floating().await;
+            self.retained_floating=Some(RetainedFloating {block:self.selected_block.clone(),data,replica});
+        } else if let Some(mut data)=self.data.take() {
+            let _=tokio::time::timeout(Duration::from_secs(2),data.close()).await;
         }
         self.data_resume = None;
         self.selected_block = block;
         self.controlled = false;
+        self.predictor.clear_frame();
         self.screen = None;
-        self.apply_theme().await?;
-        let data = Data::open(
-            self.endpoint.as_ref().context("no server")?,
-            self.control.as_mut().context("not connected")?,
-            &self.selected_session,
-            &self.selected_block,
-            Trace::default(),
-        )
-        .await?;
-        self.replica = Some(Replica::new(data.nonce));
-        self.data = Some(data);
+        if self.selected_block.is_empty() {
+            self.replica = None;
+            self.notice = "Choose a terminal".into();
+            return Ok(());
+        }
+        if let Some(pane)=restored {
+            self.replica=Some(pane.replica);self.data=Some(pane.data);
+            self.dirty=true;
+        } else {
+            let data = Data::open(
+                self.endpoint.as_ref().context("no server")?,
+                self.control.as_mut().context("not connected")?,
+                &self.selected_session,
+                &self.selected_block,
+                Trace::default(),
+            ).await?;
+            self.replica = Some(Replica::new(data.nonce));
+            self.data = Some(data);
+        }
+        self.awaiting_pane_selection = false;
         self.error.clear();
         self.notice = "Viewing terminal; take control to type".into();
-        self.refresh_view().await?;
         Ok(())
     }
     async fn refresh_close_view(&mut self) -> Result<bool> {
         if self.selected_session.is_empty() {return Ok(false);}
         match self.refresh_view().await {
             Ok(())=>Ok(true),
-            Err(error) if error.downcast_ref::<rex_core::control::RpcError>().is_some_and(|e|e.code=="session_not_found")=>{
-                self.selected_session.clear();self.selected_block.clear();self.windows=json!([]);self.screen=None;
-                self.data=None;self.data_resume=None;self.replica=None;self.controlled=false;
-                self.preview_task=None;self.program_task=None;self.summary_task=None;self.preview_updates.clear();
-                self.programs=json!({});self.directories=json!({});self.titles=json!({});self.working=json!([]);
-                self.title_owners=json!({});self.title_events.clear();self.process_events.clear();
-                self.sessions=self.control.as_mut().context("not connected")?.call("session.list",json!({})).await?["sessions"].clone();
+            Err(error) if missing_terminal(&error) => {
+                self.clear_ended_session(self.selected_session.clone());
+                self.refresh_session_catalog().await?;
                 Ok(false)
             }
             Err(error)=>Err(error)
@@ -1474,7 +2273,12 @@ impl Actor {
     async fn take_selected(&mut self) -> Result<()> {
         ensure!(!self.selected_block.is_empty(),"Choose a terminal first");
         self.control.as_mut().context("not connected")?.call("session.own_block",json!({"session_id":self.selected_session,"block_ids":[self.selected_block],"mode":"take"})).await?;
-        self.refresh_view().await?;self.apply_theme().await?;
+        self.refresh_view().await?;
+        self.focus_selected().await
+    }
+    async fn focus_selected(&mut self) -> Result<()> {
+        if self.selected_block.is_empty() { return Ok(()); }
+        self.apply_theme().await?;
         // A focus notification makes programs re-query even if set_theme was
         // deduplicated because the canonical terminal already had these colors.
         self.control.as_mut().context("not connected")?.call("block.event",json!({"session_id":self.selected_session,"block_id":self.selected_block,
@@ -1512,6 +2316,37 @@ impl Actor {
                 )
                 .await?;
         }
+        self.owned_blocks.remove(&self.selected_block);
+        self.controlled = false;
+        Ok(())
+    }
+
+    async fn release_session_panes(&mut self) -> Result<()> {
+        self.owned_blocks.extend(self.mirror.park());
+        self.mirror_waiting.clear();
+        if self.controlled && !self.selected_block.is_empty() {
+            self.owned_blocks.insert(self.selected_block.clone());
+        }
+        if let Some(control) = self.control.as_mut() {
+            self.mirror.start(control).await;
+            if !self.selected_session.is_empty() && !self.owned_blocks.is_empty() {
+                let request = json!({"session_id":self.selected_session,"block_ids":self.owned_blocks});
+                if let Err(error) = control.call("session.disown_block", request).await {
+                    if !missing_terminal(&error) { return Err(error); }
+                    // A pane closed after the last view may invalidate the batch.
+                    match control.call("session.view", json!({"session_id":self.selected_session})).await {
+                        Ok(view) => self.set_view(&view),
+                        Err(error) if missing_terminal(&error) => self.owned_blocks.clear(),
+                        Err(error) => return Err(error),
+                    }
+                    if !self.owned_blocks.is_empty() {
+                        self.control.as_mut().context("not connected")?.call("session.disown_block",
+                            json!({"session_id":self.selected_session,"block_ids":self.owned_blocks})).await?;
+                    }
+                }
+            }
+        }
+        self.owned_blocks.clear();
         self.controlled = false;
         Ok(())
     }
@@ -1531,7 +2366,9 @@ fn preview_task(endpoint: Endpoint, session: String, ids: Vec<String>) -> Previe
                         Data::open(&endpoint, &mut control, &session, &id, Trace::default())
                             .await?;
                     let mut replica = Replica::new(data.nonce);
-                    while !replica.ready() {
+                    // One-shot previews need late Kitty pixels too. Only the
+                    // selected live terminal presents before FINISH.
+                    while !replica.snapshot_complete() {
                         replica.feed(&data.read().await?)?;
                     }
                     let frame = Arc::new(replica.terminal()?.frame()?);
@@ -1551,7 +2388,7 @@ fn preview_task(endpoint: Endpoint, session: String, ids: Vec<String>) -> Previe
     })
 }
 // Executable identifiers and a display directory cross JNI; never command arguments or user IDs.
-fn program_candidates(process: &Value, status: &Value) -> Value {
+fn program_candidates(process: &Value, status: &Value, terminal: &Value) -> Value {
     let foreground = &process["foreground"];
     let mut names: Vec<String> = Vec::new();
     let mut add = |value: &Value| {
@@ -1572,6 +2409,17 @@ fn program_candidates(process: &Value, status: &Value) -> Value {
                 add(&record["app"]);
             }
         }
+    } else if foreground.is_null()
+        && terminal["owner"].is_null()
+        && terminal["title"].as_str().is_some_and(|title| title.starts_with("π - "))
+        && status["records"].as_array().into_iter().flatten().any(|record|
+            record["owner"].is_null()
+                && record["id"].as_str().is_none_or(str::is_empty)
+                && record["app"] == "pi")
+    {
+        // Some Rex hosts report only the login wrapper. Pi's own title corroborates
+        // its ownerless status without taking precedence over an identified process.
+        add(&json!("pi"));
     }
     let source = if foreground.is_object() {
         foreground
@@ -1583,8 +2431,8 @@ fn program_candidates(process: &Value, status: &Value) -> Value {
     }
     json!(names)
 }
-/// Predictions belong to one pane on one connection.
-fn prediction_key(target: &Target) -> String {format!("{}\n{}\n{}",target.session,target.block,target.connection)}
+/// Predictions belong to one pane activation on one connection.
+fn prediction_key(target: &Target) -> String {format!("{}:{}:{}:{}",target.session,target.block,target.connection,target.navigation)}
 fn missing_terminal(error: &anyhow::Error) -> bool {
     error.downcast_ref::<rex_core::control::RpcError>().is_some_and(|e|matches!(e.code.as_str(),"not_found"|"session_not_found"))
 }
@@ -1656,7 +2504,7 @@ fn program_task(endpoint: Endpoint, session: String, ids: Vec<String>) -> Progra
                     if program_working(&process,&status) {working.push(id.clone());}
                     titles.insert(id.clone(),json!(program_title(&process,&status,&terminal)));
                     directories.insert(id.clone(), json!(program_directory(&process)));
-                    programs.insert(id, program_candidates(&process, &status));
+                    programs.insert(id, program_candidates(&process, &status, &terminal));
                 }
             }
             let _ = control.close().await;
@@ -1692,6 +2540,7 @@ fn summary_task(endpoint: Endpoint, sessions: Value, own: String) -> SummaryTask
                             || s.starts_with("rex-android-summary")
                             || s.starts_with("rex-android-programs")
                             || s.starts_with("rex-android-activity")
+                            || s.starts_with("rex-android-pane-catalog")
                     }) {
                         continue;
                     }
@@ -1756,17 +2605,78 @@ fn summary_task(endpoint: Endpoint, sessions: Value, own: String) -> SummaryTask
         .context("session details timed out")?
     })
 }
+
+fn pane_catalog_task(endpoint: Endpoint) -> SummaryTask {
+    Box::pin(async move {
+        use tokio::time::{Instant, timeout, timeout_at};
+
+        let (mut control, sessions) = timeout(Duration::from_secs(5), async {
+            let mut control = Control::connect(endpoint, None, Trace::default()).await?;
+            control.call("client.set_label", json!({"label":"rex-android-pane-catalog"})).await?;
+            // A passive attachment can read topology without opening streams or taking control.
+            let sessions = control.call("session.attach_all", json!({"event_scope":"session"})).await?["sessions"].clone();
+            Ok::<_, anyhow::Error>((control, sessions))
+        }).await??;
+
+        let mut items = Vec::new();
+        let mut partial = false;
+        let mut timed_out = false;
+        let topology_deadline = Instant::now() + Duration::from_secs(7);
+        for session in sessions.as_array().into_iter().flatten() {
+            let Some(id) = session["session_id"].as_str() else { continue };
+            match timeout_at(topology_deadline, control.call("session.view", json!({"session_id":id}))).await {
+                Ok(Ok(view)) => {
+                    for window in view["windows"].as_array().into_iter().flatten() {
+                        for block in window["layers"].as_array().into_iter().flatten()
+                            .flat_map(|layer| layer["blocks"].as_array().into_iter().flatten())
+                        {
+                            if block["creator_name"] != "com.superlogical.terminal" { continue; }
+                            if let Some(block_id) = block["block_id"].as_str() {
+                                items.push(json!({"session":id,"block":block_id,"label":block["label"]}));
+                            }
+                        }
+                    }
+                }
+                Ok(Err(_)) => partial = true,
+                Err(_) => {
+                    partial = true;
+                    timed_out = true;
+                    break;
+                }
+            }
+        }
+        if !timed_out {
+            let metadata_deadline = Instant::now() + Duration::from_secs(6);
+            for item in &mut items {
+                let session = item["session"].as_str().unwrap_or_default();
+                let block = item["block"].as_str().unwrap_or_default();
+                let result = timeout_at(metadata_deadline, async {
+                    let process = control.terminal(session, block, "process", json!({})).await?;
+                    let title = control.terminal(session, block, "title", json!({})).await.unwrap_or(Value::Null);
+                    Ok::<_, anyhow::Error>((process, title))
+                }).await;
+                match result {
+                    Ok(Ok((process, title))) => {
+                        item["programs"] = program_candidates(&process, &Value::Null, &Value::Null);
+                        item["directory"] = json!(program_directory(&process));
+                        item["title"] = json!(program_title(&process, &Value::Null, &title));
+                    }
+                    Ok(Err(error)) if missing_terminal(&error) => (),
+                    Ok(Err(_)) => partial = true,
+                    Err(_) => {
+                        partial = true;
+                        break;
+                    }
+                }
+            }
+        }
+        let _ = timeout(Duration::from_secs(1), control.close()).await;
+        Ok(json!({"items":items,"partial":partial}))
+    })
+}
+
 fn rgb(rgb: [u8; 3]) -> u32 {
     ((rgb[0] as u32) << 16) | ((rgb[1] as u32) << 8) | rgb[2] as u32
-}
-/// Terminal resize arguments. Cell pixels let programs size kitty images for
-/// our real cells (Rex otherwise assumes 8x16); Rex requires both or neither.
-fn resize_args(columns: u64,rows: u64,value: &Value) -> Value {
-    let mut args=json!({"columns":columns.clamp(1,512),"rows":rows.clamp(1,256)});
-    if let (Some(w),Some(h))=(value["cellWidth"].as_u64(),value["cellHeight"].as_u64()) && w>0 && h>0 {
-        args["cell_width_px"]=json!(w.min(4096));args["cell_height_px"]=json!(h.min(4096));
-    }
-    args
 }
 fn frame_value(frame: &Frame) -> Value {
     let cells: Vec<Value> = frame
@@ -1785,19 +2695,77 @@ fn frame_value(frame: &Frame) -> Value {
             ])
         })
         .collect();
-    json!({"columns":frame.columns,"rows":frame.rows,"scrollbar":[frame.scroll_total,frame.scroll_offset,frame.scroll_visible],"input_flags":frame.input_flags,"cursor":frame.cursor,"foreground":rgb(frame.foreground),"background":rgb(frame.background),"cells":cells})
+    json!({"columns":frame.columns,"rows":frame.rows,"scrollbar":[frame.scroll_total,frame.scroll_offset,frame.scroll_visible],"input_flags":frame.input_flags,"cursor":frame.cursor,"cursor_position":frame.cursor_position,"foreground":rgb(frame.foreground),"background":rgb(frame.background),"cells":cells})
 }
 
 #[cfg(test)]
+mod split_tests {
+    use super::*;
+    #[test]
+    fn splits_name_one_block_per_side_and_skip_non_terminals() {
+        let layout=json!({"rect":[0,0,1,1],"split":{"split_id":"s1","direction":"horizontal","ratio":0.5,
+            "before":{"rect":[0,0,0.5,1],"block_id":"a"},
+            "after":{"rect":[0.5,0,0.5,1],"split":{"split_id":"s2","direction":"vertical","ratio":0.3,
+                "before":{"rect":[0.5,0,0.5,0.3],"block_id":"web"},
+                "after":{"rect":[0.5,0.3,0.5,0.7],"block_id":"c"}}}}});
+        let ids:BTreeSet<&str>=["a","c"].into_iter().collect();
+        let mut out=Vec::new();
+        collect_splits(&layout,&ids,0,&mut out);
+        // s2's before side holds only a non-terminal block, so it cannot be named and is skipped.
+        assert_eq!(out,vec![json!({"id":"s1","direction":"horizontal","ratio":0.5,"rect":[0,0,1,1],"before":"a","after":"c"})]);
+    }
+}
+#[cfg(test)]
 mod tests {
+    fn navigation_actor()->Actor {
+        let shared=Arc::new(Mutex::new(Shared {revision:0,json:String::new(),activity:Arc::default(),pending_previews:BTreeMap::new(),frame:None,key:String::new(),wire:crate::updates::WireBase::default()}));
+        Actor::new(shared,Arc::new(crate::updates::Updates::default()))
+    }
+    #[test] fn navigation_intent_is_published_only_for_accepted_navigation() {
+        let (tx,mut rx)=mpsc::channel(1);
+        let actor=navigation_actor();
+        let session=Session {tx,latest_navigation:actor.latest_navigation.clone(),shared:actor.shared.clone(),updates:actor.updates.clone()};
+        session.command(json!({"type":"block","navigationId":2})).unwrap();
+        assert_eq!(session.latest_navigation.load(Ordering::Acquire),2);
+        assert!(session.command(json!({"type":"session","navigationId":9})).is_err());
+        assert_eq!(session.latest_navigation.load(Ordering::Acquire),2,"a full queue must not publish a rejected intent");
+        rx.try_recv().unwrap();
+        session.command(json!({"type":"resize","navigationId":99})).unwrap();rx.try_recv().unwrap();
+        assert_eq!(session.latest_navigation.load(Ordering::Acquire),2,"resize is not a new user selection");
+        session.command(json!({"type":"session","navigationId":1})).unwrap();
+        assert_eq!(session.latest_navigation.load(Ordering::Acquire),2,"out-of-order admission cannot lower the latest selection");
+    }
+    #[tokio::test] async fn superseded_navigation_and_control_work_never_start() {
+        let mut actor=navigation_actor();
+        actor.latest_navigation.store(3,Ordering::Release);
+        actor.selected_session="s".into();actor.selected_block="original".into();
+        for kind in ["block","session","take","resize"] {
+            for id in [1,2] {
+                actor.execute_command(json!({"type":kind,"id":"obsolete","navigationId":id})).await;
+                assert_eq!(actor.navigation_id,0);assert_eq!(actor.selected_block,"original");assert!(actor.error.is_empty());
+            }
+        }
+        actor.execute_command(json!({"type":"block","id":"latest","navigationId":3})).await;
+        assert_eq!(actor.navigation_id,3);assert_eq!(actor.selected_block,"latest");
+        assert!(!actor.error.is_empty(),"the latest request actually executes, even without a test server");
+        actor.execute_command(json!({"type":"move_tab","requestId":44,"navigationId":1})).await;
+        assert_eq!(actor.tab_move_id,44,"mutations must retain their outcome acknowledgements");
+    }
+    #[test] fn an_old_navigation_failure_cannot_acknowledge_or_erase_new_intent() {
+        let mut actor=navigation_actor();actor.latest_navigation.store(3,Ordering::Release);
+        actor.navigation_id=2;actor.error="current error".into();
+        actor.command_error(anyhow::anyhow!("old pane vanished"),Some(1),false);
+        assert_eq!(actor.navigation_id,2);assert_eq!(actor.error,"current error");
+        actor.command_error(anyhow::anyhow!("latest pane vanished"),Some(3),false);
+        assert_eq!(actor.navigation_id,3);assert_eq!(actor.error,"latest pane vanished");
+    }
+
     use super::*;
     #[test]
     fn terminal_edits_validate_targets_names_and_layout_before_sending() {
         let windows=json!([{"id":"w","blocks":[{"id":"a"},{"id":"b"},{"id":"f"}],"layout":[{"id":"a","floating":false},{"id":"b","floating":false},{"id":"f","floating":true}]}]);
         let command=|kind:&str,id:&str|json!({"type":kind,"session":"s","window":"w","id":id,"label":"  Logs 🦀  ","anchor":"a","direction":"below"});
         let (method,args)=terminal_edit_call(&windows,"s",&command("rename_tab","w")).unwrap();assert_eq!(method,"session.set_window_label");assert_eq!(args["label"],"Logs 🦀");
-        assert_eq!(resize_args(80,24,&json!({"cellWidth":21,"cellHeight":44})),json!({"columns":80,"rows":24,"cell_width_px":21,"cell_height_px":44}));
-        assert_eq!(resize_args(900,24,&json!({"cellWidth":21})),json!({"columns":512,"rows":24}),"both or neither");
         assert_eq!(terminal_edit_call(&windows,"s",&command("rename_pane","b")).unwrap().0,"session.set_block_label");
         assert_eq!(terminal_edit_call(&windows,"s",&command("float_pane","b")).unwrap().0,"session.float_block");
         let (_,args)=terminal_edit_call(&windows,"s",&command("dock_pane","f")).unwrap();assert_eq!(args["anchor_block_id"],"a");assert_eq!(args["direction"],"vertical");
@@ -1808,6 +2776,11 @@ mod tests {
         invalid["label"]=json!("");assert_eq!(terminal_edit_call(&windows,"s",&invalid).unwrap().1["label"],"");
         let mut invalid=command("dock_pane","f");invalid["anchor"]=json!("f");assert!(terminal_edit_call(&windows,"s",&invalid).is_err());
         let only=json!([{"id":"w","blocks":[{"id":"a"}],"layout":[{"id":"a","floating":false}]}]);assert!(terminal_edit_call(&only,"s",&command("float_pane","a")).is_err());
+        let place=json!({"type":"place_pane","session":"s","window":"w","id":"b","anchor":"a","position":"below","tiled":["a","b"]});
+        for (key,value) in [("anchor",json!("f")),("anchor",json!("b")),("tiled",json!(["b","a"])),("position",json!("center"))] {
+            let mut invalid=place.clone();invalid[key]=value;
+            assert!(terminal_edit_call(&windows,"s",&invalid).is_err());
+        }
     }
 
     #[test]
@@ -1936,17 +2909,32 @@ mod tests {
             {"effective_app":"claude-code","owner":{"pid":12,"name":"node"}}
         ]});
         assert_eq!(
-            program_candidates(&process, &status),
+            program_candidates(&process, &status, &Value::Null),
             json!(["claude-code", "/tools/agent.js", "node"])
         );
         assert_eq!(
             program_candidates(
                 &json!({"foreground":null,"child":{"argv0":"-fish","name":"fish"}}),
-                &status
+                &status,
+                &Value::Null
             ),
             json!(["-fish", "fish"])
         );
-        assert_eq!(program_candidates(&json!({}), &status), json!([]));
+        assert_eq!(program_candidates(&json!({}), &status, &Value::Null), json!([]));
+    }
+    #[test]
+    fn pi_status_and_title_identify_the_pane_when_foreground_metadata_is_missing() {
+        let process = json!({"child":{"name":"login","path":"/usr/bin/login"}});
+        let title = json!({"title":"π - rexling"});
+        let status = json!({"records":[{"app":"pi","effective_app":"pi","state":"idle"}]});
+        let login = json!(["/usr/bin/login", "login"]);
+        assert_eq!(program_candidates(&process, &status, &title), json!(["pi", "/usr/bin/login", "login"]));
+        assert_eq!(program_candidates(&process, &Value::Null, &title), login);
+        assert_eq!(program_candidates(&process, &status, &json!({"title":"fish"})), login);
+        let stale = json!({"records":[{"app":"pi","owner":{"pid":12,"name":"node"}}]});
+        assert_eq!(program_candidates(&process, &stale, &title), login);
+        let foreground = json!({"foreground":{"pid":13,"name":"nvim"}});
+        assert_eq!(program_candidates(&foreground, &status, &title), json!(["nvim"]));
     }
     #[test]
     fn program_titles_prefer_live_terminal_titles_and_reject_stale_owners() {
@@ -2038,13 +3026,107 @@ mod tests {
         }
     }
     fn text(state: &Value) -> String {
-        state["screen"]["cells"]
+        frame_text(&state["screen"])
+    }
+    fn frame_text(frame: &Value) -> String {
+        frame["cells"]
             .as_array()
             .into_iter()
             .flatten()
             .filter(|cell| cell[6].as_u64() != Some(0))
             .map(|cell| cell[2].as_str().unwrap_or(""))
             .collect()
+    }
+    #[test]
+    #[ignore = "requires an explicitly supplied owned Rex server"]
+    fn live_tab_claims_preserve_size_allow_takeover_and_release_when_leaving() {
+        let server = std::env::var("REX_TEST_SERVER").expect("set REX_TEST_SERVER");
+        let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        let mut desktop = runtime.block_on(Control::connect(
+            Endpoint::new(&server, Duration::from_secs(10)).unwrap(), None, Trace::default(),
+        )).unwrap();
+        let desktop_id = desktop.client_id().unwrap().to_owned();
+        let window = json!({"layout":{"block":{"flavor":"com.superlogical.terminal.shell"}}});
+        let created = runtime.block_on(desktop.call("session.create", json!({
+            "label":format!("rexling-tab-claims-test-{}", std::process::id()),"initial_windows":[window,window,window]
+        }))).unwrap();
+        let session = created["session_id"].as_str().unwrap();
+        let block = |index: usize| created["initial_windows"][index]["block_ids"][0].as_str().unwrap();
+        let (first, second, untouched) = (block(0), block(1), block(2));
+        let mut fixtures = vec![session.to_owned()];
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            runtime.block_on(desktop.attach(session)).unwrap();
+            let owner = |desktop: &mut Control, target: &str| {
+                let view = runtime.block_on(desktop.call("session.view", json!({"session_id":session}))).unwrap();
+                view["windows"].as_array().unwrap().iter()
+                    .flat_map(|w| w["layers"].as_array().unwrap())
+                    .flat_map(|l| l["blocks"].as_array().unwrap())
+                    .find(|b| b["block_id"] == target).unwrap()["owner"].as_str().unwrap_or("").to_owned()
+            };
+            let app = Session::spawn().unwrap();
+            app.command(json!({"type":"connect","server":server})).unwrap();
+            wait(&app, |v| v["phase"] == "connected");
+            app.command(json!({"type":"session","id":session,"block":first})).unwrap();
+            let select = |target: &str| {
+                app.command(json!({"type":"block","id":target})).unwrap();
+                wait(&app, |v| v["selectedBlock"] == target && v["screen"].is_object())
+            };
+            let take = |columns: u16, rows: u16| {
+                app.command(json!({"type":"take","columns":columns,"rows":rows})).unwrap();
+                wait(&app, |v| v["controlled"] == true && v["screen"]["columns"] == columns && v["screen"]["rows"] == rows);
+            };
+            wait(&app, |v| v["selectedBlock"] == first && v["screen"].is_object());
+            take(61,23);
+            let mobile_id = owner(&mut desktop, first);
+            assert!(!mobile_id.is_empty());
+            select(second);
+            take(71,27);
+            assert_eq!(owner(&mut desktop, first),mobile_id);
+            assert_eq!(owner(&mut desktop, second),mobile_id);
+            assert_eq!(owner(&mut desktop, untouched),"");
+            let returned = select(first);
+            assert_eq!(returned["controlled"],true);
+            assert_eq!(returned["screen"]["columns"],61);
+            assert_eq!(returned["screen"]["rows"],23);
+
+            select(second);
+            runtime.block_on(desktop.call("session.own_block",json!({"session_id":session,"block_ids":[first],"mode":"take"}))).unwrap();
+            runtime.block_on(desktop.terminal(session,first,"resize",json!({"columns":94,"rows":32}))).unwrap();
+            assert_eq!(owner(&mut desktop, first),desktop_id);
+            assert_eq!(owner(&mut desktop, second),mobile_id);
+            app.command(json!({"type":"session","id":session,"block":first})).unwrap();
+            let handed_over = wait(&app, |v| v["selectedBlock"] == first && v["screen"].is_object());
+            assert_eq!(handed_over["controlled"],false);
+            assert_eq!(handed_over["screen"]["columns"],94);
+            assert_eq!(owner(&mut desktop, second),mobile_id);
+
+            let other = runtime.block_on(desktop.call("session.create",json!({
+                "label":format!("rexling-tab-claims-destination-{}", std::process::id()),"initial_windows":[window]
+            }))).unwrap();
+            let other_session = other["session_id"].as_str().unwrap();
+            fixtures.push(other_session.to_owned());
+            app.command(json!({"type":"session","id":other_session})).unwrap();
+            wait(&app, |v| v["selectedSession"] == other_session);
+            assert_eq!(owner(&mut desktop, first),desktop_id);
+            assert_eq!(owner(&mut desktop, second),"");
+
+            app.command(json!({"type":"session","id":session,"block":second})).unwrap();
+            wait(&app, |v| v["selectedBlock"] == second && v["screen"].is_object());
+            take(71,27);
+            select(untouched);
+            take(72,28);
+            app.command(json!({"type":"pause"})).unwrap();
+            wait(&app, |v| v["phase"] == "paused");
+            assert_eq!(owner(&mut desktop, first),desktop_id);
+            assert_eq!(owner(&mut desktop, second),"");
+            assert_eq!(owner(&mut desktop, untouched),"");
+        }));
+        for session in fixtures {
+            runtime.block_on(desktop.attach(&session)).unwrap();
+            runtime.block_on(desktop.call("session.destroy", json!({"session_id":session}))).unwrap();
+        }
+        runtime.block_on(desktop.close()).unwrap();
+        result.unwrap();
     }
     #[test]
     #[ignore = "requires an explicitly supplied owned Rex server"]
@@ -2501,7 +3583,7 @@ mod tests {
                 v["error"]
                     .as_str()
                     .unwrap_or("")
-                    .contains("selected pane changed")
+                    .contains("pane is no longer available")
             });
             app.command(json!({"type":"new_pane","session":id,"anchor":new_block}))
                 .unwrap();
@@ -2564,6 +3646,62 @@ mod tests {
         runtime.block_on(writer.close()).unwrap();
         result.unwrap();
     }
+
+    #[test]
+    #[ignore = "requires an explicitly supplied owned Rex server"]
+    fn live_pane_catalog_lists_background_sessions_without_changing_focus() {
+        let server = std::env::var("REX_TEST_SERVER").expect("set REX_TEST_SERVER");
+        let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        let mut writer = runtime.block_on(Control::connect(
+            Endpoint::new(&server, Duration::from_secs(10)).unwrap(), None, Trace::default(),
+        )).unwrap();
+        let fixtures: Vec<_> = ["foreground", "background"].into_iter().map(|label| {
+            let session = runtime.block_on(writer.call("session.create", json!({
+                "label":format!("rex-android-catalog-{}-{label}",std::process::id()),
+                "initial_windows":[{"layout":{"block":{"flavor":"com.superlogical.terminal.shell"}}}]
+            }))).unwrap();
+            (
+                session["session_id"].as_str().unwrap().to_owned(),
+                session["initial_windows"][0]["block_ids"][0].as_str().unwrap().to_owned(),
+            )
+        }).collect();
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let (foreground, active_block) = &fixtures[0];
+            let (background, target_block) = &fixtures[1];
+            // Rex can defer starting a new terminal until it has been opened.
+            let second = Session::spawn().unwrap();
+            second.command(json!({"type":"connect","server":server})).unwrap();
+            wait(&second, |v| v["phase"] == "connected");
+            second.command(json!({"type":"session","id":background,"block":target_block})).unwrap();
+            wait(&second, |v| v["selectedBlock"] == *target_block &&
+                v["directories"][target_block].as_str().is_some_and(|cwd| !cwd.is_empty()));
+            let app = Session::spawn().unwrap();
+            app.command(json!({"type":"connect","server":server})).unwrap();
+            wait(&app, |v| v["phase"] == "connected");
+            app.command(json!({"type":"session","id":foreground,"block":active_block,"navigationId":16})).unwrap();
+            let active = wait(&app, |v| v["selectedBlock"] == *active_block && v["screen"].is_object());
+            app.command(json!({"type":"pane_catalog","open":true})).unwrap();
+            let catalog = wait(&app, |v| v["paneCatalog"]["items"].is_array() && v["paneCatalogLoading"] == false);
+            let entries = catalog["paneCatalog"]["items"].as_array().unwrap();
+            assert!(entries.iter().any(|v| v["session"] == *foreground && v["block"] == *active_block));
+            assert!(entries.iter().any(|v| v["session"] == *background && v["block"] == *target_block &&
+                v["directory"].as_str().is_some_and(|cwd| !cwd.is_empty())), "Missing background pane metadata: {entries:?}");
+            assert_eq!(catalog["selectedBlock"], *active_block);
+            assert_eq!(catalog["controlled"], active["controlled"]);
+            assert_eq!(catalog["screen"]["columns"], active["screen"]["columns"]);
+            app.command(json!({"type":"session","id":background,"block":target_block,"navigationId":17})).unwrap();
+            wait(&app, |v| v["selectedSession"] == *background && v["selectedBlock"] == *target_block && v["navigationId"] == 17);
+            app.command(json!({"type":"pane_catalog","open":false})).unwrap();
+            wait(&app, |v| v["paneCatalog"].is_null() && v["paneCatalogLoading"] == false);
+        }));
+        for (session, _) in &fixtures {
+            runtime.block_on(writer.attach(session)).unwrap();
+            runtime.block_on(writer.call("session.destroy", json!({"session_id":session}))).unwrap();
+        }
+        runtime.block_on(writer.close()).unwrap();
+        result.unwrap();
+    }
+
     #[test]
     #[ignore = "requires an explicitly supplied owned Rex server"]
     fn live_close_tabs_and_panes_preserves_backgrounds_and_selects_neighbours() {
@@ -2612,6 +3750,63 @@ mod tests {
         let list=runtime.block_on(writer.call("session.list",json!({}))).unwrap();
         if list["sessions"].as_array().unwrap().iter().any(|s|s["session_id"]==id) {runtime.block_on(writer.call("session.destroy",json!({"session_id":id}))).unwrap();}
         runtime.block_on(writer.close()).unwrap();result.unwrap();
+    }
+
+    #[test]
+    #[ignore = "requires an explicitly supplied Rex server with Undo Close support"]
+    fn live_undo_close_restores_pane_and_last_tab_with_terminal_history() {
+        let endpoint=std::env::var("REX_TEST_SERVER").expect("set REX_TEST_SERVER");
+        let runtime=tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        let mut writer=runtime.block_on(Control::connect(Endpoint::new(&endpoint,Duration::from_secs(10)).unwrap(),None,Trace::default())).unwrap();
+        let layout=json!({"block":{"flavor":"com.superlogical.terminal.shell","options":{"shell":"none",
+            "command":["/bin/sh","-c","stty -echo; seq 10100 10220; exec cat"]}}});
+        let created=runtime.block_on(writer.call("session.create",json!({"label":"rexling-undo-close-test",
+            "initial_windows":[{"layout":{"split":{"direction":"horizontal","before":layout,"after":layout}}}]}))).unwrap();
+        let id=&created["session_id"];
+        let tab=&created["initial_windows"][0]["window_id"];
+        let blocks=&created["initial_windows"][0]["block_ids"];
+        let block=&blocks[0];
+        let result=std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let app=Session::spawn().unwrap();
+            app.command(json!({"type":"connect","server":endpoint})).unwrap();
+            wait(&app,|v|v["phase"]=="connected" && v["supportsUndoClose"]==true);
+            app.command(json!({"type":"session","id":id,"block":block,"navigationId":1})).unwrap();
+            wait(&app,|v|text(v).contains("10220"));
+            app.command(json!({"type":"take"})).unwrap();
+            wait(&app,|v|v["controlled"]==true);
+            app.command(json!({"type":"input","text":"PRESERVED_BEFORE_CLOSE\n"})).unwrap();
+            wait(&app,|v|text(v).contains("PRESERVED_BEFORE_CLOSE"));
+            let undo_command=|state:&Value|json!({"type":"undo_close","serial":state["undoClose"]["serial"],
+                "session":id,"connectionEpoch":state["connectionEpoch"],"navigationId":state["navigationId"]});
+
+            app.command(json!({"type":"close_pane","session":id,"id":block})).unwrap();
+            let closed=wait(&app,|v|v["undoClose"]["tab"]==false && v["creating"]==false);
+            assert_eq!(closed["selectedBlock"],blocks[1]);
+            let undo=undo_command(&closed);
+            let mut stale=undo.clone();stale["serial"]=json!(0);
+            app.command(stale).unwrap();
+            app.command(undo).unwrap();
+            let restored=wait(&app,|v|v["selectedBlock"]==*block && text(v).contains("PRESERVED_BEFORE_CLOSE"));
+            assert_eq!(restored["windows"][0]["id"],*tab);
+            assert!(restored["undoClose"].is_null());
+
+            app.command(json!({"type":"close_tab","session":id,"id":tab,"blocks":blocks})).unwrap();
+            let closed=wait(&app,|v|v["undoClose"]["tab"]==true && v["creating"]==false);
+            assert_eq!(closed["windows"],json!([]));
+            app.command(undo_command(&closed)).unwrap();
+            let restored=wait(&app,|v|v["selectedBlock"]==*block && text(v).contains("PRESERVED_BEFORE_CLOSE"));
+            assert_eq!(restored["windows"][0]["id"],*tab);
+            app.command(json!({"type":"scroll","block":block,"lines":-10000})).unwrap();
+            wait(&app,|v|text(v).contains("10100"));
+            app.command(json!({"type":"take"})).unwrap();
+            wait(&app,|v|v["controlled"]==true);
+            app.command(json!({"type":"input","text":"STILL_RUNNING\n"})).unwrap();
+            wait(&app,|v|text(v).contains("STILL_RUNNING"));
+        }));
+        runtime.block_on(writer.attach(id.as_str().unwrap())).unwrap();
+        runtime.block_on(writer.call("session.destroy",json!({"session_id":id}))).unwrap();
+        runtime.block_on(writer.close()).unwrap();
+        result.unwrap();
     }
 
     #[test]
@@ -2701,7 +3896,7 @@ while True:
 
     #[test]
     #[ignore = "requires an explicitly supplied owned server with python3"]
-    fn live_full_screen_wheel_scrolls_without_terminal_history() {
+    fn live_wheel_and_scrollback_scroll_the_requested_pane() {
         let endpoint=std::env::var("REX_TEST_SERVER").expect("set REX_TEST_SERVER");
         let runtime=tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
         let mut writer=runtime.block_on(Control::connect(Endpoint::new(&endpoint,Duration::from_secs(10)).unwrap(),None,Trace::default())).unwrap();
@@ -2724,9 +3919,18 @@ while True:
   os.write(1,('\x1b[H\x1b[2JSCROLL_POSITION:'+str(position)).encode())
  if len(buffer)>4096: buffer=buffer[-64:]
 "###;
+        let mouse_pane=json!({"block":{"flavor":"com.superlogical.terminal.shell","options":{"shell":"none","command":["/usr/bin/python3","-u","-c",script]}}});
+        let history_pane=json!({"block":{"flavor":"com.superlogical.terminal.shell","options":{"shell":"none",
+            "command":["/bin/sh","-c","i=0; while [ \"$i\" -lt 120 ]; do printf 'HISTORY_%03d\\n' \"$i\"; i=$((i+1)); done; exec cat"]}}});
         let created=runtime.block_on(writer.call("session.create",json!({"label":format!("rexlink-wheel-test-{}",std::process::id()),
-            "initial_windows":[{"layout":{"block":{"flavor":"com.superlogical.terminal.shell","options":{"shell":"none","command":["/usr/bin/python3","-u","-c",script]}}}}]}))).unwrap();
-        let id=created["session_id"].as_str().unwrap();let block=created["initial_windows"][0]["block_ids"][0].as_str().unwrap();
+            "initial_windows":[{"layout":{"split":{"direction":"horizontal","before":mouse_pane,"after":{
+                "split":{"direction":"vertical","before":history_pane,"after":mouse_pane}}}}}]}))).unwrap();
+        let id=created["session_id"].as_str().unwrap();
+        let window=&created["initial_windows"][0]["window_id"];
+        let blocks=&created["initial_windows"][0]["block_ids"];
+        let block=blocks[0].as_str().unwrap();
+        let history=blocks[1].as_str().unwrap();
+        let mirror=blocks[2].as_str().unwrap();
         let result=std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             let app=Session::spawn().unwrap();app.command(json!({"type":"connect","server":endpoint})).unwrap();wait(&app,|v|v["phase"]=="connected");
             app.command(json!({"type":"session","id":id})).unwrap();wait(&app,|v|v["selectedSession"]==id);
@@ -2740,6 +3944,36 @@ while True:
             app.command(json!({"type":"wheel","session":id,"block":"stale","lines":-5})).unwrap();
             std::thread::sleep(Duration::from_millis(100));
             let state:Value=serde_json::from_str(&app.poll(0).unwrap()).unwrap();assert!(text(&state).contains("SCROLL_POSITION:-1"));
+
+            let history_request=json!({"block":history,"columns":40,"rows":20});
+            app.command(json!({"type":"mirror","session":id,"window":window,"panes":[history_request]})).unwrap();
+            let at_bottom=wait(&app,|v|frame_text(&v["previews"][history]).contains("HISTORY_119"));
+            let bottom=at_bottom["previews"][history]["scrollbar"][1].as_u64().unwrap();
+            assert!(bottom>4);
+            let mut scroll=json!({"type":"scroll","mirror":true,"session":id,"window":window,"block":history,
+                "navigationId":at_bottom["navigationId"],"connectionEpoch":at_bottom["connectionEpoch"],"lines":-4});
+            let mut stale=scroll.clone();
+            stale["window"]=json!("old-window");
+            app.command(stale).unwrap();
+            app.command(scroll.clone()).unwrap();
+            let scrolled=wait(&app,|v|v["previews"][history]["scrollbar"][1]==bottom-4);
+            assert_eq!(scrolled["selectedBlock"],block);
+            assert_eq!(scrolled["controlled"],true);
+            assert!(text(&scrolled).contains("SCROLL_POSITION:-1"));
+            scroll["bottom"]=json!(true);
+            app.command(scroll).unwrap();
+            wait(&app,|v|v["previews"][history]["scrollbar"][1]==bottom);
+
+            app.command(json!({"type":"mirror","session":id,"window":window,
+                "panes":[history_request,{"block":mirror,"columns":40,"rows":20}]})).unwrap();
+            let ready=wait(&app,|v|frame_text(&v["previews"][mirror]).contains("SCROLL_POSITION:0"));
+            app.command(json!({"type":"wheel","mirror":true,"session":id,"window":window,"block":mirror,
+                "navigationId":ready["navigationId"],"connectionEpoch":ready["connectionEpoch"],
+                "lines":-2,"col":4,"row":5,"cw":10,"ch":20})).unwrap();
+            let scrolled=wait(&app,|v|frame_text(&v["previews"][mirror]).contains("SCROLL_POSITION:-2"));
+            assert_eq!(scrolled["selectedBlock"],block);
+            assert_eq!(scrolled["controlled"],true);
+            assert!(text(&scrolled).contains("SCROLL_POSITION:-1"));
         }));
         runtime.block_on(writer.attach(id)).unwrap();runtime.block_on(writer.call("session.destroy",json!({"session_id":id}))).unwrap();runtime.block_on(writer.close()).unwrap();result.unwrap();
     }
@@ -2798,7 +4032,9 @@ while True:
             app.command(json!({"type":"session","id":ids[0],"block":blocks[0],"navigationId":7})).unwrap();
             let initial=until(&app,|v|v["selectedBlock"]==blocks[0] && text(v).contains("ACTIVITY_READY"));
             let closed=until(&app,|v|v["attentionCount"].as_u64().is_some_and(|n|n>=2));
-            assert!(closed["activity"].is_null(),"Closed-sheet updates must carry only the attention count");
+            assert!(closed["activity"].as_array().is_some_and(|items|items.iter().any(|item|
+                item["session"]==ids[1] && item["block"]==blocks[1] && item["state"]=="done")),
+                "Tab badges need pane-scoped activity records even when the sheet is closed");
             app.command(json!({"type":"activity","open":true})).unwrap();
             let listed=until(&app,|v|v["activity"].as_array().is_some_and(|items|
                 items.iter().any(|a|a["session"]==ids[0] && a["state"]=="working") && items.iter().any(|a|a["session"]==ids[1] && a["state"]=="done") && items.iter().any(|a|a["id"]=="worker" && a["state"]=="blocked")));
@@ -2818,7 +4054,9 @@ while True:
             runtime.block_on(writer.terminal(&ids[1],&blocks[1],"write",json!({"data":"alert\n"}))).unwrap();
             let background=until(&monitor,|v|v["activity"].as_array().is_some_and(|items|items.iter().any(|a|a["block"]==blocks[1] && a["id"]=="" && a["state"]=="blocked")));
             assert!(background["screen"].is_null());assert_eq!(background["controlled"],false);
-            let alerted=until(&app,|v|v["attentionCount"].as_u64().is_some_and(|n|n>0) && v["activity"].is_null());
+            let alerted=until(&app,|v|v["attentionCount"].as_u64().is_some_and(|n|n>0) &&
+                v["activity"].as_array().is_some_and(|items|items.iter().any(|item|
+                    item["block"]==blocks[1] && item["id"]=="" && item["state"]=="blocked")));
             assert_eq!(alerted["controlled"],false);
             app.command(json!({"type":"activity","open":true})).unwrap();
             until(&app,|v|v["activity"].as_array().is_some_and(|items|items.iter().any(|a|a["block"]==blocks[1] && a["id"]=="" && a["state"]=="blocked")));
@@ -2828,7 +4066,8 @@ while True:
             app.command(json!({"type":"activity","open":false})).unwrap();
             app.command(json!({"type":"session","id":ids[1],"block":"missing-pane","navigationId":9})).unwrap();
             let stale=until(&app,|v|v["error"].as_str().is_some_and(|e|e.contains("no longer available")));
-            assert_eq!(stale["controlled"],false);assert_eq!(stale["selectedBlock"],"");
+            assert_eq!(stale["controlled"],false);
+            assert_eq!(stale["selectedBlock"],blocks[1],"A stale Activity link must leave the current pane selected");
         }));
         for id in &ids {runtime.block_on(writer.attach(id)).unwrap();runtime.block_on(writer.call("session.destroy",json!({"session_id":id}))).unwrap();}
         runtime.block_on(writer.close()).unwrap();result.unwrap();
@@ -2894,6 +4133,73 @@ while True:
         }
     }
 
+    #[test] fn server_progress_events_update_background_tabs_and_activity_and_clear_on_recovery() {
+        let shared=Arc::new(Mutex::new(Shared{revision:0,json:String::new(),pending_previews:BTreeMap::new(),frame:None,key:String::new(),wire:crate::updates::WireBase::default(),activity:Arc::default()}));
+        let mut actor=Actor::new(shared.clone(),Arc::new(crate::updates::Updates::default()));
+        actor.selected_session="s".into();actor.windows=json!([{"blocks":[{"id":"a"},{"id":"b"}]}]);
+        actor.activity_panes=json!([{"session":{"session_id":"s","label":"Session"},"window":{"window_id":"w","label":"Tab"},"block":{"block_id":"b","label":"cargo"}}]);
+        let runtime=tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        let event=|state:&str,percent:Value|json!({"payload":{"type":"session_event","payload":{"session_id":"s","event":{"type":"block_event","payload":{"creator_name":"com.superlogical.terminal","block_id":"b","name":"progress_report","payload":{"state":state,"progress":percent}}}}}});
+        runtime.block_on(actor.event(event("set",json!(40)))).unwrap();
+        let state:Value=serde_json::from_str(&shared.lock().unwrap().json).unwrap();assert_eq!(state["terminalProgress"]["b"]["progress"],40);
+        assert_eq!(shared.lock().unwrap().activity[0]["progressOnly"],true);
+        runtime.block_on(actor.event(event("remove",Value::Null))).unwrap();assert!(actor.progress_reports.is_empty());assert_eq!(shared.lock().unwrap().activity.as_ref(),&json!([]));
+        runtime.block_on(actor.event(event("indeterminate",Value::Null))).unwrap();actor.lose_connections();actor.publish();
+        assert!(actor.progress_reports.is_empty());assert_eq!(shared.lock().unwrap().activity.as_ref(),&json!([]));
+    }
+
+    #[test] fn semantic_copy_is_local_and_uses_the_frozen_viewport_and_target() {
+        let shared=Arc::new(Mutex::new(Shared{revision:0,json:String::new(),pending_previews:BTreeMap::new(),frame:None,key:String::new(),wire:crate::updates::WireBase::default(),activity:Arc::default()}));
+        let mut actor=Actor::new(shared,Arc::new(crate::updates::Updates::default()));
+        actor.visible=true;actor.paused=false;actor.phase="reconnecting".into();actor.selected_session="s".into();actor.selected_block="b".into();actor.connection_epoch=2;actor.navigation_id=3;
+        let mut terminal=rex_core::ghostty::Terminal::new(30,4).unwrap();
+        terminal.write(b"\x1b]133;A\x07$ \x1b]133;B\x07echo hello\x1b]133;C\x07\r\nhello\r\n\x1b]133;D;0\x07\x1b]133;A\x07$ \x1b]133;B\x07").unwrap();
+        let mut replica=Replica::new(42);replica.feed(&terminal.encode().unwrap()).unwrap();
+        let frame=replica.terminal().unwrap().frame().unwrap();actor.replica=Some(replica);
+        let runtime=tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        let mut command=json!({"type":"copy_semantic","session":"s","block":"b","connectionEpoch":2,"navigationId":3,
+            "columns":frame.columns,"rows":frame.rows,"scrollTotal":frame.scroll_total,"scrollOffset":frame.scroll_offset,"viewport":frame.text(),"col":0,"row":1,"output":false});
+        runtime.block_on(actor.command(command.clone())).unwrap();assert_eq!(actor.clipboard["text"],"echo hello");assert_eq!(actor.clipboard["local"],true);
+        command["output"]=json!(true);runtime.block_on(actor.command(command.clone())).unwrap();assert_eq!(actor.clipboard["text"],"hello");
+        let clipboard=actor.clipboard.clone();
+        let mut stale=command.clone();stale["block"]=json!("other");runtime.block_on(actor.command(stale)).unwrap();assert_eq!(actor.clipboard,clipboard);
+        command["viewport"]=json!("changed");assert!(runtime.block_on(actor.command(command)).unwrap_err().to_string().contains("Select the text again"));
+        assert_eq!(actor.clipboard,clipboard);assert!(actor.control.is_none());assert!(!actor.controlled);
+    }
+
+    #[test] fn prompt_navigation_is_local_and_rejects_stale_targets_while_disconnected() {
+        let shared=Arc::new(Mutex::new(Shared{revision:0,json:String::new(),pending_previews:BTreeMap::new(),frame:None,key:String::new(),wire:crate::updates::WireBase::default(),activity:Arc::default()}));
+        let mut actor=Actor::new(shared,Arc::new(crate::updates::Updates::default()));
+        actor.visible=true;actor.paused=false;actor.phase="preview".into();actor.selected_session="s".into();actor.selected_block="b".into();actor.connection_epoch=2;actor.navigation_id=3;
+        let mut terminal=rex_core::ghostty::Terminal::new(30,4).unwrap();
+        for i in 0..8 {terminal.write(format!("\x1b]133;A\x07$ \x1b]133;B\x07command_{i}\x1b]133;C\x07\r\noutput\r\n\x1b]133;D;0\x07").as_bytes()).unwrap();}
+        let bottom=terminal.frame().unwrap().scroll_offset;
+        let mut replica=Replica::new(42);replica.feed(&terminal.encode().unwrap()).unwrap();actor.replica=Some(replica);
+        let runtime=tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        let command=json!({"type":"scroll_prompt","session":"s","block":"b","connectionEpoch":2,"navigationId":3,"direction":-1});
+        for (key,wrong) in [("session",json!("old")),("block",json!("old")),("connectionEpoch",json!(1)),("navigationId",json!(1))] {
+            let mut stale=command.clone();stale[key]=wrong;runtime.block_on(actor.command(stale)).unwrap();
+            assert_eq!(actor.replica.as_mut().unwrap().terminal().unwrap().frame().unwrap().scroll_offset,bottom);
+        }
+        runtime.block_on(actor.command(command)).unwrap();
+        assert!(actor.replica.as_mut().unwrap().terminal().unwrap().frame().unwrap().scroll_offset<bottom);
+        assert!(actor.control.is_none());assert!(!actor.controlled);
+    }
+
+    #[test] fn osc52_updates_publish_once_with_the_source_pane_and_epoch() {
+        let shared=Arc::new(Mutex::new(Shared{revision:0,json:String::new(),pending_previews:BTreeMap::new(),frame:None,key:String::new(),wire:crate::updates::WireBase::default(),activity:Arc::default()}));
+        let mut actor=Actor::new(shared.clone(),Arc::new(crate::updates::Updates::default()));
+        actor.selected_block="pane-a".into();actor.connection_epoch=2;actor.navigation_id=3;
+        let mut terminal=rex_core::ghostty::Terminal::new(30,6).unwrap();let mut replica=Replica::new(42);
+        replica.feed(&terminal.encode().unwrap()).unwrap();replica.feed(b"\x1b]52;c;aGVsbG8=\x07").unwrap();
+        actor.replica=Some(replica);actor.update_apcs();
+        let published:Value=serde_json::from_str(&shared.lock().unwrap().json).unwrap();
+        assert_eq!(published["clipboard"],json!({"serial":1,"text":"hello","block":"pane-a","connection":2,"navigation":3}));
+        let revision=shared.lock().unwrap().revision;actor.update_apcs();assert_eq!(shared.lock().unwrap().revision,revision);
+        actor.replica.as_mut().unwrap().feed(b"\x1b]52;c;dHdv\x07").unwrap();actor.update_apcs();
+        assert_eq!(actor.clipboard["serial"],2);assert_eq!(actor.clipboard["text"],"two");
+    }
+
     #[test] fn delayed_resize_apcs_cannot_revoke_canonical_ownership() {
         let shared=Arc::new(Mutex::new(Shared{revision:0,json:String::new(),pending_previews:BTreeMap::new(),frame:None,key:String::new(),wire:crate::updates::WireBase::default(),activity:Arc::default()}));
         let mut actor=Actor::new(shared,Arc::new(crate::updates::Updates::default()));
@@ -2917,6 +4223,23 @@ while True:
         }
         let mut uncertain="Request outcome is uncertain; input was not resent".to_owned();
         clear_ownership_error(&mut uncertain);assert!(!uncertain.is_empty());
+    }
+
+    #[test] fn route_handoffs_preserve_live_connections_until_io_fails() {
+        let shared=Arc::new(Mutex::new(Shared {revision:0,json:String::new(),activity:Arc::default(),pending_previews:BTreeMap::new(),frame:None,key:String::new(),wire:crate::updates::WireBase::default()}));
+        let mut actor=Actor::new(shared,Arc::new(crate::updates::Updates::default()));
+        actor.endpoint=Some(Endpoint::new("https://example.invalid",Duration::from_secs(10)).unwrap());
+        actor.selected_session="s".into();actor.selected_block="b".into();actor.phase="connected".into();actor.controlled=true;actor.connection_epoch=7;
+        let runtime=tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        for online in [false,true,true] {
+            runtime.block_on(actor.command(json!({"type":"network","online":online,"force":true}))).unwrap();
+            assert_eq!(actor.phase,"connected");assert!(actor.controlled);assert_eq!(actor.connection_epoch,7);assert!(actor.retry.is_none());
+        }
+        runtime.block_on(actor.command(json!({"type":"network","online":false}))).unwrap();
+        actor.recover(anyhow::anyhow!("actual socket failure"));
+        assert_eq!(actor.phase,"reconnecting");assert!(!actor.controlled);assert!(actor.retry.is_none());
+        runtime.block_on(actor.command(json!({"type":"network","online":true}))).unwrap();
+        assert!(actor.retry.is_some());assert_eq!(actor.selected_block,"b");
     }
 
     #[test] fn losing_network_cancels_a_pending_handshake_and_preserves_the_target() {
@@ -3047,6 +4370,79 @@ while True:
             }
             let view=runtime.block_on(writer.call("session.view",json!({"session_id":id}))).unwrap();
             assert_eq!(view["windows"][0]["label"],"Renamed tab");assert_eq!(view["windows"][0]["layers"].as_array().unwrap().len(),1);
+
+            let mut tiled=json!([first,second]);
+            for (position,axis,before) in [("left",0,true),("above",1,true),("right",0,false),("below",1,false)] {
+                app.command(json!({"type":"place_pane","session":id,"window":window,"id":second,"anchor":first,
+                    "position":position,"tiled":tiled})).unwrap();
+                let placed=wait(&app,|v| {
+                    let Some(layout)=v["windows"][0]["layout"].as_array() else {return false;};
+                    let origin=|id:&Value|layout.iter().find(|p|p["id"]==*id).and_then(|p|p["rect"][axis].as_f64());
+                    match (origin(first),origin(second)) {
+                        (Some(anchor),Some(moved))=>if before {moved<anchor} else {moved>anchor},
+                        _=>false,
+                    }
+                });
+                let layout=placed["windows"][0]["layout"].as_array().unwrap();
+                assert_eq!(layout.len(),2);
+                assert!(layout.iter().all(|p|p["floating"]==false));
+                assert_eq!(placed["error"],"");assert_eq!(placed["selectedBlock"],*first);assert_eq!(placed["controlled"],true);
+                tiled=Value::Array(layout.iter().map(|p|p["id"].clone()).collect());
+            }
+
+            app.command(json!({"type":"float_pane","session":id,"window":window,"id":second,"focus":true})).unwrap();
+            let floated=wait(&app,|v|v["selectedBlock"]==*second && v["windows"][0]["layout"].as_array().unwrap().iter()
+                .any(|p|p["id"]==*second && p["floating"]==true));
+            let layer=floated["windows"][0]["layout"].as_array().unwrap().iter().find(|p|p["id"]==*second).unwrap()["layerId"].clone();
+            assert!(layer.as_str().is_some_and(|id|!id.is_empty()));
+            let bounds=json!([0.2,0.25,0.55,0.5]);
+            app.command(json!({"type":"resize_floating","session":id,"window":window,"id":second,"layerId":layer,"bounds":bounds})).unwrap();
+            wait(&app,|v|v["windows"][0]["layout"].as_array().unwrap().iter().any(|p|p["id"]==*second && p["layerBounds"]==bounds));
+            app.command(json!({"type":"new_pane","session":id,"anchor":second,"direction":"horizontal","keepTiled":true})).unwrap();
+            let split=wait(&app,|v|v["selectedBlock"]!=*second && !v["screen"].is_null() &&
+                v["windows"][0]["layout"].as_array().unwrap().iter().filter(|p|p["layerId"]==layer).count()==2);
+            assert_eq!(split["error"],"");
+            let new_block=&split["selectedBlock"];
+            app.command(json!({"type":"mirror","session":id,"window":window,"panes":[
+                {"block":first,"columns":40,"rows":20},{"block":second,"columns":40,"rows":20}
+            ]})).unwrap();
+            wait(&app,|v|!v["previews"][second.as_str().unwrap()].is_null() && v["error"]=="");
+            app.command(json!({"type":"zoom","session":id,"block":new_block,"zoom":true})).unwrap();
+            wait(&app,|v|v["windows"][0]["zoomed"]==*new_block);
+            app.command(json!({"type":"minimize_floating","session":id,"window":window,"id":new_block,"layerId":layer})).unwrap();
+            let layer_minimized=|v:&Value| v["windows"][0]["layout"].as_array().is_some_and(|layout|
+                layout.iter().filter(|pane|pane["layerId"]==layer && pane["minimized"]==true).count()==2);
+            let minimized=wait(&app,|v|layer_minimized(v) && v["selectedBlock"]==*first && !v["screen"].is_null());
+            assert_eq!(minimized["windows"][0]["zoomed"],"");
+            let until=std::time::Instant::now()+Duration::from_secs(5);
+            loop {
+                let view=runtime.block_on(writer.call("session.view",json!({"session_id":id}))).unwrap();
+                let hidden=&view["windows"][0]["layers"][1];
+                assert_eq!(hidden["state"],"minimized");
+                if hidden["blocks"].as_array().unwrap().iter().all(|pane|pane["owner"].is_null()) { break; }
+                assert!(std::time::Instant::now()<until,"Minimized layer kept a mirror owner: {hidden}");
+                std::thread::sleep(Duration::from_millis(20));
+            }
+
+            // Restoring workspace history does not reopen another client's minimized layer.
+            app.command(json!({"type":"block","id":second,"navigationId":10})).unwrap();
+            wait(&app,|v|v["navigationId"]==10 && layer_minimized(v) && v["selectedBlock"]==*first);
+            app.command(json!({"type":"block","id":second,"navigationId":11,"restoreMinimized":true,"keepTiled":true})).unwrap();
+            wait(&app,|v|!layer_minimized(v) && v["selectedBlock"]==*second && text(v).contains("EDIT_READY"));
+            let view=runtime.block_on(writer.call("session.view",json!({"session_id":id}))).unwrap();
+            assert!(view["windows"][0]["layers"][1]["state"].is_null());
+
+            for state in ["minimized","normal"] {
+                runtime.block_on(writer.call("session.set_layer_state",json!({"session_id":id,"layer_id":layer,"state":state}))).unwrap();
+                wait(&app,|v|layer_minimized(v)==(state=="minimized") && v["selectedBlock"]==*first);
+            }
+            app.command(json!({"type":"block","id":second,"navigationId":12,"restoreMinimized":true})).unwrap();
+            wait(&app,|v|v["navigationId"]==12 && v["selectedBlock"]==*second && !v["screen"].is_null());
+            app.command(json!({"type":"pause"})).unwrap();
+            wait(&app,|v|v["phase"]=="paused");
+            runtime.block_on(writer.call("session.set_layer_state",json!({"session_id":id,"layer_id":layer,"state":"minimized"}))).unwrap();
+            app.command(json!({"type":"resume"})).unwrap();
+            wait(&app,|v|v["phase"]=="connected" && v["selectedBlock"]==*first && layer_minimized(v) && !v["screen"].is_null());
         }));
         runtime.block_on(writer.call("session.destroy",json!({"session_id":id}))).unwrap();runtime.block_on(writer.close()).unwrap();result.unwrap();
     }
@@ -3059,3 +4455,7 @@ mod latency_tests;
 #[cfg(test)]
 #[path="pane_reorder_tests.rs"]
 mod pane_reorder_tests;
+
+#[cfg(test)]
+#[path="reconnect_tests.rs"]
+mod reconnect_tests;

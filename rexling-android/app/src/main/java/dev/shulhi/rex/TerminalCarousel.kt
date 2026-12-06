@@ -17,12 +17,15 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.offset
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -33,22 +36,28 @@ import kotlin.math.roundToInt
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
 
+internal class PaneSwipeBackdrop(val side: TabBarPosition) {
+    var railWidth by mutableIntStateOf(0)
+    var reveal by mutableStateOf<()->Float>({0f})
+}
+
 @Composable internal fun TerminalCarousel(blocks: List<BlockItem>,selectedBlock: String,liveBlock: String,
-    liveScreen: TerminalScreen?,frames: Map<String,TerminalScreen>,programs: Map<String,ProgramIdentity>,controlled: Boolean,fontSize: Float,
-    onInput: (String)->Unit,onScroll: (Int)->Unit,onWheel: (Int,Int,Int,Int,Int)->Unit,onActivate: ()->Unit,onBottom: ()->Unit,onDimensions: (Int,Int)->Unit,onSelect: (String)->Unit,onPanes: ()->Unit,
+    liveScreen: TerminalScreen?,previewFrame: (String)->TerminalScreen?,programs: Map<String,ProgramIdentity>,controlled: Boolean,fontSize: Float,
+    onInput: (String)->Unit,onScroll: (Int)->Unit,onWheel: (Int,Int,Int,Int,Int)->Unit,onActivate: (Boolean)->Unit,onBottom: ()->Unit,onDimensions: (Int,Int)->Unit,onSelect: (String)->Unit,onPanes: ()->Unit,
     onView: (TerminalView)->Unit,modifier: Modifier=Modifier,bindLiveView: ((String,TerminalView)->Boolean)?=null,
-    onMouseClick: (Int,Int,Int,Int)->Unit={_,_,_,_->},mouseTarget: ()->String={""},onImage: (android.net.Uri,()->Unit)->Boolean={_,release->release();false},onPaste: ()->Boolean={false},imageTarget: ()->String=mouseTarget,bottomControlsInset: androidx.compose.ui.unit.Dp=0.dp,paneLayout: List<PanePlacement> = emptyList(),titles: Map<String,String> = emptyMap(),directories: Map<String,String> = emptyMap(),hazeState: HazeState?=null,captureBackdrop: Boolean=false,
-    padding: TerminalPadding=TerminalPadding.NORMAL,extendPadding: Boolean=true) {
+    onMouseClick: (Int,Int,Int,Int)->Unit={_,_,_,_->},mouseTarget: ()->String={""},onImage: (android.net.Uri,()->Unit)->Boolean={_,release->release();false},onPaste: ()->Boolean={false},imageTarget: ()->String=mouseTarget,bottomControlsInset: androidx.compose.ui.unit.Dp=0.dp,paneLayout: List<PanePlacement> = emptyList(),titles: Map<String,String> = emptyMap(),directories: Map<String,String> = emptyMap(),hazeState: HazeState?=null,captureBackdrop: Boolean=false,imeEnterSubmits: Boolean=false,keyboardChrome: ()->Int={0},squareCorners: Boolean=false,extendsUnderNavigation: Boolean=false,
+    navigationClearance: Dp=0.dp,bottomOverlayInset: Dp=0.dp,headerHeightSaved: ()->Int={0},headerOverlap: ()->Int={0},floatingMotion: FloatingPaneMotion?=null,swipeBackdrop: PaneSwipeBackdrop?=null) {
     val switchLayout=remember(paneLayout,blocks) {paneLayout.filter {p->blocks.any {it.id==p.id}}.sortedBy {it.layer}}
     val hasMinimap=blocks.all {b->switchLayout.any {it.id==b.id}}
     val localHaze=remember {HazeState()}
     val haze=hazeState ?: localHaze
-    // Our padding preference sets the pager strip; a floating dock needs room of its own.
-    val pagerHeight=padding.pagedBottom.coerceAtLeast(10)
-    val bottomPadding=maxOf(if(blocks.size>1) pagerHeight else padding.bottom,if(bottomControlsInset>0.dp) 28 else 0)
+    val imeInsets=WindowInsets.ime
+    val navigationInsets=WindowInsets.navigationBars
     val palette=LocalTerminalPalette.current
     val backdrop=MaterialTheme.colorScheme.background
     val scope=rememberCoroutineScope()
+    val keepAwake=LocalKeepScreenAwake.current
+    val imeHandoff=remember {TerminalImeHandoff(BlockItem::id)}
     var visualId by remember(blocks.map {it.id}) {mutableStateOf(selectedBlock)}
     var drag by remember {mutableFloatStateOf(0f)}
     var dragging by remember {mutableStateOf(false)}
@@ -73,11 +82,19 @@ import dev.chrisbanes.haze.hazeSource
     LaunchedEffect(visualId,toast,dragging,settling) {
         if(toast && !dragging && !settling) {delay(1000);toast=false}
     }
-    BoxWithConstraints(modifier.clipToBounds()) {
+    BoxWithConstraints(if(swipeBackdrop==null) modifier.clipToBounds() else modifier) {
         val cardWidth=maxWidth.coerceAtLeast(80.dp)
         val cardLeft=0.dp
         val stride=with(LocalDensity.current){(cardWidth+8.dp).toPx()}
         val leftPx=with(LocalDensity.current){cardLeft.toPx()}
+        val revealDistance=with(LocalDensity.current) {24.dp.toPx()}
+        DisposableEffect(swipeBackdrop,stride,revealDistance) {
+            swipeBackdrop?.reveal={
+                val distance=abs(drag)
+                (minOf(distance,abs(stride-distance))/revealDistance).coerceIn(0f,1f)
+            }
+            onDispose {swipeBackdrop?.reveal={0f}}
+        }
         val candidate by remember(stride,blocks) {derivedStateOf {
             if(settling || toast) blocks.indexOfFirst {it.id==(settlingTarget ?: visualId)}.coerceAtLeast(0) else {
                 val current=blocks.indexOfFirst {it.id==visualId}.coerceAtLeast(0)
@@ -105,75 +122,112 @@ import dev.chrisbanes.haze.hazeSource
         // each real pane keeps one AndroidView and one stable key.
         val offsets=when(blocks.size) {0->emptyList();1->listOf(0);2->listOf(0,if(drag>0) -1 else 1);else->listOf(-1,0,1)}
         val showSwitch=(dragging || settling || toast) && blocks.size>1 && blocks.getOrNull(candidate)!=null
-        Box(Modifier.fillMaxSize().then(if(showSwitch || captureBackdrop) Modifier.hazeSource(haze) else Modifier)) {
-        for(offset in offsets) {
-            val i=Math.floorMod(index+offset,blocks.size)
-            val block=blocks[i]
-            val center=offset==0
-            val frame=if(block.id==liveBlock && liveScreen!=null) liveScreen else frames[block.id]
+        val pages=offsets.map {offset->blocks[Math.floorMod(index+offset,blocks.size)] to offset}
+        val retained=imeHandoff.retainFor(pages.map {it.first})
+        val mountedPages=pages+listOfNotNull(retained?.let {it.pane to 4})
+        val motion=dragging || settling
+        val railExtension=if(motion && swipeBackdrop!=null) Modifier.layout {measurable,constraints->
+            // Give the haze source room behind the rail and report the original viewport width.
+            val inset=swipeBackdrop.railWidth
+            val backdrop=measurable.measure(constraints.offset(horizontal=inset))
+            layout(constraints.maxWidth,backdrop.height) {
+                backdrop.placeRelative(if(swipeBackdrop.side==TabBarPosition.LEFT) -inset else 0,0)
+            }
+        } else Modifier
+        val pageInset=if(motion && swipeBackdrop!=null) Modifier.layout {measurable,constraints->
+            val inset=swipeBackdrop.railWidth
+            val page=measurable.measure(constraints.offset(horizontal=-inset))
+            layout(page.width+inset,page.height) {
+                page.placeRelative(if(swipeBackdrop.side==TabBarPosition.LEFT) inset else 0,0)
+            }
+        } else Modifier
+        Box(Modifier.fillMaxSize().then(railExtension)
+            .then(if(showSwitch || captureBackdrop || (motion && swipeBackdrop!=null)) Modifier.hazeSource(haze) else Modifier)
+            .clipToBounds().then(pageInset)) {
+        for((block,offset) in mountedPages) {
+            val retiring=retained?.pane?.id==block.id
+            val center=offset==0 && !retiring
+            val preferredFrame=if(retiring) retained!!.frame else liveScreen.takeIf {block.id==liveBlock}
             val pageOffset=offset*stride
             key(block.id) {
+                DisposableEffect(block.id,floatingMotion) {onDispose {imeHandoff.remove(block.id);floatingMotion?.forget(block.id)}}
+                val trackFloating=center && paneLayout.any {it.id==block.id && it.floating}
+                var keyboardFocus by remember {mutableStateOf<TerminalKeyboardFocus?>(null)}
+                val keyboardPan=remember {TerminalImePanState()}
                 Box(Modifier.width(cardWidth).fillMaxHeight().graphicsLayer {
                     val position=pageOffset+drag
                     translationX=kotlin.math.round(leftPx+position)
-                }.clip(RoundedCornerShape(21.dp)).background(Color(palette.background))
+                    alpha=if(retiring) 0f else 1f
+                }.then(if(trackFloating) Modifier.floatingPaneViewport(block.id,floatingMotion) else Modifier)
+                    .clip(if(squareCorners) androidx.compose.ui.graphics.RectangleShape else RoundedCornerShape(21.dp)).background(Color(palette.background))
                     .paneScrim(backdrop) {(abs(pageOffset+drag)/stride).coerceIn(0f,1f)*.48f}
-                    .then(if(center) Modifier else Modifier.clickable(role=Role.Button){latestSelect(block.id)})) {
-                    Box(Modifier.fillMaxSize()) {
-                        if(frame!=null) AndroidView(
-                            factory={TerminalView(it)},modifier=Modifier.fillMaxSize().clipToBounds(),
-                            update={view ->
-                                view.onDimensions=if(center && block.id==liveBlock) onDimensions else {_,_->}
-                                view.setTerminalPaddingDp(padding.horizontal,padding.top,bottomPadding)
-                                view.extendPadding=extendPadding
-                                view.palette=palette;view.textSp=fontSize
-                                if(block.id!=liveBlock || bindLiveView?.invoke(block.id,view)!=true) view.screen=frame
-                                view.interactive=center
-                                view.controlled=center && controlled && block.id==liveBlock
-                                view.imageInputTarget=imageTarget
-                                view.onImage=if(center && block.id==liveBlock) onImage else {_,release->release();false}
-                                view.onPaste=if(center && block.id==liveBlock) onPaste else ({false})
-                                view.onInput=onInput
-                                view.onMouseClick=if(center && block.id==liveBlock) onMouseClick else ({_,_,_,_->})
-                                view.mouseTarget=mouseTarget
-                                view.onActivate=if(center && block.id==liveBlock) onActivate else ({})
-                                view.onWheel=if(center && block.id==liveBlock) onWheel else ({_,_,_,_,_->})
-                                view.onScroll=if(center && block.id==liveBlock) onScroll else {_->}
-                                view.onPaneDrag=if(center) {dx,active ->
-                                    if(!settling) {
-                                        dragging=active;toast=false
-                                        drag=if(blocks.size<2) dx*.2f else dx
-                                        if(!active) drag=0f
-                                    }
-                                } else null
-                                view.onPaneDragEnd=if(center) {dx,velocity->if(!settling) finish(dx,velocity)} else null
-                                view.importantForAccessibility=if(center) View.IMPORTANT_FOR_ACCESSIBILITY_YES else View.IMPORTANT_FOR_ACCESSIBILITY_NO
-                                if(center) onView(view)
-                            })
-                        else Box(Modifier.fillMaxSize(),contentAlignment=Alignment.Center) {
-                            Text(if(center) "Opening terminal…" else block.label,fontFamily=MonoUi,fontSize=12.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                    .then(if(center || retiring) Modifier else Modifier.clickable(role=Role.Button){latestSelect(block.id)})) {
+                    CarouselPageFrame(block.id,preferredFrame,previewFrame,imeHandoff) {frame->
+                        Box(Modifier.fillMaxSize()) {
+                            if(frame!=null) AndroidView(
+                                factory={TerminalView(it)},modifier=Modifier.fillMaxSize().terminalImeViewport(imeInsets,navigationInsets,keyboardChrome,
+                                    extendsUnderNavigation,headerHeightSaved,headerOverlap,pan=keyboardPan) {keyboardFocus}.clipToBounds(),
+                                update={view ->
+                                    view.keepAwakeMode=if(center) keepAwake else KeepScreenAwake.SYSTEM
+                                    if(trackFloating) floatingMotion?.trackView(block.id,view)
+                                    imeHandoff.mount(block,view)
+                                    view.onInputConnectionReady={if(center) imeHandoff.served(block.id,view)}
+                                    view.onKeyboardFocus={keyboardFocus=it}
+                                    keyboardFocus=view.keyboardFocus
+                                    view.keyboardPan=keyboardPan.takeIf {center && block.id==liveBlock}
+                                    if(view.keyboardPan==null) keyboardPan.followCursor()
+                                    view.onDimensions=if(center && block.id==liveBlock) onDimensions else {_,_->}
+                                    val bottomPadding=if(bottomControlsInset>0.dp || blocks.size>1) 28 else 6
+                                    view.setTerminalPaddingDp(12,8,bottomPadding+navigationClearance.value.roundToInt())
+                                    view.palette=palette;view.textSp=fontSize
+                                    if(retiring || block.id!=liveBlock || bindLiveView?.invoke(block.id,view)!=true) view.screen=frame
+                                    view.interactive=center
+                                    view.keyboardSuggestions=programs[block.id]?.kind!=ProgramKind.NEOVIM
+                                    view.imeEnterSubmits=imeEnterSubmits
+                                    view.controlled=center && controlled && block.id==liveBlock
+                                    view.imageInputTarget=imageTarget
+                                    view.onImage=if(center && block.id==liveBlock) onImage else {_,release->release();false}
+                                    view.onPaste=if(center && block.id==liveBlock) onPaste else ({false})
+                                    view.onInput=onInput
+                                    view.onMouseClick=if(center && block.id==liveBlock) onMouseClick else ({_,_,_,_->})
+                                    view.mouseTarget=mouseTarget
+                                    view.onActivate=if(center && block.id==liveBlock) onActivate else ({})
+                                    view.onWheel=if(center && block.id==liveBlock) onWheel else ({_,_,_,_,_->})
+                                    view.onScroll=if(center && block.id==liveBlock) onScroll else {_->}
+                                    view.onPaneDrag=if(center) {dx,active ->
+                                        if(!settling) {
+                                            dragging=active;toast=false
+                                            drag=if(blocks.size<2) dx*.2f else dx
+                                            if(!active) drag=0f
+                                        }
+                                    } else null
+                                    view.onPaneDragEnd=if(center) {dx,velocity->if(!settling) finish(dx,velocity)} else null
+                                    view.importantForAccessibility=if(center) View.IMPORTANT_FOR_ACCESSIBILITY_YES else View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                                    if(center) onView(view)
+                                })
+                            else Box(Modifier.fillMaxSize(),contentAlignment=Alignment.Center) {
+                                Text(if(center) "Opening terminal…" else block.label,fontFamily=MonoUi,fontSize=12.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                        if(center && (frame?.scroll?.below ?: 0)>0) {
+                            ScrollToLatestButton(haze,Modifier.align(Alignment.BottomEnd)
+                                .padding(end=12.dp,bottom=(if(blocks.size>1) if(hasMinimap) 128.dp else 88.dp else 10.dp)+bottomControlsInset+bottomOverlayInset),
+                                onClick=onBottom)
                         }
                     }
-                    if(center && (frame?.scroll?.below ?: 0)>0) {
-                        Text("↓ Latest",Modifier.align(Alignment.BottomEnd).padding(end=12.dp,bottom=(if(blocks.size>1) if(hasMinimap) 128.dp else 88.dp else 10.dp)+bottomControlsInset)
-                            .clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surface)
-                            .clickable(role=Role.Button,onClick=onBottom).padding(horizontal=12.dp,vertical=7.dp),
-                            fontSize=11.sp,color=MaterialTheme.colorScheme.primary)
-                    }
-
                 }
             }
         }
         }
         if(blocks.size>1) {
-            Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(pagerHeight.dp)
+            Box(Modifier.align(Alignment.BottomCenter).padding(bottom=bottomOverlayInset).fillMaxWidth().height(paneIndicatorStripHeight)
                 .clickable(role=Role.Button,onClick=onPanes)
                 .semantics {contentDescription="Pane position indicator";stateDescription="Pane ${candidate+1} of ${blocks.size}"},contentAlignment=Alignment.Center) {
                 PanePositionIndicator(index,blocks.size,offset={-drag/stride})
             }
         }
         if(showSwitch) {
-            Column(Modifier.align(Alignment.BottomCenter).padding(bottom=(pagerHeight+6).dp)
+            Column(Modifier.align(Alignment.BottomCenter).padding(bottom=34.dp+bottomOverlayInset)
                 .widthIn(max=(maxWidth-32.dp).coerceIn(80.dp,240.dp))
                 .semantics {contentDescription="Pane switch indicator";stateDescription=blocks[candidate].id},
                 horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(4.dp)) {
@@ -185,7 +239,7 @@ import dev.chrisbanes.haze.hazeSource
                         PaneProgramTile(program,Modifier.size(22.dp,18.dp),false,0f)
                         Column(Modifier.weight(1f,fill=false)) {
                             Text(program.paneTitle(block.label,titles[block.id].orEmpty()),
-                                fontFamily=MonoUi,fontWeight=FontWeight.Bold,fontSize=12.sp,lineHeight=18.sp,letterSpacing=0.sp,
+                                fontWeight=FontWeight.Bold,fontSize=12.sp,lineHeight=18.sp,letterSpacing=0.sp,
                                 style=androidx.compose.ui.text.TextStyle(platformStyle=androidx.compose.ui.text.PlatformTextStyle(includeFontPadding=false)),maxLines=1,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                             Text(directories[block.id].orEmpty(),fontFamily=MonoUi,fontSize=10.sp,lineHeight=14.sp,letterSpacing=0.sp,maxLines=1,
                                 overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis,color=MaterialTheme.colorScheme.onSurfaceVariant)
@@ -194,4 +248,15 @@ import dev.chrisbanes.haze.hazeSource
             }
         }
     }
+}
+
+@Composable private fun CarouselPageFrame(
+    block: String,preferred: TerminalScreen?,previewFrame: (String)->TerminalScreen?,handoff: TerminalImeHandoff<BlockItem>,
+    content: @Composable (TerminalScreen?)->Unit,
+) {
+    // Observe this pane from its own recompose scope, independently of the other mounted pages.
+    val frame=preferred ?: remember(block,previewFrame) {
+        derivedStateOf(referentialEqualityPolicy()) {previewFrame(block)}
+    }.value ?: handoff.frame(block)
+    content(frame)
 }

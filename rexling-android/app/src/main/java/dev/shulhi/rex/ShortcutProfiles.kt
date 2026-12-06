@@ -116,7 +116,7 @@ internal object ShortcutProfiles {
             val match=o.getJSONArray("match").let {m->(0 until m.length()).map {m.getString(it)}}
             build(o.getString("id"),o.getString("name"),match.joinToString(","),o.optString("prefix"),enter,o.optBoolean("enabled",true),NeovimShortcuts.editorText(items),emptyList())
         }.getOrNull()}.distinctBy {it.id}.distinctBy {it.name.lowercase(Locale.ROOT)}.take(MAX_PROFILES)
-        return profiles.ifEmpty(fallback)
+        return if(array.length()==0) emptyList() else profiles.ifEmpty(fallback)
     }
 
     fun canAdd(profiles: List<ShortcutProfile>)=profiles.size<MAX_PROFILES

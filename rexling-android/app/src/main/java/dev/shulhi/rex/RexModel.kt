@@ -10,9 +10,16 @@ import androidx.core.content.edit
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
+
+internal val TerminalFontSizes=8f..20f
+internal const val TerminalFontSizeStep=.5f
+internal const val HIDE_KEYBOARD_AFTER_SENDING = "keyboard_hide_after_sending"
+internal const val KEYBOARD_ENTER_SUBMITS = "keyboard_enter_submits"
+internal const val SEPARATE_SEND_AND_NEWLINE = "keyboard_separate_send_and_newline"
 
 class RexModel @JvmOverloads constructor(application: Application, preferenceName: String="rex") : AndroidViewModel(application) {
     internal var activityVisible by mutableStateOf(false)
@@ -28,20 +35,22 @@ class RexModel @JvmOverloads constructor(application: Application, preferenceNam
         private set
     internal var networkAvailable by mutableStateOf<Boolean?>(null)
         private set
-    private var paneObscured=true
-    internal fun setPaneObscured(value: Boolean) {paneObscured=value;updateActivity()}
-    private fun watchedPane(): WatchedPane? {
-        val client=connections[activeServerId] ?: return null
-        val state=client.state.value
-        val app=getApplication<Application>()
-        return ActivityFocusPolicy.watched(activeServer,state,foreground && windowFocused,paneObscured || activityVisible,client.hasScreen && state.screen!=null,client.navigationRequest.pending,
-            app.getSystemService(android.os.PowerManager::class.java).isInteractive,app.getSystemService(android.app.KeyguardManager::class.java).isKeyguardLocked)
+    private var visibleActivityPanes: WatchedPanes?=null
+    internal fun setVisibleActivityPanes(panes: WatchedPanes?) {
+        if(visibleActivityPanes==panes) return
+        visibleActivityPanes=panes
+        updateActivity()
     }
     private fun updateActivity() {
-        val watched=watchedPane()
-        if(watched!=null) connections[watched.server]?.let {client->
-            val profile=servers.firstOrNull {it.id==watched.server}
-            if(profile!=null) ActivityFocusPolicy.acknowledge(profile,client.state.value.activity,watched,client::isActivitySeen).takeIf {it.isNotEmpty()}?.let(client::markActivitySeen)
+        val visible=visibleActivityPanes
+        val active=connections[activeServerId]
+        if(visible!=null && active!=null) {
+            val app=getApplication<Application>()
+            val state=active.state.value
+            val profile=activeServer
+            val watched=ActivityFocusPolicy.watched(profile,state,visible,foreground && windowFocused && !activityVisible,active.navigationRequest.pending,
+                app.getSystemService(android.os.PowerManager::class.java).isInteractive,app.getSystemService(android.app.KeyguardManager::class.java).isKeyguardLocked)
+            ActivityFocusPolicy.acknowledge(profile,state.activity,watched,active::isActivitySeen).takeIf {it.isNotEmpty()}?.let(active::markActivitySeen)
         }
         attentionCount=connections.values.sumOf {client->if(client.state.value.connected) ActivityFocusPolicy.unread(client.state.value.activity,client::isActivitySeen) else 0}
         activitySources=servers.mapNotNull {server->connections[server.id]?.state?.value?.let {state->
@@ -62,12 +71,13 @@ class RexModel @JvmOverloads constructor(application: Application, preferenceNam
         val profile=servers.firstOrNull {it.id==target.server.id && it.endpoint==target.server.endpoint} ?: return
         val source=activitySources.firstOrNull {it.server.id==profile.id && it.connected} ?: return
         val record=source.items.firstOrNull {it.key==target.record.key} ?: return
-        markActivitySeen(target);rememberLastSession();connectServer(profile.id);activeClient.openActivity(record.session,record.block);showActivity(false)
+        markActivitySeen(target);rememberLastSession();connectServer(profile.id);activeClient.openPane(record.session,record.block);showActivity(false)
     }
     private val preferences=application.getSharedPreferences(preferenceName,0)
     private var serverSwitchSerial=0L
     internal var pendingImageTarget: ImageTarget?=null
     internal val images=ImageUploads(application,viewModelScope)
+    internal val downloads=FileDownloads(application,viewModelScope)
     internal fun imageTarget(): ImageTarget? {
         val client=activeClient;val state=client.state.value
         if(!foreground || !state.connected || !state.controlled || state.creating || client.navigationRequest.pending || state.selectedBlock.isBlank()) return null
@@ -75,7 +85,7 @@ class RexModel @JvmOverloads constructor(application: Application, preferenceNam
         return ImageTarget(activeServerId,activeServer.endpoint,state.selectedSession,state.selectedBlock,client.selectionVersion,serverSwitchSerial,program.kind,"${program.title} · ${activeServer.label}")
     }
     internal fun attachImage(uri: android.net.Uri,target: ImageTarget?,onCopied: ()->Unit={}): Boolean {
-        if(target==null) {onCopied();images.notice="Take control of a pane before attaching an image.";return false}
+        if(target==null) {onCopied();images.notice="Take control of a pane before attaching a file.";return false}
         val profile=servers.firstOrNull {it.id==target.server && it.endpoint==target.endpoint}
         if(profile==null) {onCopied();images.notice="The original Rex server is no longer available.";return false}
         return images.start(uri,target,onCopied)
@@ -116,13 +126,36 @@ class RexModel @JvmOverloads constructor(application: Application, preferenceNam
         pendingAlert=null
         if(state.sessions.none {it.id==target.session}) {notificationNotice="That session is no longer available.";return}
         client.markAttentionSeen(target.attentionKey,target.attentionVersion)
-        client.openActivity(target.session,target.block);showActivity(false)
+        client.openPane(target.session,target.block);showActivity(false)
     }
     internal val themes by lazy {ThemeCatalog.load(application)}
     private var darkTheme by mutableStateOf(preferences.getString("dark_theme","rexlink-default-dark").orEmpty())
     private var lightTheme by mutableStateOf(preferences.getString("light_theme","rexlink-default-light").orEmpty())
-    var fontSize by mutableIntStateOf(preferences.getInt("font_size",10).coerceIn(8,20))
+    internal var keepScreenAwake by mutableStateOf(runCatching {KeepScreenAwake.valueOf(preferences.getString("keep_screen_awake","SYSTEM")!!)}.getOrDefault(KeepScreenAwake.SYSTEM))
         private set
+    internal fun changeKeepScreenAwake(value: KeepScreenAwake) {keepScreenAwake=value;preferences.edit {putString("keep_screen_awake",value.name)}}
+    internal var immersiveStatusBar by mutableStateOf(preferences.getBoolean("immersive_status_bar",false))
+        private set
+    internal fun changeImmersiveStatusBar(value: Boolean) {
+        immersiveStatusBar=value
+        preferences.edit {putBoolean("immersive_status_bar",value)}
+    }
+    internal var fontSizes by mutableStateOf(TabWidthClass.entries.associateWith {profile->
+        val key=fontSizeKey(profile)
+        val previous=preferences.getInt(key,preferences.getInt("font_size",10))
+        // SharedPreferences stores integers and floats as different types.
+        preferences.getFloat("${key}_sp",previous.toFloat()).coerceIn(TerminalFontSizes)
+    })
+        private set
+    private fun fontSizeKey(profile: TabWidthClass)="font_size_${profile.name.lowercase()}"
+
+    internal fun changeFontSize(profile: TabWidthClass,size: Float) {
+        val clamped=size.coerceIn(TerminalFontSizes)
+        if(fontSizes[profile]==clamped) return
+        fontSizes=fontSizes+(profile to clamped)
+        preferences.edit {putFloat("${fontSizeKey(profile)}_sp",clamped)}
+    }
+
     internal fun theme(dark: Boolean): AppTheme {
         val id=if(dark) darkTheme else lightTheme
         return ThemeCatalog.defaults.firstOrNull {it.id==id && it.terminal.dark==dark} ?: ThemeCatalog.resolve(themes,dark,id)
@@ -132,7 +165,6 @@ class RexModel @JvmOverloads constructor(application: Application, preferenceNam
         if(theme.terminal.dark) darkTheme=id else lightTheme=id
         preferences.edit {putString(if(theme.terminal.dark) "dark_theme" else "light_theme",id)}
     }
-    fun changeFontSize(size: Int) {fontSize=size.coerceIn(8,20);preferences.edit {putInt("font_size",fontSize)}}
     var appearance by mutableStateOf(runCatching {Appearance.valueOf(preferences.getString("appearance","SYSTEM")!!)}.getOrDefault(Appearance.SYSTEM))
         private set
     internal var minimizeFloatingPanes by mutableStateOf(preferences.getBoolean("minimize_floating_panes",false))
@@ -141,15 +173,82 @@ class RexModel @JvmOverloads constructor(application: Application, preferenceNam
         minimizeFloatingPanes=value
         preferences.edit {putBoolean("minimize_floating_panes",value)}
     }
+    internal var floatingDockPosition by mutableStateOf(androidx.compose.ui.geometry.Offset(
+        preferences.getFloat("floating_dock_x",1f).takeIf {it.isFinite()}?.coerceIn(0f,1f) ?: 1f,
+        preferences.getFloat("floating_dock_y",1f).takeIf {it.isFinite()}?.coerceIn(0f,1f) ?: 1f))
+        private set
+    internal fun moveFloatingDock(value: androidx.compose.ui.geometry.Offset) {
+        floatingDockPosition=value
+        preferences.edit {putFloat("floating_dock_x",value.x);putFloat("floating_dock_y",value.y)}
+    }
+    internal var controlItems by mutableStateOf(ControlShortcutConfig.restore(preferences.getString("control_shortcut_items",null)))
+        private set
+    internal fun saveControlShortcuts(text: String): String? = runCatching {
+        val items=ControlShortcutConfig.parse(text)
+        controlItems=items;preferences.edit {putString("control_shortcut_items",ControlShortcutConfig.editorText(items))}
+    }.exceptionOrNull()?.message
+    internal var toolbarKeys by mutableStateOf(ToolbarLayout.decode(preferences.getString("keyboard_toolbar",null)))
+        private set
+    internal fun changeToolbar(keys: List<ToolbarKey>) {
+        toolbarKeys=ToolbarLayout.normalize(keys)
+        preferences.edit {putString("keyboard_toolbar",ToolbarLayout.encode(toolbarKeys))}
+    }
     internal var arrowJoystickEnabled by mutableStateOf(preferences.getBoolean("arrow_joystick_enabled",true))
         private set
     internal fun changeArrowJoystick(value: Boolean) {arrowJoystickEnabled=value;preferences.edit {putBoolean("arrow_joystick_enabled",value)}}
-    internal var terminalPadding by mutableStateOf(runCatching {TerminalPadding.valueOf(preferences.getString("terminal_padding","NORMAL")!!)}.getOrDefault(TerminalPadding.NORMAL))
+    // Earlier builds on this branch saved layouts by fold posture; their choices seed the width classes
+    // they correspond to (folded is medium, unfolded landscape is wide).
+    internal val tabLayouts=androidx.compose.runtime.mutableStateMapOf<TabWidthClass,TabBarLayout>().apply {
+        val earlier=mapOf(TabWidthClass.MEDIUM to "tab_layout_folded",TabWidthClass.WIDE to "tab_layout_unfolded_landscape")
+        TabWidthClass.entries.forEach {width->
+            val fallback=TabBarLayout.decode(earlier[width]?.let {preferences.getString(it,null)},
+                if(width==TabWidthClass.WIDE) TabBarLayout(style=TabRailStyle.TITLES) else TabBarLayout())
+            put(width,TabBarLayout.decode(preferences.getString(width.key,null),fallback))
+        }
+    }
+    internal fun tabLayout(width: TabWidthClass)=tabLayouts[width] ?: TabBarLayout()
+    internal fun changeTabLayout(width: TabWidthClass,layout: TabBarLayout) {
+        tabLayouts[width]=layout
+        preferences.edit {putString(width.key,layout.encode())}
+    }
+    /** Full-screen large layouts inherit the previous choice until configured per orientation. */
+    internal var paneLayouts by mutableStateOf(PaneOrientation.entries.associateWith {orientation->
+        preferences.getBoolean(orientation.preferenceKey,preferences.getBoolean("multi_pane_unfolded",false))
+    })
         private set
-    internal fun changeTerminalPadding(value: TerminalPadding) {terminalPadding=value;preferences.edit {putString("terminal_padding",value.name)}}
-    internal var extendPadding by mutableStateOf(preferences.getBoolean("terminal_padding_extend",true))
+    internal fun changePaneLayout(orientation: PaneOrientation,multiple: Boolean) {
+        paneLayouts=paneLayouts+(orientation to multiple)
+        preferences.edit {putBoolean(orientation.preferenceKey,multiple)}
+    }
+    internal var toolbarWithKeyboardOnly by mutableStateOf(preferences.getBoolean("keyboard_toolbar_auto_hide",false))
         private set
-    internal fun changeExtendPadding(value: Boolean) {extendPadding=value;preferences.edit {putBoolean("terminal_padding_extend",value)}}
+    internal fun changeToolbarWithKeyboardOnly(value: Boolean) {toolbarWithKeyboardOnly=value;preferences.edit {putBoolean("keyboard_toolbar_auto_hide",value)}}
+    internal var toolbarSystemColors by mutableStateOf(preferences.getBoolean("keyboard_toolbar_system_colors",false))
+        private set
+    internal fun changeToolbarSystemColors(value: Boolean) {toolbarSystemColors=value;preferences.edit {putBoolean("keyboard_toolbar_system_colors",value)}}
+    internal var compactHeaderMode by mutableStateOf(
+        preferences.getString("compact_header_mode",null)?.let {saved->CompactHeaderMode.entries.firstOrNull {it.name==saved}}
+            ?: if(preferences.getBoolean("compact_header_with_keyboard",false)) CompactHeaderMode.WITH_KEYBOARD else CompactHeaderMode.NEVER)
+        private set
+    internal fun changeCompactHeaderMode(value: CompactHeaderMode) {
+        compactHeaderMode=value
+        preferences.edit {putString("compact_header_mode",value.name)}
+    }
+    internal var enterSubmits by mutableStateOf(preferences.getBoolean(KEYBOARD_ENTER_SUBMITS,false))
+        private set
+    internal fun changeEnterSubmits(value: Boolean) {enterSubmits=value;preferences.edit {putBoolean(KEYBOARD_ENTER_SUBMITS,value)}}
+    internal var separateSendAndNewline by mutableStateOf(preferences.getBoolean(SEPARATE_SEND_AND_NEWLINE, false))
+        private set
+    internal fun changeSeparateSendAndNewline(value: Boolean) {
+        separateSendAndNewline = value
+        preferences.edit { putBoolean(SEPARATE_SEND_AND_NEWLINE, value) }
+    }
+    internal var hideKeyboardAfterSending by mutableStateOf(preferences.getBoolean(HIDE_KEYBOARD_AFTER_SENDING, false))
+        private set
+    internal fun changeHideKeyboardAfterSending(value: Boolean) {
+        hideKeyboardAfterSending = value
+        preferences.edit { putBoolean(HIDE_KEYBOARD_AFTER_SENDING, value) }
+    }
     internal var shortcutGesture by mutableStateOf(runCatching {ControlShortcutGesture.valueOf(preferences.getString("ctrl_shortcut_gesture","HOLD")!!)}.getOrDefault(ControlShortcutGesture.HOLD))
         private set
     internal fun changeShortcutGesture(value: ControlShortcutGesture) {shortcutGesture=value;preferences.edit {putString("ctrl_shortcut_gesture",value.name)}}
@@ -167,6 +266,22 @@ class RexModel @JvmOverloads constructor(application: Application, preferenceNam
         ShortcutProfiles.defaults(NeovimShortcuts.decode(preferences.getString("neovim_shortcuts",null)),preferences.getBoolean("neovim_shortcuts_enabled",true))
     })
         private set
+    internal val neovimShortcuts get() = shortcutProfiles.firstOrNull {it.id==ShortcutProfiles.NEOVIM}?.items.orEmpty()
+    internal val neovimShortcutsEnabled get() = shortcutProfiles.any {it.id==ShortcutProfiles.NEOVIM && it.enabled}
+    internal fun enableNeovimShortcuts(value: Boolean) {
+        if(shortcutProfiles.any {it.id==ShortcutProfiles.NEOVIM}) enableShortcutProfile(ShortcutProfiles.NEOVIM,value)
+        else if(value && ShortcutProfiles.canAdd(shortcutProfiles)) storeProfiles(shortcutProfiles+ShortcutProfiles.neovim())
+    }
+    internal fun saveNeovimShortcuts(text: String): String? = runCatching {
+        val items=NeovimShortcuts.parse(text)
+        val profile=shortcutProfiles.firstOrNull {it.id==ShortcutProfiles.NEOVIM}
+        if(profile==null) {
+            require(ShortcutProfiles.canAdd(shortcutProfiles)) {"You can keep at most 32 profiles."}
+            storeProfiles(shortcutProfiles+ShortcutProfiles.neovim(items))
+        } else {
+            storeProfiles(shortcutProfiles.map {if(it.id==profile.id) it.copy(items=items) else it})
+        }
+    }.exceptionOrNull()?.message
     private fun storeProfiles(value: List<ShortcutProfile>) {shortcutProfiles=value;preferences.edit {putString("shortcut_profiles",ShortcutProfiles.encode(value))}}
     internal fun enableShortcutProfile(id: String,value: Boolean) {storeProfiles(shortcutProfiles.map {if(it.id==id) it.copy(enabled=value) else it})}
     internal fun deleteShortcutProfile(id: String) {storeProfiles(shortcutProfiles.filterNot {it.id==id})}
@@ -194,6 +309,9 @@ class RexModel @JvmOverloads constructor(application: Application, preferenceNam
         private set
     internal var sessionTargets by mutableStateOf<List<SessionTarget>>(emptyList())
         private set
+    internal var paneCatalogSources by mutableStateOf<List<PaneCatalogSource>>(emptyList())
+        private set
+    private var paneCatalogVisible=false
     internal var lastSessionKey by mutableStateOf(preferences.getString("last_global_session","").orEmpty())
         private set
     var closingSessionKey by mutableStateOf("")
@@ -209,7 +327,7 @@ class RexModel @JvmOverloads constructor(application: Application, preferenceNam
     private var closingSessionId=""
     private val connections=mutableMapOf<String,RexConnection>()
     private val observers=mutableMapOf<String,Job>()
-    private var desired=preferences.getStringSet("connected_servers",emptySet()).orEmpty().filter {id->servers.any {it.id==id}}.toSet()
+    private var desired by mutableStateOf(preferences.getStringSet("connected_servers",emptySet()).orEmpty().filter {id->servers.any {it.id==id}}.toSet())
     private var palette: TerminalPalette?=null
     private var windowFocused=false
     internal fun windowFocusChanged(focused: Boolean) {windowFocused=focused;updateActivity()}
@@ -227,9 +345,10 @@ class RexModel @JvmOverloads constructor(application: Application, preferenceNam
     internal var activeClient by mutableStateOf(connection(activeServer))
         private set
     val activeServer: ServerProfile get()=servers.firstOrNull {it.id==activeServerId} ?: ServerProfile.Empty
+    internal val activeConnectionRequested: Boolean get()=activeServerId in desired
     val connectedCount: Int get()=serverStatuses.values.count {it.connected}
 
-    init {preferences.registerOnSharedPreferenceChangeListener(alertsListener);desired.toList().forEach {id->connectServer(id,select=false)}}
+    init {viewModelScope.launch {NetworkSettings.revision.drop(1).collect {connections.filterKeys {it in desired}.values.forEach {it.retryNow()}}};preferences.registerOnSharedPreferenceChangeListener(alertsListener);desired.toList().forEach {id->connectServer(id,select=false)}}
 
     private fun connection(profile: ServerProfile): RexConnection = connections.getOrPut(profile.id) {
         RexConnection(getApplication(),viewModelScope,profile.endpoint,preferences).also {client->
@@ -240,10 +359,15 @@ class RexModel @JvmOverloads constructor(application: Application, preferenceNam
             if(!foreground) client.pause()
             observers[profile.id]=viewModelScope.launch {
                 client.chromeState.collect {state->
-                    val next=ServerStatus(state.phase,state.error)
+                    val wasConnected=serverStatuses[profile.id]?.connected==true
+                    val next=ServerStatus(state.phase,state.error,state.serverVersion)
                     if(serverStatuses[profile.id]!=next) serverStatuses=serverStatuses+(profile.id to next)
 
                     updateSessionTargets()
+                    if(paneCatalogVisible) {
+                        if(state.connected && !wasConnected) client.requestPaneCatalog(true)
+                        updatePaneCatalog()
+                    }
                     if(profile.id==pendingAlert?.serverId) tryOpenAlert()
                     updateActivity()
                     if(renamingSessionKey.isNotBlank() && profile.id==renameServerId) {
@@ -266,6 +390,37 @@ class RexModel @JvmOverloads constructor(application: Application, preferenceNam
     private fun updateSessionTargets() {
         val next=SessionCatalog.collect(servers,connections.mapValues {it.value.state.value})
         if(next!=sessionTargets) sessionTargets=next
+    }
+    private fun updatePaneCatalog() {
+        paneCatalogSources=servers.mapNotNull {server->
+            val state=connections[server.id]?.chromeState?.value ?: return@mapNotNull null
+            if(state.connected) PaneCatalog.collect(server,state) else null
+        }
+    }
+    internal fun showPaneCatalog(visible: Boolean) {
+        if(paneCatalogVisible==visible) return
+        paneCatalogVisible=visible
+        if(visible) {
+            updatePaneCatalog()
+            refreshPaneCatalog()
+        } else {
+            connections.values.forEach {it.requestPaneCatalog(false)}
+            paneCatalogSources=emptyList()
+        }
+    }
+    internal fun refreshPaneCatalog() {
+        connections.values.filter {it.chromeState.value.connected}.forEach {it.requestPaneCatalog(true)}
+    }
+    internal fun openCatalogPane(target: PaneCatalogTarget): Boolean {
+        val client=connections[target.server.id] ?: return false
+        val state=client.chromeState.value
+        if(!state.connected || state.creating || client.savedEndpoint!=target.server.endpoint) return false
+        if(paneCatalogSources.none {source->source.server==target.server && source.panes.any {it.key==target.key}}) return false
+        val current=client.navigationRequest.session ?: state.selectedSession
+        if(activeServerId==target.server.id && current!=target.session.id) rememberLastSession()
+        connectServer(target.server.id)
+        activeClient.openPane(target.session.id,target.pane.block)
+        return true
     }
     private fun rememberLastSession() {
         val session=activeClient.navigationRequest.session ?: activeClient.state.value.selectedSession
@@ -311,7 +466,7 @@ class RexModel @JvmOverloads constructor(application: Application, preferenceNam
         else activeClient.jumpLastSession()
     }
     internal fun refreshSessionDetails() {connections.values.filter {it.state.value.connected}.forEach {it.refreshSessionDetails()}}
-    private fun persist() {updateSessionTargets();preferences.edit {
+    private fun persist() {updateSessionTargets();if(paneCatalogVisible) updatePaneCatalog();preferences.edit {
         putString("servers",SavedServers.encode(servers));putString("active_server",activeServerId)
         putStringSet("connected_servers",desired)
     };if(foreground && BackgroundAlerts.foreground.value) BackgroundAlerts.reconcile(getApplication())}
@@ -335,11 +490,19 @@ class RexModel @JvmOverloads constructor(application: Application, preferenceNam
         else saveServer(null,"",normalized)?.let {throw IllegalArgumentException(it)}
     }.exceptionOrNull()?.message
 
+    internal fun forwardServers(): List<ForwardServer> {
+        val knownSessions=sessionTargets
+        return servers.map {server->
+        val state=connections[server.id]?.state?.value
+        ForwardServer(server,state?.selectedSession?.takeIf {it.isNotBlank()} ?: knownSessions.firstOrNull {it.server.id==server.id}?.session?.id.orEmpty(),serverStatuses[server.id]?.connected==true)
+        }
+    }
     fun saveServer(id: String?,label: String,endpoint: String,icon: ServerIcon?=null): String? = runCatching {
         val profile=ServerProfile.create(label,endpoint,id ?: java.util.UUID.randomUUID().toString(),icon ?: servers.firstOrNull {it.id==id}?.icon ?: ServerIcon.GLOBE)
         require(servers.none {it.id!=profile.id && it.endpoint==profile.endpoint}) {"That server is already saved"}
         val old=servers.firstOrNull {it.id==profile.id}
         if(old!=null && old.endpoint!=profile.endpoint) {
+            PortForwards.forgetServer(getApplication(),old.id)
             images.forget(old.id)
             connections.remove(old.id)?.let {it.releaseControl();it.disconnect();it.close()}
             observers.remove(old.id)?.cancel();serverStatuses=serverStatuses-old.id
@@ -357,6 +520,8 @@ class RexModel @JvmOverloads constructor(application: Application, preferenceNam
         connections[id]?.let {it.releaseControl();it.disconnect()}
     }
     fun forgetServer(id: String) {
+        PortForwards.forgetServer(getApplication(),id)
+        servers.firstOrNull {it.id==id}?.let {profile->NetworkSettings.forget(profile.endpoint,servers.filter {it.id!=id}.map {it.endpoint})}
         images.forget(id)
         if(activeServerId==id) serverSwitchSerial++
         disconnectServer(id)

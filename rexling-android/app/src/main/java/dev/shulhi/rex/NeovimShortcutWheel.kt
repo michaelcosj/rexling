@@ -140,7 +140,7 @@ internal fun neovimWheelAnchorRange(pane: Rect,window: Rect,diameter: Float,edge
 }
 
 @Composable internal fun NeovimRadialShortcutButton(items: List<NeovimShortcut>,target: String,enabled: Boolean,
-    onChoose: (NeovimShortcut,String)->Unit,modifier: Modifier,position: Offset,onPosition: (Offset)->Unit,bottomInset: Dp,effect: NeovimShortcutEffect,hapticsEnabled: Boolean,name: String="Neovim",hazeState: HazeState?=null,onExpandedChange: (Boolean)->Unit={}) {
+    onChoose: (NeovimShortcut,String)->Unit,modifier: Modifier,position: Offset,onPosition: (Offset)->Unit,bottomInset: Dp,effect: NeovimShortcutEffect,hapticsEnabled: Boolean,hazeState: HazeState?=null,onExpandedChange: (Boolean)->Unit={},name: String="Neovim") {
     val notifyBackdrop by rememberUpdatedState(onExpandedChange)
     val localHaze=remember {HazeState()}
     val haze=hazeState ?: localHaze
@@ -242,14 +242,14 @@ internal fun neovimWheelAnchorRange(pane: Rect,window: Rect,diameter: Float,edge
                 }}
                 Popup(popupPositionProvider=provider,onDismissRequest={},
                     properties=PopupProperties(focusable=false,dismissOnClickOutside=false,dismissOnBackPress=false,clippingEnabled=false)) {
-                    NeovimShortcutWheel(wheel,width,effect,reveal,tick,name,haze,invalidator) {item->latestChoose(item,target)}
+                    NeovimShortcutWheel(wheel,width,effect,reveal,tick,haze,invalidator) {item->latestChoose(item,target)}
                 }
             }
         }
     }
 }
 
-@Composable private fun NeovimShortcutWheel(wheel: NeovimWheelState,width: Dp,effect: NeovimShortcutEffect,reveal: State<Float>,onTick: ()->Unit,name: String,haze: HazeState,invalidator: PopupFrostInvalidator,onChoose: (NeovimShortcut)->Unit) {
+@Composable private fun NeovimShortcutWheel(wheel: NeovimWheelState,width: Dp,effect: NeovimShortcutEffect,reveal: State<Float>,onTick: ()->Unit,haze: HazeState,invalidator: PopupFrostInvalidator,onChoose: (NeovimShortcut)->Unit) {
     val choose by rememberUpdatedState(onChoose)
     val config=LocalViewConfiguration.current
     val pageThreshold=with(LocalDensity.current) {28.dp.toPx()}
@@ -260,9 +260,9 @@ internal fun neovimWheelAnchorRange(pane: Rect,window: Rect,diameter: Float,edge
     val visible=wheel.visible
     val centerSize=width*.42f
     Box(Modifier.size(width).onGloballyPositioned {wheel.bounds=Rect(it.localToScreen(Offset.Zero),Size(it.size.width.toFloat(),it.size.height.toFloat()))}
-        .semantics {contentDescription="$name shortcut menu";stateDescription=if(!wheel.open) "Closing" else if(wheel.group.isEmpty()) "Shortcuts" else "Group ${wheel.group}"}) {
+        .semantics {contentDescription="Neovim shortcut menu";stateDescription=if(!wheel.open) "Closing" else if(wheel.group.isEmpty()) "Shortcuts" else "Group ${wheel.group}"}) {
         Box(Modifier.fillMaxSize().systemGestureExclusion().semantics {
-            contentDescription="$name shortcut pages"
+            contentDescription="Neovim shortcut pages"
             if(wheel.open && wheel.pages>1) customActions=listOf(
                 CustomAccessibilityAction("Next shortcut page") {wheel.next(1);true},
                 CustomAccessibilityAction("Previous shortcut page") {wheel.next(-1);true})
@@ -351,7 +351,7 @@ internal fun neovimWheelAnchorRange(pane: Rect,window: Rect,diameter: Float,edge
                 val labelWidth=if(wheel.slots==1) 76.dp else (width*(.71f*sin(PI/wheel.slots).toFloat())-4.dp).coerceIn(36.dp,76.dp)
                 Box(Modifier.offset(width*(.5f+.355f*cos(angle).toFloat())-labelWidth/2,width*(.5f+.355f*sin(angle).toFloat())-13.dp)
                     .width(labelWidth).height(26.dp).semantics(mergeDescendants=true) {
-                        contentDescription=if(item is NeovimShortcutEntry.Group) "Shortcut group ${item.label}" else "$name shortcut ${item.label}"
+                        contentDescription=if(item is NeovimShortcutEntry.Group) "Shortcut group ${item.label}" else "Neovim shortcut ${item.label}"
                         role=Role.Button;selected=wheel.highlighted==index
                         if(wheel.open) onClick {wheel.choose(index)?.let(choose);true} else disabled()
                     },contentAlignment=Alignment.Center) {
@@ -382,7 +382,7 @@ internal fun neovimWheelAnchorRange(pane: Rect,window: Rect,diameter: Float,edge
             Column(Modifier.align(Alignment.Center).size(centerSize).padding(7.dp).graphicsLayer {
                 alpha=(reveal.value*6f).coerceIn(0f,1f)
             }.semantics {
-                contentDescription=if(!wheel.open) "Reopen $name shortcuts" else if(wheel.group.isEmpty()) "Close $name shortcuts" else "Back to all shortcuts"
+                contentDescription=if(!wheel.open) "Reopen Neovim shortcuts" else if(wheel.group.isEmpty()) "Close Neovim shortcuts" else "Back to all shortcuts"
                 role=Role.Button;stateDescription=wheel.visible.getOrNull(wheel.highlighted)?.label ?: "No command selected"
                 onClick {if(wheel.open) wheel.center() else wheel.show();true}
             },horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center) {

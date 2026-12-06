@@ -7,6 +7,7 @@ import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.collectLatest
 import org.json.JSONObject
 
@@ -33,6 +34,7 @@ class BackgroundMonitorService: Service() {
     }}}
     override fun onCreate() {
         super.onCreate()
+        scope.launch {NetworkSettings.revision.drop(1).collectLatest {monitors.values.forEach {monitor->if(monitor.handle!=0L) NativeBridge.command(monitor.handle,"{\"type\":\"retry\"}")}}}
         notifications.createNotificationChannel(NotificationChannel(BackgroundAlerts.MONITOR_CHANNEL,"Background monitoring",NotificationManager.IMPORTANCE_LOW).apply {
             description="Keeps your connected servers available for attention alerts";setShowBadge(false);setSound(null,null)
         })
@@ -120,7 +122,7 @@ class BackgroundMonitorService: Service() {
             val current=records.firstOrNull {it.key==target.second.key}
             // A finished report may disappear immediately; keep its notification until seen.
             if(seen(monitor.profile,target.second) || (target.second.state!=ActivityState.DONE &&
-                ((current==null && complete) || (current!=null && (!current.state.notifiable || seen(monitor.profile,current)))))) cancel(key)
+                ((current==null && complete) || (current!=null && (!current.notifiable || seen(monitor.profile,current)))))) cancel(key)
         }}
         if(!background()) {clearAlerts();return}
         alerts.forEach {post(monitor.profile,it)}

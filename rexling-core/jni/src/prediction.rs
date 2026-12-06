@@ -11,8 +11,8 @@ use rex_core::ghostty::{Cell, Frame};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-/// Cell attribute bit for a prediction the app should underline.
-pub(crate) const PREDICTED: u32 = 1 << 30;
+/// RXT8 uses bit 30 for semantic input rows. The last bit marks predictions.
+pub(crate) const PREDICTED: u32 = 1 << 31;
 const INVERSE: u32 = 1 << 3;
 const ALTERNATE_SCREEN: u8 = 2;
 
@@ -183,7 +183,7 @@ impl Predictor {
 
     fn eligible(frame: &Frame) -> bool {
         frame.input_flags & ALTERNATE_SCREEN == 0
-            && frame.cursor_at.is_some()
+            && frame.cursor_position.is_some()
             && frame.scroll_offset + frame.scroll_visible >= frame.scroll_total
     }
 
@@ -231,8 +231,13 @@ impl Predictor {
     pub fn retarget(&mut self, target: &str) {
         if target != self.target {
             self.target = target.to_owned();
-            self.reset();
+            self.clear_frame();
         }
+    }
+
+    pub fn clear_frame(&mut self) {
+        self.base = None;
+        self.reset();
     }
 
     /// Records predictions for input about to be sent to `target`.
@@ -249,7 +254,7 @@ impl Predictor {
             return;
         }
         let hidden_cursor = frame.cursor.is_none();
-        let Some(origin) = frame.cursor_at else { return };
+        let Some(origin) = frame.cursor_position else { return };
         for c in text.chars() {
             if c == '\r' && program == Program::Pi && self.awaiting.is_none() {
                 // pi submits the message and clears its editor; wait for that frame, staying visible.
@@ -262,7 +267,7 @@ impl Predictor {
                 // Typed before pi redrew: we cannot tell where it lands, so fall back to hidden guesses.
                 self.tentative();
             }
-            let Some((x, y)) = self.cursor.or(frame.cursor_at) else { return };
+            let Some((x, y)) = self.cursor.or(frame.cursor_position) else { return };
             match c {
                 ' '..='~' => {
                     if x + 1 >= frame.columns {
@@ -341,7 +346,7 @@ impl Predictor {
     pub fn observe(&mut self, frame: Arc<Frame>, now: Instant) {
         let previous = self.base.replace(frame.clone());
         if let Some((origin, _)) = self.awaiting
-            && frame.cursor_at.is_some_and(|at| at != origin)
+            && frame.cursor_position.is_some_and(|at| at != origin)
         {
             // pi has handled Enter, so every earlier key too; leftovers would cover its cleared editor.
             self.awaiting = None;
@@ -373,7 +378,7 @@ impl Predictor {
                 self.cursor = y.checked_sub(shift).map(|y| (x, y));
             }
         }
-        let Some((cx, cy)) = frame.cursor_at else {
+        let Some((cx, cy)) = frame.cursor_position else {
             self.reset();
             return;
         };
@@ -446,6 +451,14 @@ impl Predictor {
     }
 
     /// The frame to display: the server frame with confirmed-epoch predictions drawn over it.
+    pub fn targets(&self, target: &str) -> bool {
+        self.target == target
+    }
+
+    pub fn has_visible_predictions(&self) -> bool {
+        self.visible() && self.predictions.iter().any(|prediction| prediction.epoch <= self.confirmed)
+    }
+
     pub fn display(&self, frame: Arc<Frame>) -> Arc<Frame> {
         if !self.visible() {
             return frame;
@@ -474,7 +487,9 @@ impl Predictor {
             columns: frame.columns,
             rows: frame.rows,
             cursor,
-            cursor_at: frame.cursor_at,
+            cursor_position: frame.cursor_position,
+            cursor_style: frame.cursor_style,
+            cursor_blinking: frame.cursor_blinking,
             foreground: frame.foreground,
             background: frame.background,
             cells,
@@ -540,7 +555,9 @@ mod tests {
             columns: COLS,
             rows: ROWS,
             cursor: visible.then_some(cursor),
-            cursor_at: Some(cursor),
+            cursor_position: Some(cursor),
+            cursor_style: 0,
+            cursor_blinking: false,
             foreground: [200; 3],
             background: [0; 3],
             cells,
@@ -571,6 +588,7 @@ mod tests {
     /// A predictor already past the tentative first epoch, on a slow link.
     fn warmed(start: Instant) -> (Predictor, Arc<Frame>) {
         let mut p = Predictor::new();
+        p.retarget("t");
         p.set_mode(Mode::Always);
         let f = frame(&["$"], (2, 0), true, 0);
         p.observe(f.clone(), start);
@@ -584,6 +602,7 @@ mod tests {
     fn first_input_stays_hidden_until_the_server_confirms_an_echo() {
         let now = Instant::now();
         let mut p = Predictor::new();
+        p.retarget("t");
         p.set_mode(Mode::Always);
         let f = frame(&["$"], (2, 0), true, 0);
         p.observe(f.clone(), now);
@@ -617,6 +636,7 @@ mod tests {
     fn slow_mode_shows_predictions_only_on_a_slow_link() {
         let now = Instant::now();
         let mut p = Predictor::new();
+        p.retarget("t");
         let f = frame(&["$"], (2, 0), true, 0);
         p.observe(f.clone(), now);
         p.input("t", "a", Program::Shell, now);
@@ -730,6 +750,7 @@ mod tests {
     fn pi_backspace_steps_its_reverse_video_cursor_back() {
         let now = Instant::now();
         let mut p = Predictor::new();
+        p.retarget("t");
         p.set_mode(Mode::Always);
         p.observe(frame(&["> ^"], (2, 0), false, 0), now);
         p.input("t", "hi", Program::Shell, now);
@@ -781,6 +802,7 @@ mod tests {
     fn scrolling_output_carries_pending_guesses_with_it() {
         let now = Instant::now();
         let mut p = Predictor::new();
+        p.retarget("t");
         p.set_mode(Mode::Always);
         let f = frame(&["a", "b", "c", "$"], (2, 3), true, 0);
         p.observe(f, now);
@@ -797,6 +819,7 @@ mod tests {
     fn pi_moves_its_reverse_video_cursor_along_with_the_text() {
         let now = Instant::now();
         let mut p = Predictor::new();
+        p.retarget("t");
         p.set_mode(Mode::Always);
         let f = frame(&["> ^"], (2, 0), false, 0);
         p.observe(f, now);
@@ -816,6 +839,7 @@ mod tests {
     /// pi with "hi" typed and confirmed in its editor on row 1.
     fn pi_with_text(now: Instant) -> Predictor {
         let mut p = Predictor::new();
+        p.retarget("t");
         p.set_mode(Mode::Always);
         p.observe(frame(&["", "> ^"], (2, 1), false, 0), now);
         p.input("t", "hi", Program::Pi, now);
@@ -896,7 +920,9 @@ mod tests {
                 columns: self.columns,
                 rows: self.rows,
                 cursor: self.cursor,
-                cursor_at: self.cursor_at,
+                cursor_position: self.cursor_position,
+                cursor_style: self.cursor_style,
+                cursor_blinking: self.cursor_blinking,
                 foreground: self.foreground,
                 background: self.background,
                 cells: self.cells.clone(),

@@ -1,7 +1,7 @@
 //! Local JNI format, not Rex wire protocol. One decoder per native handle.
 use crate::engine::Shared;
 use rex_core::ghostty::{Cell, Frame};
-use std::sync::{Arc, Condvar, Mutex};
+use std::{collections::VecDeque, sync::{Arc, Condvar, Mutex}};
 
 #[derive(Default)]
 pub struct Updates {
@@ -43,6 +43,7 @@ pub struct WireBase {
     activity: Arc<serde_json::Value>,
     key: String,
     frame: Option<Arc<Frame>>,
+    pane_frames: VecDeque<(String, Arc<Frame>)>,
 }
 fn u16le(out: &mut Vec<u8>, v: u16) {
     out.extend(v.to_le_bytes());
@@ -144,6 +145,7 @@ fn encode_frame(out: &mut Vec<u8>, frame: &Frame, previous: Option<&Frame>) {
         u64le(out, v);
     }
     out.push(frame.input_flags);
+    out.push(frame.cursor_style | ((frame.cursor_blinking as u8) << 2));
     let next = rows(frame);
     let old = previous.map(|old| rows(old));
     // RXT5 shift: content moved by `shift` rows (positive: up). The decoder
@@ -165,11 +167,13 @@ fn encode_frame(out: &mut Vec<u8>, frame: &Frame, previous: Option<&Frame>) {
         u16le(out, y as u16);
         encode_row(out, row);
     }
-    // RXT5: spare rows around the viewport for smooth scrolling. Sent in full;
-    // there are at most a few on each side.
-    for side in [&frame.above, &frame.below] {
-        out.push(side.len() as u8);
-        for row in side {encode_row(out, row);}
+    // RXT5: 255 retains an unchanged overscan side on a delta. Ordinary typing
+    // must not resend the same history rows on every frame.
+    for (side,old) in [(&frame.above,previous.map(|f|&f.above)),(&frame.below,previous.map(|f|&f.below))] {
+        if old==Some(side) {out.push(255);} else {
+            out.push(side.len() as u8);
+            for row in side {encode_row(out,row);}
+        }
     }
     u32le(out, frame.image_cell_width);
     u32le(out, frame.image_cell_height);
@@ -205,6 +209,9 @@ fn encode_frame(out: &mut Vec<u8>, frame: &Frame, previous: Option<&Frame>) {
             u32le(out, v);
         }
     }
+    // RXT7: input/IME anchoring is independent of whether the cursor is drawn.
+    let (x,y)=frame.cursor_position.map_or((-1,-1),|(x,y)|(i32::from(x),i32::from(y)));
+    out.extend(x.to_le_bytes());out.extend(y.to_le_bytes());
 }
 pub fn encode(state: &mut Shared, after: u64) -> Vec<u8> {
     if after >= state.revision {
@@ -212,14 +219,14 @@ pub fn encode(state: &mut Shared, after: u64) -> Vec<u8> {
     }
     let base = &state.wire;
     let reset = after != base.revision || base.key != state.key;
-    let mut out = b"RXT5".to_vec();
+    let mut out = b"RXT8".to_vec();
     u64le(&mut out, state.revision);
     let previews: Vec<_> = std::mem::take(&mut state.pending_previews)
         .into_iter()
         .take(32)
         .collect();
     let activity_changed = reset || !Arc::ptr_eq(&base.activity, &state.activity);
-    if reset || base.metadata != state.json || activity_changed || !previews.is_empty() {
+    if reset || base.metadata != state.json || activity_changed {
         let mut metadata: serde_json::Value =
             serde_json::from_str(&state.json).expect("internal metadata JSON");
         if activity_changed {
@@ -249,9 +256,23 @@ pub fn encode(state: &mut Shared, after: u64) -> Vec<u8> {
         }
     }
     u16le(&mut out, previews.len() as u16);
+    // Retain the last transmitted frame for each pane. JNI can coalesce any number of
+    // native updates, so deltas must use the receiver's frame, not the last rendered one.
+    let mut pane_frames = if after == base.revision {
+        std::mem::take(&mut state.wire.pane_frames)
+    } else {
+        VecDeque::new()
+    };
     for (id, frame) in previews {
         text(&mut out, &id);
-        encode_frame(&mut out, &frame, None);
+        let previous = pane_frames.iter().position(|(key, _)| *key == id)
+            .and_then(|index| pane_frames.remove(index)).map(|(_, frame)| frame);
+        let previous = previous.as_deref().filter(|old| old.columns == frame.columns && old.rows == frame.rows);
+        encode_frame(&mut out, &frame, previous);
+        pane_frames.push_back((id, frame));
+        if pane_frames.len() > 16 {
+            pane_frames.pop_front();
+        }
     }
     state.wire = WireBase {
         revision: state.revision,
@@ -259,6 +280,7 @@ pub fn encode(state: &mut Shared, after: u64) -> Vec<u8> {
         activity: state.activity.clone(),
         key: state.key.clone(),
         frame: state.frame.clone(),
+        pane_frames,
     };
     out
 }
@@ -289,7 +311,9 @@ mod wire_tests {
             columns: 100,
             rows: 50,
             cursor: Some((0, 0)),
-            cursor_at: Some((0, 0)),
+            cursor_position: Some((0,0)),
+            cursor_style: 1,
+            cursor_blinking: false,
             foreground: [255; 3],
             background: [0; 3],
             cells: (0..50)
@@ -317,6 +341,21 @@ mod wire_tests {
             above: Vec::new(),
             below: Vec::new(),
         }
+    }
+    #[test]
+    fn cursor_only_changes_encode_without_repeating_rows() {
+        let old=frame();let mut next=frame();next.cursor_style=0;next.cursor_blinking=true;
+        let mut bytes=Vec::new();encode_frame(&mut bytes,&next,Some(&old));
+        // Geometry 4, cursor 8, colors 8, scroll 24, input 1, cursor flags 1.
+        assert_eq!(bytes[46],4);
+        assert_eq!(u16::from_le_bytes(bytes[49..51].try_into().unwrap()),0);
+    }
+    #[test] fn hidden_cursor_position_is_carried_without_drawing_a_cursor_or_resending_rows() {
+        let old=frame();let mut next=frame();next.cursor=None;next.cursor_position=Some((4,6));
+        let mut bytes=Vec::new();encode_frame(&mut bytes,&next,Some(&old));
+        assert_eq!(i32::from_le_bytes(bytes[5..9].try_into().unwrap()),-1);
+        assert_eq!(u16::from_le_bytes(bytes[49..51].try_into().unwrap()),0);
+        assert_eq!(&bytes[bytes.len()-8..],&[4,0,0,0,6,0,0,0]);
     }
     #[test]
     fn packets_diff_against_delivered_frame_and_reset_on_unknown_base() {
@@ -360,6 +399,51 @@ mod wire_tests {
         );
     }
     #[test]
+    fn pane_only_updates_use_their_own_wire_baseline_without_metadata() {
+        let original = Arc::new(frame());
+        let mut state = Shared {
+            revision: 1,
+            json: r#"{"selectedBlock":"focused","phase":"connected"}"#.into(),
+            pending_previews: BTreeMap::from([
+                ("left".into(), original.clone()), ("right".into(), original.clone()),
+            ]),
+            frame: Some(original.clone()),
+            key: "focused".into(),
+            wire: WireBase::default(),
+            activity: Arc::default(),
+        };
+        encode(&mut state, 0);
+
+        let mut changed = frame();
+        changed.cells[100].text = "z".into();
+        let changed = Arc::new(changed);
+        state.revision = 3; // A native update coalesced before Android read it.
+        state.pending_previews.insert("right".into(), changed.clone());
+        let delta = encode(&mut state, 1);
+        assert_eq!(&delta[12..19], &[0, 0, 0, 0, 0, 1, 0]); // Metadata omitted and main frame unchanged.
+        let flag = 19 + 4 + "right".len();
+        assert_eq!(delta[flag], 2);
+        let mut old_frame = Vec::new();
+        encode_frame(&mut old_frame, &changed, None);
+        assert!(delta.len() < old_frame.len() / 20);
+
+        state.revision = 4;
+        state.pending_previews.insert("left".into(), changed.clone());
+        let second_pane = encode(&mut state, 3);
+        assert_eq!(second_pane[19 + 4 + "left".len()], 2);
+        assert_eq!(second_pane.len()+1,delta.len());
+
+        state.revision = 5;
+        state.pending_previews.insert("right".into(), changed);
+        let reset = encode(&mut state, 3);
+        let metadata = u32::from_le_bytes(reset[12..16].try_into().unwrap()) as usize;
+        let mut main_full = Vec::new();
+        encode_frame(&mut main_full, &original, None);
+        assert_eq!(reset[16 + metadata + main_full.len() + 2 + 4 + "right".len()], 3);
+        println!("one-row mirror update: {} bytes (full frame), {} bytes (JNI packet)", old_frame.len(), delta.len());
+    }
+
+    #[test]
     fn a_closed_notifier_wakes_a_blocked_reader() {
         let updates = Arc::new(Updates::default());
         let reader = updates.clone();
@@ -383,7 +467,7 @@ mod wire_tests {
             activity: Arc::default(),
         };
         let full = encode(&mut state, 0);
-        assert_eq!(&full[..4], b"RXT5");
+        assert_eq!(&full[..4], b"RXT8");
         assert_eq!(
             full.windows(b"https://example.com/one".len())
                 .filter(|w| *w == b"https://example.com/one")
@@ -447,8 +531,19 @@ mod wire_tests {
     fn shift_and_rows(packet: &[u8]) -> (i16, u16) {
         // Header: magic 4, revision 8, metadata len 4 (+ bytes), flag 1, cols 2, rows 2, cursor 8, colors 8, scroll 24, input 1.
         let meta = u32::from_le_bytes(packet[12..16].try_into().unwrap()) as usize;
-        let at = 16 + meta + 1 + 2 + 2 + 8 + 8 + 24 + 1;
+        let at = 16 + meta + 1 + 2 + 2 + 8 + 8 + 24 + 1 + 1;
         (i16::from_le_bytes(packet[at..at + 2].try_into().unwrap()), u16::from_le_bytes(packet[at + 2..at + 4].try_into().unwrap()))
+    }
+    #[test]
+    fn ordinary_typing_reuses_unchanged_overscan_without_resending_history() {
+        let mut old=frame();old.above=vec![old.cells[..100].to_vec()];old.below=vec![old.cells[..100].to_vec()];
+        let mut next=frame();next.above=old.above.clone();next.below=old.below.clone();next.cursor=Some((1,0));
+        let mut delta=Vec::new();encode_frame(&mut delta,&next,Some(&old));
+        // Fixed frame header through changed-row count is 51 bytes. No cell
+        // changed here, so the two overscan retain markers immediately follow it.
+        assert_eq!(&delta[51..53],&[255,255]);
+        let mut full=Vec::new();encode_frame(&mut full,&next,None);
+        assert!(delta.len()*10<full.len());
     }
     #[test]
     fn scrolling_sends_a_shift_and_only_the_new_rows() {

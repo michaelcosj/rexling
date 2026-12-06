@@ -10,20 +10,25 @@ import androidx.compose.ui.unit.dp
 
 @Composable internal fun NewSessionDialog(serverLabel: String,enabled: Boolean,onCreate: (String)->Boolean,onDismiss: ()->Unit) {
     var name by rememberSaveable {mutableStateOf("")}
-    RexAlertDialog(onDismissRequest=onDismiss,
-        title={Text("New session")},text={
+    AlertDialog(onDismissRequest=onDismiss,containerColor=MaterialTheme.colorScheme.surface,
+        title={Text("New session",style=SettingsType.title)},text={
             Column(verticalArrangement=Arrangement.spacedBy(12.dp)) {
                 Text("On $serverLabel",style=SettingsType.detail,color=MaterialTheme.colorScheme.onSurfaceVariant)
-                SettingsTextField("Name (optional)",name,{name=it},supporting="Leave blank for a name from Rex.")
+                OutlinedTextField(name,{name=it},Modifier.fillMaxWidth(),singleLine=true,
+                    textStyle=SettingsType.row,label={Text("Name (optional)",style=SettingsType.detail)},
+                    supportingText={Text("Leave blank for a name from Rex.",style=SettingsType.detail)})
             }
-        },confirmButton={RexButton("Create",{if(onCreate(name)) onDismiss()},primary=true,enabled=enabled)},
-        dismissButton={RexButton("Cancel",onDismiss)})
+        },confirmButton={Button(onClick={if(onCreate(name)) onDismiss()},enabled=enabled) {Text("Create",style=SettingsType.row)}},
+        dismissButton={TextButton(onClick=onDismiss) {Text("Cancel",style=SettingsType.row)}})
 }
 
 @Composable internal fun EmptySessionContent(serverLabel: String,enabled: Boolean,onNew: ()->Unit,modifier: Modifier=Modifier) {
     Column(modifier.padding(24.dp),verticalArrangement=Arrangement.spacedBy(10.dp,Alignment.CenterVertically),horizontalAlignment=Alignment.CenterHorizontally) {
         Text("No sessions yet",style=SettingsType.title)
         Text("Start a session on $serverLabel.",style=SettingsType.body,color=MaterialTheme.colorScheme.onSurfaceVariant)
-        RexButton("+ New session",onNew,primary=true,enabled=enabled)
+        FilledTonalButton(onClick=onNew,enabled=enabled) {
+            ChromeSymbol(ChromeIcon.ADD,Modifier.size(17.dp));Spacer(Modifier.width(6.dp))
+            Text("New session",style=SettingsType.row)
+        }
     }
 }

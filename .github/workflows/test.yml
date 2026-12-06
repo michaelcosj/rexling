@@ -26,6 +26,11 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v6
 
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: rexling-network/go.mod
+          cache-dependency-path: rexling-network/go.sum
+
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-linux-android

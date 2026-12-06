@@ -7,7 +7,7 @@ internal enum class PredictiveEcho(val wire: String,val label: String,val detail
     ALWAYS("always","Always","Always shows typing immediately in shells and pi.");
     companion object {
         /** Cells the engine predicted and the server has not confirmed yet; drawn underlined. */
-        const val PREDICTED_CELL=1 shl 30
+        const val PREDICTED_CELL=1 shl 31
         fun fromPreference(value: String?)=entries.firstOrNull {it.name==value} ?: SLOW
     }
 }

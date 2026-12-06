@@ -1,7 +1,10 @@
 mod activity;
+mod progress;
 mod engine;
 mod updates;
 mod uploads;
+mod forwards;
+mod mirror;
 use engine::Session;
 use jni::{
     JNIEnv,
@@ -143,10 +146,16 @@ mod prediction;
 
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_dev_shulhi_rex_NativeBridge_uploadCreate(mut env:JNIEnv,_class:JClass,request:JString)->jlong {
+    create_file_transfer(&mut env, request, false)
+}
+fn create_file_transfer(env: &mut JNIEnv, request: JString, receiving: bool) -> jlong {
     let result=std::panic::catch_unwind(std::panic::AssertUnwindSafe(||->anyhow::Result<u64>{
-        let request:String=env.get_string(&request)?.into();uploads::create(serde_json::from_str(&request)?)
+        let request:String=env.get_string(&request)?.into();uploads::create(serde_json::from_str(&request)?,receiving)
     }));
-    match result {Ok(Ok(id))=>id as jlong,_=>{let _=env.throw_new("java/lang/IllegalStateException","Could not start image upload");0}}
+    match result {
+        Ok(Ok(id))=>id as jlong,
+        _=>{let _=env.throw_new("java/lang/IllegalStateException",if receiving {"Could not start file download"} else {"Could not start file upload"});0}
+    }
 }
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_dev_shulhi_rex_NativeBridge_uploadPoll(mut env:JNIEnv,_class:JClass,handle:jlong)->jstring {
@@ -154,3 +163,85 @@ pub extern "system" fn Java_dev_shulhi_rex_NativeBridge_uploadPoll(mut env:JNIEn
 }
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_dev_shulhi_rex_NativeBridge_uploadDestroy(_env:JNIEnv,_class:JClass,handle:jlong) {uploads::destroy(handle as u64);}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_dev_shulhi_rex_NativeBridge_downloadCreate(mut env:JNIEnv,_class:JClass,request:JString)->jlong {
+    create_file_transfer(&mut env, request, true)
+}
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_dev_shulhi_rex_NativeBridge_downloadPoll(mut env:JNIEnv,_class:JClass,handle:jlong)->jstring {
+    string(&mut env,uploads::poll(handle as u64).to_string())
+}
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_dev_shulhi_rex_NativeBridge_downloadDestroy(_env:JNIEnv,_class:JClass,handle:jlong) {uploads::destroy(handle as u64);}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_dev_shulhi_rex_NativeBridge_forwardCreate(mut env: JNIEnv, _class: JClass, request: JString) -> jlong {
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| -> anyhow::Result<u64> {
+        let request: String = env.get_string(&request)?.into();
+        forwards::create(serde_json::from_str(&request)?)
+    }));
+    match result {
+        Ok(Ok(id)) => id as jlong,
+        error => {
+            let message = match error {Ok(Err(e))=>e.to_string(),_=>"Could not start forward".into()};
+            let _=env.throw_new("java/lang/IllegalStateException",message);
+            0
+        }
+    }
+}
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_dev_shulhi_rex_NativeBridge_forwardPoll(mut env: JNIEnv, _class: JClass, id: jlong) -> jstring {
+    let value = std::panic::catch_unwind(||forwards::poll(id as u64)).unwrap_or_else(|_|serde_json::json!({"phase":"failed"}));
+    string(&mut env,value.to_string())
+}
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_dev_shulhi_rex_NativeBridge_forwardDestroy(_env: JNIEnv, _class: JClass, id: jlong) {
+    let _=std::panic::catch_unwind(||forwards::destroy(id as u64));
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_dev_shulhi_rex_NativeBridge_networkCommand(mut env: JNIEnv, _class: JClass, request: JString) -> jstring {
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| -> anyhow::Result<String> {
+        let request: String = env.get_string(&request)?.into();
+        #[cfg(target_os = "android")]
+        return rex_core::network::command(&request);
+        #[cfg(not(target_os = "android"))]
+        { let _ = request; anyhow::bail!("Android networking bridge is unavailable on this platform") }
+    }));
+    let response = match result {Ok(Ok(v))=>v,Ok(Err(e))=>serde_json::json!({"error":e.to_string()}).to_string(),Err(_)=>"{\"error\":\"Network command failed\"}".into()};
+    string(&mut env,response)
+}
+
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_dev_shulhi_rex_NativeBridge_probeServer(
+    mut env: JNIEnv, _class: JClass, endpoint: JString, built_in: jni::sys::jboolean, key: JString,
+) -> jstring {
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| -> anyhow::Result<serde_json::Value> {
+        let endpoint: String = env.get_string(&endpoint)?.into();
+        let key: String = env.get_string(&key)?.into();
+        use std::time::Duration;
+        let endpoint = rex_core::transport::Endpoint::new(&endpoint, Duration::from_secs(4))?;
+        #[cfg(target_os = "android")]
+        let endpoint = endpoint.with_probe_options(built_in != 0, &key);
+        #[cfg(not(target_os = "android"))]
+        let _ = (built_in, key);
+        let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
+        let result = runtime.block_on(async {
+            tokio::time::timeout(Duration::from_secs(5), async {
+                let mut control = rex_core::control::Control::connect(endpoint, None, Default::default()).await?;
+                let version = control.call("server.version", serde_json::json!({})).await?;
+                Ok::<_, anyhow::Error>(version)
+            }).await?
+        });
+        runtime.shutdown_background();
+        result
+    }));
+    let response = match result {
+        Ok(Ok(version)) => serde_json::json!({"version":version["rex_version"]}),
+        Ok(Err(error)) => serde_json::json!({"error":format!("{error:#}")}),
+        Err(_) => serde_json::json!({"error":"Connection check failed"}),
+    };
+    string(&mut env,response.to_string())
+}

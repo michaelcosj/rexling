@@ -19,6 +19,7 @@ pub const BYTES: &str = "rex.data.bytes.v1";
 pub enum Phase {
     Preparing,
     Sending,
+    Receiving,
     Finishing,
     Done,
     Unsupported,
@@ -31,6 +32,7 @@ impl Phase {
         match self {
             Self::Preparing => "preparing",
             Self::Sending => "sending",
+            Self::Receiving => "receiving",
             Self::Finishing => "finishing",
             Self::Done => "done",
             Self::Unsupported => "unsupported",
@@ -58,11 +60,11 @@ pub async fn upload(
     let mut phase = Phase::Preparing;
     let mut ws: Option<Ws> = None;
     let operation = async {
-        let mut file = std::fs::File::open(request.path).context("Could not read staged image")?;
+        let mut file = std::fs::File::open(request.path).context("Could not read staged file")?;
         let size = file.metadata()?.len();
         ensure!(
             size > 0 && size <= 100 * 1024 * 1024,
-            "Choose an image smaller than 100 MiB"
+            "Choose a file smaller than 100 MiB"
         );
         let mut control = Control::connect_upload(request.endpoint.clone()).await?;
         if control.welcome()["api_revision"].as_u64().unwrap_or(0) < 11 {
@@ -83,7 +85,7 @@ pub async fn upload(
                 }
                 if let Some(rpc) = error.downcast_ref::<RpcError>() {
                     match rpc.code.as_str() {
-                        "too_large" => bail!("This image exceeds the Rex server's upload limit"),
+                        "too_large" => bail!("This file exceeds the Rex server's upload limit"),
                         "conflict" => {
                             bail!("Rex cannot accept this upload right now. Try again shortly")
                         }
@@ -96,21 +98,9 @@ pub async fn upload(
                 return Err(error);
             }
         };
-        let bytes =
-            URL_SAFE_NO_PAD.decode(ticket["ticket"].as_str().context("Upload ticket missing")?)?;
-        ensure!(bytes.len() == 16, "Invalid upload ticket");
         ws = Some(request.endpoint.open("/api/data", BYTES).await?);
         let stream = ws.as_mut().unwrap();
-        let mut hello = vec![1];
-        hello.extend(bytes);
-        stream.send(Message::Binary(hello.into())).await?;
-        let welcome = tokio::time::timeout(request.endpoint.timeout, transport::receive(stream))
-            .await
-            .context("Upload handshake timed out")??;
-        ensure!(
-            matches!(welcome,Message::Binary(ref b) if b.len()==32 && b[0]==0x81 && b[17..20]==[0,0,0] && b[24..32].iter().any(|&n|n!=0)),
-            "Upload handshake rejected"
-        );
+        bytes_handshake(stream, &ticket, request.endpoint.timeout).await?;
         phase = Phase::Sending;
         progress(phase, 0, size);
         let mut sent = 0;
@@ -125,7 +115,7 @@ pub async fn upload(
         while sent < size {
             let limit = ((size - sent) as usize).min(buffer.len());
             let count = file.read(&mut buffer[..limit])?;
-            ensure!(count > 0, "Staged image changed during upload");
+            ensure!(count > 0, "Staged file changed during upload");
             tokio::time::timeout(
                 Duration::from_secs(30),
                 stream.send(Message::Binary(buffer[..count].to_vec().into())),
@@ -163,7 +153,7 @@ pub async fn upload(
         }
         ensure!(
             file.read(&mut [0u8; 1])? == 0,
-            "Staged image changed during upload"
+            "Staged file changed during upload"
         );
         // Anything after attempting EOF may have inserted the path: never offer a blind retry.
         phase = Phase::Finishing;
@@ -176,7 +166,7 @@ pub async fn upload(
                         let _ = stream.flush().await;
                         return Ok::<(), anyhow::Error>(());
                     }
-                    Message::Close(_) => bail!("Server refused the image upload"),
+                    Message::Close(_) => bail!("Server refused the file upload"),
                     Message::Ping(_) | Message::Pong(_) => stream.flush().await?,
                     _ => bail!("Unexpected upload response"),
                 }
@@ -205,7 +195,7 @@ pub async fn upload(
         Some(Err(error)) if phase == Phase::Finishing => (
             Phase::Uncertain,
             format!(
-                "The image may have been inserted. Check the original pane before trying again. {error}"
+                "The file may have been inserted. Check the original pane before trying again. {error}"
             ),
         ),
         Some(Err(error)) => (Phase::Failed, error.to_string()),
@@ -215,6 +205,32 @@ pub async fn upload(
         ),
         None => (Phase::Canceled, String::new()),
     }
+}
+
+pub(crate) async fn bytes_handshake(
+    stream: &mut Ws,
+    ticket: &Value,
+    timeout: Duration,
+) -> anyhow::Result<()> {
+    let bytes = URL_SAFE_NO_PAD.decode(
+        ticket["ticket"]
+            .as_str()
+            .context("File transfer ticket missing")?,
+    )?;
+    ensure!(bytes.len() == 16, "Invalid file transfer ticket");
+    let mut hello = vec![1];
+    hello.extend(bytes);
+    let welcome = tokio::time::timeout(timeout, async {
+        stream.send(Message::Binary(hello.into())).await?;
+        transport::receive(stream).await
+    })
+    .await
+    .context("File transfer handshake timed out")??;
+    ensure!(
+        matches!(welcome, Message::Binary(ref b) if b.len() == 32 && b[0] == 0x81 && b[17..20] == [0, 0, 0] && b[24..32].iter().any(|&n| n != 0)),
+        "File transfer handshake rejected"
+    );
+    Ok(())
 }
 
 pub fn status(phase: Phase, sent: u64, total: u64, error: &str) -> Value {

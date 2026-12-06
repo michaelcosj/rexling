@@ -3,9 +3,16 @@ package dev.shulhi.rex
 import java.util.Locale
 
 enum class ProgramKind { TERMINAL, CLAUDE, CODEX, NEOVIM, VIM, GIT, PYTHON, NODE, SSH, TMUX, MONITOR, CLOUDFLARE }
-data class ProgramIdentity(val kind: ProgramKind, val label: String, val executable: String="",val pending: Boolean=false,val candidates: List<String> = emptyList()) {
-    /** Names and paths Rex reported for the foreground program; falls back to the resolved name. */
-    internal val matchNames: List<String> get()=candidates.ifEmpty {listOf(executable,label).filter {it.isNotBlank()}.distinct()}
+data class ProgramIdentity(val kind: ProgramKind, val label: String, val executable: String="",val pending: Boolean=false, val candidates: List<String> = emptyList()) {
+    internal val matchNames get() = candidates.ifEmpty { listOf(executable, label).filter { it.isNotBlank() }.distinct() }
+
+    /** These agents keep the terminal cursor at the input row while drawing their own. */
+    internal val supportsHiddenCursorInput: Boolean get() = when(kind) {
+        ProgramKind.CLAUDE, ProgramKind.CODEX -> true
+        ProgramKind.TERMINAL -> executable == "pi"
+        else -> false
+    }
+
     val title: String get() = when(kind) {
         ProgramKind.CLAUDE -> "claude"; ProgramKind.CODEX -> "codex"; ProgramKind.NEOVIM -> "nvim"
         ProgramKind.VIM -> "vim"; ProgramKind.GIT -> "git"; ProgramKind.PYTHON -> "python"
@@ -28,7 +35,7 @@ data class ProgramIdentity(val kind: ProgramKind, val label: String, val executa
     }
 
     companion object {
-        internal val shellNames = setOf("fish", "zsh", "bash", "sh", "dash", "ash", "ksh", "mksh", "tcsh", "csh", "nu", "nushell", "pwsh", "powershell", "cmd")
+        private val shellNames = setOf("fish", "zsh", "bash", "sh", "dash", "ash", "ksh", "mksh", "tcsh", "csh", "nu", "nushell", "pwsh", "powershell", "cmd")
         private val defaultTitle = Regex("(?:(?:Window|Tab|Block)[ _:-]+[0-9a-f]+(?:-[0-9a-f]+)*|Terminal \\d+|[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})", RegexOption.IGNORE_CASE)
         private fun genericTitle(value: String): Boolean = value.isBlank() ||
             value.lowercase(Locale.ROOT) in setOf("shell", "terminal", "window") || defaultTitle.matches(value)
