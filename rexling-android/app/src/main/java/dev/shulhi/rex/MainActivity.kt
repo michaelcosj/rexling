@@ -103,12 +103,36 @@ class MainActivity : ComponentActivity() {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable private fun RexApp(model: RexModel) {
     val client=model.activeClient
+    val context=LocalContext.current
+    var pendingPermission by remember {mutableStateOf<Pair<()->Unit,()->Unit>?>(null)}
+    val localNetwork=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {granted->
+        val pending=pendingPermission
+        pendingPermission=null
+        LocalNetworkPermission.refresh(context)
+        if(granted) {
+            model.localNetworkPermissionGranted()
+            pending?.first?.invoke()
+        } else pending?.second?.invoke()
+    }
+    DisposableEffect(Unit) {onDispose {pendingPermission?.second?.invoke();pendingPermission=null}}
+    val requestLocalNetwork: LocalNetworkRequest = {onGranted,onDenied->
+        if(LocalNetworkPermission.available(context)) {
+            LocalNetworkPermission.refresh(context)
+            model.localNetworkPermissionGranted()
+            onGranted()
+        }
+        else if(pendingPermission!=null) onDenied()
+        else {
+            pendingPermission=onGranted to onDenied
+            localNetwork.launch(LocalNetworkPermission.NAME)
+        }
+    }
     val noticeHaze=remember {HazeState()}
     val captureNotice=rememberBackdropCapture(PortForwards.linkNotice!=null)
     Box(Modifier.fillMaxSize()) {
         CompositionLocalProvider(LocalKeepScreenAwake provides model.keepScreenAwake) {
             Box(Modifier.fillMaxSize().then(if(captureNotice) Modifier.hazeSource(noticeHaze) else Modifier)) {
-                key(model.activeServerId) {RexWorkspace(model,client)}
+                key(model.activeServerId) {RexWorkspace(model,client,requestLocalNetwork)}
             }
         }
         ForwardLinkUi(Modifier.align(Alignment.BottomEnd).windowInsetsPadding(WindowInsets.safeDrawing).imePadding().padding(end=12.dp,bottom=116.dp),hazeState=noticeHaze)
@@ -121,10 +145,11 @@ private data class PendingShortcut(val client: RexConnection,val profile: Shortc
 private data class TerminalCloseTarget(val session: String,val id: String,val label: String,val tab: Boolean,val blocks: List<String>)
 
 @OptIn(ExperimentalMaterial3Api::class)
-@Composable private fun RexWorkspace(model: RexModel,client: RexConnection) {
+@Composable private fun RexWorkspace(model: RexModel,client: RexConnection,requestLocalNetwork: LocalNetworkRequest) {
     val state by client.chromeState.collectAsState()
     val connectionRequested=model.activeConnectionRequested
-    val connectionPhase=if(connectionRequested && state.phase in listOf("disconnected","paused")) {
+    val localNetworkBlocked=model.needsLocalNetwork(model.activeServerId)
+    val connectionPhase=if(localNetworkBlocked) "local_network_permission" else if(connectionRequested && state.phase in listOf("disconnected","paused")) {
         if(client.hasScreen) "reconnecting" else "connecting"
     } else state.phase
     val navigation=client.navigationRequest
@@ -174,18 +199,12 @@ private data class TerminalCloseTarget(val session: String,val id: String,val la
     var fontPicker by remember {mutableStateOf(false)}
     var terminalView by remember {mutableStateOf<TerminalView?>(null)}
     val context=LocalContext.current
-    var networkAction by remember {mutableStateOf<(() ->Unit)?>(null)}
-    var networkDenied by remember {mutableStateOf<(() ->Unit)?>(null)}
-    val localNetwork=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {granted->
-        val action=networkAction;val denied=networkDenied;networkAction=null;networkDenied=null
-        if(granted) action?.invoke() else {denied?.invoke();model.images.notice="Allow local network access to connect to Rex."}
-    }
-    DisposableEffect(Unit) {onDispose {networkDenied?.invoke();networkAction=null;networkDenied=null}}
     fun withUploadNetwork(action: ()->Unit,onDenied: ()->Unit={}) {
-        if(Build.VERSION.SDK_INT>=37 && context.checkSelfPermission("android.permission.ACCESS_LOCAL_NETWORK")!=android.content.pm.PackageManager.PERMISSION_GRANTED) {
-            if(networkAction!=null) {onDenied();return}
-            networkAction=action;networkDenied=onDenied;localNetwork.launch("android.permission.ACCESS_LOCAL_NETWORK")
-        } else action()
+        requestLocalNetwork(action) {onDenied();model.images.notice="Allow local network access to connect to Rex."}
+    }
+    fun retryConnection() {
+        if(localNetworkBlocked) requestLocalNetwork({},{})
+        else model.retryServer(model.activeServerId)
     }
     val imageCommit: (android.net.Uri,()->Unit)->Boolean={uri,release->
         val target=model.imageTarget()
@@ -424,14 +443,15 @@ private data class TerminalCloseTarget(val session: String,val id: String,val la
                                     keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Uri),shape=RoundedCornerShape(12.dp))
                                 connectionError?.let {Text(it,color=MaterialTheme.colorScheme.error,fontSize=11.sp)}
                                 Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                                    Button(onClick={connectionError=model.connect(endpoint)},enabled=endpoint.isNotBlank()){Text("Connect")}
+                                    Button(onClick={connectionError=model.connect(endpoint) {requestLocalNetwork({}, {})}},
+                                        enabled=endpoint.isNotBlank()){Text("Connect")}
                                     TextButton(onClick={servers=true}) {Text("Servers")}
                                     TextButton(onClick={model.previewServer(model.activeServerId)}){Text("Try preview")}
                                 }
                             }
                         }
                     }
-                    if(blocks.isEmpty() && model.servers.isNotEmpty()) ConnectionNotice(connectionPhase,model.networkAvailable,client::retryNow)
+                    if(blocks.isEmpty() && model.servers.isNotEmpty()) ConnectionNotice(connectionPhase,model.networkAvailable,::retryConnection)
                     if(blocks.isEmpty() && state.connected && !state.creating && state.sessions.isEmpty()) {
                         EmptySessionContent(model.activeServer.label,ready,{newSession=true},Modifier.weight(1f).fillMaxWidth())
                     }
@@ -541,7 +561,7 @@ private data class TerminalCloseTarget(val session: String,val id: String,val la
                                 onClose={showSinglePaneActions=false;closeTarget=closePaneTarget(singlePane)},
                             )
                         }
-                        ConnectionNotice(connectionPhase,model.networkAvailable,client::retryNow,Modifier.align(Alignment.TopCenter).padding(8.dp))
+                        ConnectionNotice(connectionPhase,model.networkAvailable,::retryConnection,Modifier.align(Alignment.TopCenter).padding(8.dp))
                         val belowPaneControls=if(showSinglePaneActions) Modifier.offset {IntOffset(0,currentHeaderOverlap()+46.dp.roundToPx())} else Modifier
                         ReadyNotice(state.connectionEpoch,controlled,ready,Modifier.align(Alignment.TopCenter).then(belowPaneControls).padding(8.dp),
                             hazeState=terminalHaze,onVisibleChange={readyBackdrop=it})
@@ -657,7 +677,8 @@ private data class TerminalCloseTarget(val session: String,val id: String,val la
     if(model.activityVisible) ActivitySheet(model.activitySources,model::refreshActivity,model::openActivity,onClose={model.showActivity(false)},onSeen=model::markActivitySeen,onMarkAll=model::markAllActivitySeen,hazeState=workspaceHaze)
     NetworkPrompts()
     if(sshKeysSettings) SshKeysSheet(onClose={sshKeysSettings=false},hazeState=workspaceHaze)
-    if(networkSettings) NetworkSheet(model.activeServer,state.connected,hazeState=workspaceHaze) {networkSettings=false}
+    if(networkSettings) NetworkSheet(model.activeServer,state.connected,hazeState=workspaceHaze,
+        backgroundConnectionMinutes=model.backgroundConnectionMinutes,onBackgroundConnectionMinutes=model::changeBackgroundConnectionMinutes) {networkSettings=false}
     if(preferencesOpen) PreferencesSheet({preferencesOpen=false;appearance=true},{preferencesOpen=false;fontPicker=true},{preferencesOpen=false;alerts=true},{preferencesOpen=false;about=true},
         onNetwork={preferencesOpen=false;networkSettings=true},onSshKeys={preferencesOpen=false;sshKeysSettings=true},onClose={preferencesOpen=false},shortcutGesture=model.shortcutGesture,onShortcutGesture=model::changeShortcutGesture,
         onNeovim={preferencesOpen=false;neovimSettings=true},
@@ -716,8 +737,9 @@ private data class TerminalCloseTarget(val session: String,val id: String,val la
     }) {target,host,port,local->
         withUploadNetwork({PortForwards.start(context,target.profile,target.session,host,port,local)})
     }
-    if(servers) ServersSheet(model,hazeState=workspaceHaze){servers=false}
-    if(addServer) ServerEditor(null,onClose={addServer=false},onSave={label,url,icon->model.saveServer(null,label,url,icon)})
+    if(servers) ServersSheet(model,requestLocalNetwork,hazeState=workspaceHaze){servers=false}
+    if(addServer) ServerEditor(null,onClose={addServer=false},requestLocalNetwork=requestLocalNetwork,
+        onSave={label,url,icon->model.saveServer(null,label,url,icon)})
     // One drawer for sessions, tabs and panes; each entry point opens it on its own page.
     if(picker=="sessions" || picker=="tabs" || picker=="panes") TabPaneSwitcher(windows,window?.id.orEmpty(),chosen,
         state.programs,state.titles,state.directories,client::tabPaneIndex,ready,

@@ -371,7 +371,20 @@ func rexSocket(ctx context.Context, client *ssh.Client, u *url.URL, probe bool) 
 	stop := context.AfterFunc(ctx, func() { session.Close() })
 	defer stop()
 	// Match Rex's CLI discovery. No user text is interpolated into the command.
-	const locate = `sh -c 'if command -v rex >/dev/null 2>&1; then r=rex; elif test -x "$HOME/.local/bin/rex"; then r="$HOME/.local/bin/rex"; else echo "Rex is not installed on this SSH host" >&2; exit 127; fi; `
+	const locate = `sh -c '
+if command -v rex >/dev/null 2>&1; then
+    r=rex
+elif test -x "$HOME/.local/bin/rex"; then
+    r="$HOME/.local/bin/rex"
+elif test -x /opt/homebrew/bin/rex; then
+    r=/opt/homebrew/bin/rex
+elif test -x /usr/local/bin/rex; then
+    r=/usr/local/bin/rex
+else
+    echo "Rex is not installed on this SSH host" >&2
+    exit 127
+fi
+`
 	command := locate + `case "${REX_AUTOSTART-}" in ""|1|t|T|true|TRUE|True) "$r" server start --json;; *) "$r" server status --json;; esac'`
 	if probe {
 		command = locate + `"$r" --autostart=false server status --json'`
@@ -441,6 +454,11 @@ type probeOptions struct {
 	Key     string `json:"key"`
 }
 
+var (
+	errProbeUnknownSSHHost = errors.New("SSH probe requires host verification")
+	errProbeChangedSSHKey  = errors.New("SSH probe detected a changed host key")
+)
+
 type probeSSHConn struct {
 	net.Conn
 	client *ssh.Client
@@ -466,11 +484,11 @@ func dialProbe(ctx context.Context, endpoint string, options probeOptions) (net.
 	state.Unlock()
 	// Only saved host trust is used. A draft never creates a trust prompt or a cached client.
 	if trusted == "" {
-		return nil, errors.New("verify this SSH host when connecting")
+		return nil, errProbeUnknownSSHHost
 	}
 	client, err := openSSH(ctx, u, options.Key, func(_ string, _ net.Addr, key ssh.PublicKey) error {
 		if ssh.FingerprintSHA256(key) != trusted {
-			return errors.New("verify this SSH host when connecting")
+			return errProbeChangedSSHKey
 		}
 		return nil
 	}, nil, func(ctx context.Context, address string) (net.Conn, error) {
