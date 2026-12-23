@@ -95,7 +95,7 @@ class ManagePanesDrawerTest {
         row("Layout pane nvim").performClick()
         ui.onNodeWithText("Hide map").performClick()
         row("Pane layout").assertDoesNotExist()
-        row("Close pane list").performClick()
+        row("Back from pane list").performClick()
         ui.runOnIdle {assertEquals(listOf("pane:d","dismiss"),calls)}
     }
 

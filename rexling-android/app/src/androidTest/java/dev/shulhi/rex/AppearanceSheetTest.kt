@@ -1,12 +1,14 @@
 package dev.shulhi.rex
 
 import android.app.Application
+import android.content.res.Configuration
 import android.graphics.Bitmap
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.lifecycle.ViewModel
@@ -30,6 +32,28 @@ class AppearanceSheetTest {
             override fun <T: ViewModel> create(modelClass: Class<T>): T =
                 requireNotNull(modelClass.cast(RexModel(app,preferenceName)))
         })[key,RexModel::class.java]
+
+    @Test fun regularGlassReceivesThePreviewThemeInsteadOfTheDeviceTheme() {
+        val previewDark=mutableStateOf(false)
+        var previewNightMode=Configuration.UI_MODE_NIGHT_UNDEFINED
+        ui.setContent {
+            val system=LocalConfiguration.current
+            val device=remember(system) {Configuration(system).apply {uiMode=Configuration.UI_MODE_TYPE_NORMAL or Configuration.UI_MODE_NIGHT_YES}}
+            CompositionLocalProvider(LocalConfiguration provides device) {
+                val dark=previewDark.value
+                RexThemeTransition(dark,ThemeCatalog.defaults[if(dark) 0 else 1],glassEffects=true,
+                    noticeGlassPreset=NoticeGlassPreset.REGULAR) {
+                    val configuration=LocalConfiguration.current
+                    SideEffect {previewNightMode=configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK}
+                }
+            }
+        }
+        ui.runOnIdle {
+            assertEquals(Configuration.UI_MODE_NIGHT_NO,previewNightMode)
+            previewDark.value=true
+        }
+        ui.runOnIdle {assertEquals(Configuration.UI_MODE_NIGHT_YES,previewNightMode)}
+    }
 
     @Test fun themeChangesDetachGlassBeforeApplyingThePaletteAndKeepContentMounted() {
         val light=ThemeCatalog.defaults.first { !it.terminal.dark }

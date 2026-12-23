@@ -90,7 +90,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
-internal enum class ChromeIcon { SPLIT, SPLIT_RIGHT, SPLIT_BELOW, SEARCH, ALL_HOSTS, ONLINE_HOSTS, CURRENT_HOST, CHEVRON, CHEVRONS_DOWN, SESSIONS, NEW_SESSION, SWITCH_SESSIONS, LAST_WORKSPACE, SCAN_QR, COPY, LINK, OPEN_EXTERNAL, MORE, ADD, ADD_CIRCLE, KEYBOARD, HIDE_KEYBOARD, LEFT, RIGHT, UP, DOWN, MOVE_TAB_UP, MOVE_TAB_DOWN, TAB, CLOSE, ESCAPE, CONTROL, ALT, SHIFT, POINTER, EYE, BACKSPACE, ARROWS, ENTER, SEND, SETTINGS, PASTE, IMAGE, FILE, SERVER, PORT_FORWARD, REFRESH, SUN, MOON, EDIT, UNPLUG, DELETE, FLOAT, MINIMIZE, RESIZE, CHECK, PLAY, STOP, ZOOM, UNZOOM, MOVE }
+internal enum class ChromeIcon { SPLIT, SPLIT_RIGHT, SPLIT_BELOW, SEARCH, ALL_HOSTS, ONLINE_HOSTS, CURRENT_HOST, CHEVRON, CHEVRONS_DOWN, SESSIONS, NEW_SESSION, SWITCH_SESSIONS, LAST_WORKSPACE, SCAN_QR, COPY, LINK, OPEN_EXTERNAL, MORE, ADD, ADD_CIRCLE, KEYBOARD, HIDE_KEYBOARD, LEFT, RIGHT, UP, DOWN, MOVE_TAB_UP, MOVE_TAB_DOWN, TAB, CLOSE, ESCAPE, CONTROL, ALT, SHIFT, POINTER, EYE, BACKSPACE, ARROWS, ENTER, SEND, SETTINGS, QUICK_ACTIONS, PASTE, IMAGE, FILE, SERVER, PORT_FORWARD, REFRESH, SUN, MOON, EDIT, UNPLUG, DELETE, FLOAT, MINIMIZE, RESIZE, CHECK, PLAY, STOP, ZOOM, UNZOOM, MOVE }
 
 @Composable internal fun ChromeSymbol(icon: ChromeIcon, modifier: Modifier = Modifier, color: Color = MaterialTheme.colorScheme.onSurface) {
     Canvas(modifier.size(19.dp)) {
@@ -190,6 +190,27 @@ internal enum class ChromeIcon { SPLIT, SPLIT_RIGHT, SPLIT_BELOW, SEARCH, ALL_HO
                 line(11f,13f,21f,3f);line(15f,3f,21f,3f);line(21f,3f,21f,9f)
             }
             ChromeIcon.COPY -> { box(8f,8f,12f,12f); line(15f,4f,4f,4f); line(4f,4f,4f,15f) }
+            ChromeIcon.QUICK_ACTIONS -> {
+                fun layer(offset: Float) = Path().apply {
+                    moveTo(10.5f*u,(3f+offset)*u)
+                    quadraticTo(12f*u,(2f+offset)*u,13.5f*u,(3f+offset)*u)
+                    lineTo(20.5f*u,(8f+offset)*u)
+                    quadraticTo(22.5f*u,(9.5f+offset)*u,20.5f*u,(11f+offset)*u)
+                    lineTo(13.5f*u,(16f+offset)*u)
+                    quadraticTo(12f*u,(17f+offset)*u,10.5f*u,(16f+offset)*u)
+                    lineTo(3.5f*u,(11f+offset)*u)
+                    quadraticTo(1.5f*u,(9.5f+offset)*u,3.5f*u,(8f+offset)*u)
+                    close()
+                }
+                val tint = color.copy(alpha=color.alpha*.12f)
+                val stroke = Stroke(width,join=StrokeJoin.Round)
+                val lower = layer(5f)
+                val upper = layer(0f)
+                drawPath(lower,tint)
+                drawPath(lower,color.copy(alpha=color.alpha*.72f),style=stroke)
+                drawPath(upper,tint)
+                drawPath(upper,color,style=stroke)
+            }
             ChromeIcon.PASTE -> {box(6f,5f,14f,16f);box(9f,3f,6f,4f,1f);line(10f,12f,16f,12f);line(10f,16f,15f,16f)}
             ChromeIcon.EDIT -> {
                 val pencil=Path().apply {moveTo(4f*u,16f*u);lineTo(16f*u,4f*u);lineTo(20f*u,8f*u);lineTo(8f*u,20f*u);lineTo(4f*u,20f*u);close()}
@@ -346,7 +367,7 @@ internal val scrollToLatestGlassSize=36.dp
     }
     Box(modifier.size(scrollToLatestHitSize).workspaceNoticeObstacle().then(targetModifier).clickable(role=Role.Button,onClick=onClick)
         .semantics {contentDescription="Scroll to latest"},contentAlignment=Alignment.Center) {
-        Box(Modifier.offset(y=visualOffset).size(scrollToLatestGlassSize).noticeGlass(hazeState,CircleShape),
+        Box(Modifier.offset(y=visualOffset).size(scrollToLatestGlassSize).noticeGlass(hazeState,CircleShape,lightOutline=true),
             contentAlignment=Alignment.Center) {
             ChromeSymbol(ChromeIcon.CHEVRONS_DOWN,color=scheme.onSurface)
         }
@@ -421,7 +442,8 @@ internal enum class CompactHeaderMode(val label: String) {
     serverIcons: Map<String,ServerIcon> = emptyMap(), collapseForIme: WindowInsets?=null, onHeaderHeightSaved: (Int)->Unit={},
     headerHaze: HazeState?=null,onHeaderOverlap: ((Int)->Unit)?=null,iconSlotWidth: androidx.compose.ui.unit.Dp=HeaderIconSlotWidth,
     topCutout: IntRect?=null,alwaysCompact: Boolean=false,directory: String="",
-    modifier: Modifier=Modifier,statusBarInsets: WindowInsets?=null,scrollbackHaze: Boolean=false,menu: @Composable ()->Unit) {
+    modifier: Modifier=Modifier,statusBarInsets: WindowInsets?=null,scrollbackHaze: Boolean=false,
+    offlineSessions: Set<String> = emptySet(),menu: @Composable ()->Unit) {
     val program=programs.getOrNull(paneIndex) ?: ProgramIdentity.Terminal
     val paneTitle=title.ifBlank {program.title}
     val scheme=MaterialTheme.colorScheme
@@ -535,7 +557,8 @@ internal enum class CompactHeaderMode(val label: String) {
                             ServerGlyph(serverIcon,Modifier.size(if(expanded) 14.dp else 12.dp).semantics {
                                 contentDescription=serverIcon.label
                                 if(active || item==null) stateDescription=connectionStatus
-                            },color=if(active || item==null) connectionTint else scheme.onSurfaceVariant)
+                            },color=if(active || item==null) connectionTint else scheme.onSurfaceVariant,
+                                offline=(item?.id ?: selectedId) in offlineSessions)
                             val style=if(expanded) lineStyle.merge(SettingsType.section).copy(color=scheme.onSurface) else contextStyle
                             HeaderContextLine(item?.label ?: if(connected) "Sessions" else "Connect",
                                 directory=directory.takeIf {active && !expanded}.orEmpty(),style=style,modifier=Modifier.weight(1f,fill=false))
@@ -558,7 +581,7 @@ internal enum class CompactHeaderMode(val label: String) {
                 ServerGlyph(serverIcon,Modifier.size(14.dp).semantics {
                     contentDescription=serverIcon.label
                     stateDescription=connectionStatus
-                },color=connectionTint)
+                },color=connectionTint,offline=selectedId in offlineSessions)
                 HeaderContextLine(session,directory,contextStyle,Modifier.weight(1f),title=paneTitle,titleStyle=headingStyle)
             }
         }
@@ -858,8 +881,8 @@ internal val activityButtonDiameter=41.dp
     }
 }
 
-@Composable internal fun BoxScope.UnreadDot(tag: String,outline: Color) {
-    Box(Modifier.align(Alignment.Center).offset(x=7.dp,y=(-5.5).dp).size(10.dp)
+@Composable internal fun BoxScope.UnreadDot(tag: String,outline: Color,yOffset: Dp=(-5.5).dp) {
+    Box(Modifier.align(Alignment.Center).offset(x=7.dp,y=yOffset).size(10.dp)
         .border(1.5.dp,outline,CircleShape)
         .background(MaterialTheme.colorScheme.primary,CircleShape).testTag(tag))
 }
@@ -878,10 +901,15 @@ internal val activityButtonDiameter=41.dp
 
 @Composable internal fun KeyboardBar(controlled: Boolean,enabled: Boolean,control: Boolean,alt: Boolean,shift: Boolean,
     keyboardVisible: Boolean,onControl: ()->Unit,onAlt: ()->Unit,onShift: ()->Unit,onShiftPress: ()->Unit,onShiftRelease: (Boolean)->Unit,onKey: (String)->Unit,readable: Boolean=enabled,onControlShortcut: (String)->Unit={},inputKey: String="",shortcutGesture: ControlShortcutGesture=ControlShortcutGesture.HOLD,arrowJoystickEnabled: Boolean=true,onPaste: (() ->Unit)?=null,onPrompt: ((Int)->Unit)?=null,toolbarKeys: List<ToolbarKey> = ToolbarLayout.defaults,controlItems: List<ControlShortcut> = ControlShortcutConfig.defaults,showTopDivider: Boolean=true,
-    enterAction: ToolbarEnterAction=ToolbarEnterAction.ENTER,onEnter: (ToolbarEnterAction)->Unit={onKey("enter")},onKeyboard: (() ->Unit)?) {
-    val toolbar=ToolbarLayout.normalize(toolbarKeys)
+    enterAction: ToolbarEnterAction=ToolbarEnterAction.ENTER,onEnter: (ToolbarEnterAction)->Unit={onKey("enter")},onQuickActions: (() -> Unit)?=null,onKeyboard: (() ->Unit)?) {
+    val configuredKeys=ToolbarLayout.normalize(toolbarKeys)
+    val toolbar=when {
+        !keyboardVisible || onQuickActions==null -> configuredKeys.filterNot {it==ToolbarKey.QUICK_ACTIONS}
+        ToolbarKey.QUICK_ACTIONS !in configuredKeys -> listOf(ToolbarKey.QUICK_ACTIONS)+configuredKeys
+        else -> configuredKeys
+    }
     var expanded by remember {mutableStateOf(false)}
-    // The extra-key trigger lives just before Esc, outside the initial viewport.
+    // The extra-key trigger starts outside the initial viewport.
     val keyScroll=rememberScrollState(initial=Int.MAX_VALUE)
     LaunchedEffect(keyboardVisible) {if(!keyboardVisible) {expanded=false;keyScroll.scrollTo(keyScroll.maxValue)}}
     LaunchedEffect(expanded,toolbar) {if(!expanded) keyScroll.scrollTo(keyScroll.maxValue)}
@@ -910,6 +938,8 @@ internal val activityButtonDiameter=41.dp
                                 ToolbarKey.ALT->DockKey("alt",controlled,alt,description="Alt",modifier=Modifier.weight(1f),icon=ChromeIcon.ALT,readable=readable,onClick=onAlt)
                                 ToolbarKey.SHIFT->ShiftDockKey(controlled,shift,Modifier.weight(1f),onShift,onShiftPress,onShiftRelease,readable=readable)
                                 ToolbarKey.ARROWS->ArrowJoystickDockKey(controlled,Modifier.weight(1f),onKey,readable,inputKey,keyboardVisible,arrowJoystickEnabled,onPrompt)
+                                ToolbarKey.QUICK_ACTIONS->DockKey(item.label,enabled && onQuickActions!=null,modifier=Modifier.weight(1f),
+                                    icon=item.icon,readable=readable) {onQuickActions?.invoke()}
                                 ToolbarKey.PASTE->DockKey("paste",controlled && onPaste!=null,description="Paste",modifier=Modifier.weight(1f),icon=ChromeIcon.PASTE,readable=readable) {onPaste?.invoke()}
                                 ToolbarKey.ENTER->DockKey(enterAction.label,controlled,modifier=Modifier.weight(1f),icon=enterAction.icon,readable=readable) {
                                     onEnter(enterAction)
@@ -927,7 +957,8 @@ internal val activityButtonDiameter=41.dp
             if(onKeyboard!=null) TerminalKeyboardButton(controlled,enabled,keyboardVisible,readable,inputKey,onPaste,onKeyboard)
         }
         if(expanded) {
-            val extra=listOf((1..6).map {"F$it" to "f$it"},(7..12).map {"F$it" to "f$it"},
+            val escape=if(ToolbarKey.ESCAPE in toolbar) emptyList() else listOf("Escape" to "esc")
+            val extra=listOf(escape+(1..6).map {"F$it" to "f$it"},(7..12).map {"F$it" to "f$it"},
                 listOf("Home" to "home","PgUp" to "pageup","PgDn" to "pagedown","End" to "end","Ins" to "insert","Del" to "delete","Backspace" to "backspace"))
             for(row in extra) Row(Modifier.fillMaxWidth().height(43.dp).padding(horizontal=8.dp).padding(bottom=6.dp),horizontalArrangement=Arrangement.spacedBy(3.dp)) {
                 for((label,key) in row) DockKey(label,controlled,description=if(key.startsWith("f")) "Function key $label" else label,modifier=Modifier.weight(1f),readable=readable,icon=if(key=="backspace") ChromeIcon.BACKSPACE else null,repeat=key in listOf("delete","backspace"),inputKey=inputKey) {onKey(key)}

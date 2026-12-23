@@ -22,6 +22,7 @@ internal enum class ToolbarEnterAction(val label: String, val icon: ChromeIcon) 
 /** Stable preference IDs; terminal input behavior remains owned by KeyboardBar. */
 internal enum class ToolbarKey(val id: String,val label: String,val icon: ChromeIcon?=null,val terminal: String="",val controlLetter: String="") {
     ESCAPE("escape","Escape",ChromeIcon.ESCAPE,"esc"),
+    QUICK_ACTIONS("quick-actions","Quick actions",ChromeIcon.QUICK_ACTIONS),
     CONTROL("control","Ctrl",ChromeIcon.CONTROL),ALT("alt","Alt",ChromeIcon.ALT),SHIFT("shift","Shift",ChromeIcon.SHIFT),
     TAB("tab","Tab",ChromeIcon.TAB,"tab"),ARROWS("arrows","Arrows / joystick",ChromeIcon.ARROWS),ENTER("enter","Enter",ChromeIcon.ENTER,"enter"),
     PASTE("paste","Paste",ChromeIcon.PASTE),BACKSPACE("backspace","Backspace",ChromeIcon.BACKSPACE,"backspace"),

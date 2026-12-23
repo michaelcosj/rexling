@@ -69,33 +69,33 @@ class PaneChromeTest {
 
     @Test fun darkSidebarLetsTheTerminalThroughWithoutLosingItsDarkTint() = swipeBehindSidebar(TabBarPosition.LEFT,dark=true)
 
-    @Test fun expandedInlineSidebarKeepsGlassAtRest() = inlineSidebarKeepsGlassAtRest(TabRailStyle.TITLES)
-
-    @Test fun collapsedInlineSidebarKeepsGlassAtRest() = inlineSidebarKeepsGlassAtRest(TabRailStyle.ICONS)
-
-    @Test fun darkSidebarUsesTheSameGlassWhenExpanded() {
-        val style=mutableStateOf(TabRailStyle.ICONS)
+    @Test fun expandedInlineSidebarUsesAnOpaqueSurfaceInBothThemes() {
+        val surface=mutableStateOf(Color.White)
         ui.setContent {
-            MaterialTheme(colorScheme=darkColorScheme(background=Color.Magenta)) {
+            val colors=if(surface.value==Color.White) lightColorScheme(surface=surface.value,background=Color.Magenta)
+                else darkColorScheme(surface=surface.value,background=Color.Magenta)
+            MaterialTheme(colorScheme=colors) {
                 val haze=remember {HazeState()}
-                Box(Modifier.size(220.dp,300.dp).testTag("Dark sidebar")) {
-                    TerminalTabRail(emptyList(),"",true,{},{emptyList()},{0},TabBarPosition.LEFT,style.value,
+                Box(Modifier.size(220.dp,300.dp).testTag("Expanded inline sidebar")) {
+                    TerminalTabRail(emptyList(),"",true,{},{emptyList()},{0},TabBarPosition.LEFT,TabRailStyle.TITLES,
                         windowWidthDp=900,hazeState=haze) {}
                 }
             }
         }
-        fun glass(): Color {
-            val pixels=ui.onNodeWithTag("Dark sidebar").captureToImage().toPixelMap()
+        fun sidebarPixel(): Color {
+            val pixels=ui.onNodeWithTag("Expanded inline sidebar").captureToImage().toPixelMap()
             return pixels[pixels.width/8,pixels.height/4]
         }
-        val collapsed=glass()
-        ui.runOnIdle {style.value=TabRailStyle.TITLES}
-        assertEquals(collapsed,glass())
+        assertEquals(Color.White,sidebarPixel())
+        val dark=Color(0xff202126)
+        ui.runOnIdle {surface.value=dark}
+        assertEquals(dark,sidebarPixel())
     }
 
-    @Test fun darkSlideOutSidebarSoftensBrightTerminalBands() {
+    @Test fun slideOutSidebarCoversBrightAndDarkTerminalBands() {
+        val surface=Color(0xff202126)
         ui.setContent {
-            MaterialTheme(colorScheme=darkColorScheme()) {
+            MaterialTheme(colorScheme=darkColorScheme(surface=surface)) {
                 Box(Modifier.size(280.dp,320.dp).testTag("Sidebar workspace")) {
                     SidebarWorkspace(TabBarPosition.LEFT,open=true,onClose={},drawer={_,_->}) {
                         Box(Modifier.fillMaxSize().drawBehind {
@@ -109,10 +109,8 @@ class PaneChromeTest {
         }
         val pixels=ui.onNodeWithTag("Sidebar workspace").captureToImage().toPixelMap()
         val x=(pixels.width*.45f).toInt()
-        val bright=pixels[x,pixels.height/4]
-        val dark=pixels[x,pixels.height*3/4]
-        assertTrue("The subdued backdrop should still show through: $bright and $dark",
-            bright.red-dark.red in 0.08f..0.30f)
+        assertEquals(surface,pixels[x,pixels.height/4])
+        assertEquals(surface,pixels[x,pixels.height*3/4])
     }
 
     @Test fun collapsedActiveTabKeepsTheAccentNearTheMarker() =
@@ -211,26 +209,20 @@ class PaneChromeTest {
         assertTrue("The glass beside the marker should pick up a localized accent: $accent",accent in 0.09f..0.40f)
     }
 
-    private fun inlineSidebarKeepsGlassAtRest(style: TabRailStyle) {
-        val backdrop=if(style==TabRailStyle.ICONS) Color.Black else Color.Magenta
+    @Test fun collapsedInlineSidebarKeepsGlassAtRest() {
         ui.setContent {
-            MaterialTheme(colorScheme=lightColorScheme(surface=Color.White,background=backdrop)) {
+            MaterialTheme(colorScheme=lightColorScheme(surface=Color.White,background=Color.Black)) {
                 val haze=remember {HazeState()}
                 Box(Modifier.size(220.dp,300.dp).testTag("Resting sidebar")) {
-                    TerminalTabRail(emptyList(),"",true,{},{emptyList()},{0},TabBarPosition.LEFT,style,
+                    TerminalTabRail(emptyList(),"",true,{},{emptyList()},{0},TabBarPosition.LEFT,TabRailStyle.ICONS,
                         windowWidthDp=900,hazeState=haze) {}
                 }
             }
         }
         val pixels=ui.onNodeWithTag("Resting sidebar").captureToImage().toPixelMap()
         val glass=pixels[pixels.width/8,pixels.height/4]
-        if(style==TabRailStyle.ICONS) {
-            assertTrue("The collapsed glass should show the dark backdrop through the white tint: $glass",
-                glass.red in 0.25f..0.85f && kotlin.math.abs(glass.red-glass.blue)<.02f)
-        } else {
-            assertTrue("The expanded glass should show the backdrop color through the white tint: $glass",
-                glass.red>glass.green+.10f && glass.blue>glass.green+.10f)
-        }
+        assertTrue("The collapsed glass should show the dark backdrop through the white tint: $glass",
+            glass.red in 0.25f..0.85f && kotlin.math.abs(glass.red-glass.blue)<.02f)
     }
 
     private fun swipeBehindSidebar(side: TabBarPosition,dark: Boolean=false) {
@@ -663,7 +655,7 @@ class PaneChromeTest {
             assertEquals(with(railDensity) {7.dp.toPx()},eyeDotCenter.x-eye.center.x,1f)
             assertEquals(with(railDensity) {(-5.5).dp.toPx()},eyeDotCenter.y-eye.center.y,1f)
             assertEquals(eyeDotCenter.x-eye.center.x,dot.center.x-frontTileCenter.x,2f)
-            assertEquals(eyeDotCenter.y-eye.center.y,dot.center.y-frontTileCenter.y,2f)
+            assertEquals(with(railDensity) {(-7.5).dp.toPx()},dot.center.y-frontTileCenter.y,2f)
             val eyePixels=eyeDot.captureToImage().toPixelMap()
             assertNotEquals("The eye dot should have a contrasting outline",
                 eyePixels[1,eyePixels.height/2],eyePixels[eyePixels.width/2,eyePixels.height/2])

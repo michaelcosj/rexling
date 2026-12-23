@@ -50,9 +50,10 @@ import dev.chrisbanes.haze.HazeState
         LazyColumn(Modifier.fillMaxWidth().heightIn(max=440.dp),state=listState,contentPadding=PaddingValues(start=16.dp,end=16.dp,top=LocalSettingsHeaderInset.current+8.dp,bottom=28.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {
             PortForwards.items.groupBy {it.serverId.ifBlank {it.endpoint}}.forEach {(serverId,entries)->
                 item(key="server:$serverId") {
-                    val profile=servers.firstOrNull {it.profile.id==serverId}?.profile
+                    val server=servers.firstOrNull {it.profile.id==serverId}
+                    val profile=server?.profile
                     Row(Modifier.fillMaxWidth().padding(top=6.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-                        ServerGlyph(profile?.icon ?: ServerIcon.GLOBE,Modifier.size(16.dp))
+                        ServerGlyph(profile?.icon ?: ServerIcon.GLOBE,Modifier.size(16.dp),offline=server?.connected==false)
                         Text(profile?.label ?: entries.first().server,style=SettingsType.section,color=MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
@@ -150,7 +151,7 @@ import dev.chrisbanes.haze.HazeState
                     verticalAlignment=Alignment.CenterVertically,
                     horizontalArrangement=Arrangement.spacedBy(12.dp),
                 ) {
-                    server?.let {ServerGlyph(it.profile.icon,Modifier.size(20.dp))}
+                    server?.let {ServerGlyph(it.profile.icon,Modifier.size(20.dp),offline=!it.connected)}
                     Column(Modifier.weight(1f)) {
                         Text("Server",style=SettingsType.detail,color=colors.onSurfaceVariant)
                         Text(server?.profile?.label ?: "Choose server",style=SettingsType.body,
@@ -163,7 +164,7 @@ import dev.chrisbanes.haze.HazeState
                     servers.forEach {target->
                         val available=target.connected && target.session.isNotBlank()
                         DropdownMenuItem(text={Text(target.profile.label+if(available) "" else " · connect first",style=SettingsType.row)},
-                            leadingIcon={ServerGlyph(target.profile.icon,Modifier.size(19.dp))},enabled=available,
+                            leadingIcon={ServerGlyph(target.profile.icon,Modifier.size(19.dp),offline=!target.connected)},enabled=available,
                             onClick={serverId=target.profile.id;serverMenu=false;error=null})
                     }
                 }

@@ -24,7 +24,7 @@ import androidx.compose.ui.unit.dp
     val haze=hazeState ?: localHaze
     val dark=MaterialTheme.colorScheme.surface.luminance()<.45f
     PanePositionMap(layout,active,
-        modifier.paneIndicatorGlass(haze,RoundedCornerShape(5.dp))
+        modifier.paneIndicatorGlass(haze,RoundedCornerShape(5.dp),lightOutline=true)
             .semantics {contentDescription="Pane switch layout";stateDescription=active},
         highContrast=dark, showOutline=false)
 }

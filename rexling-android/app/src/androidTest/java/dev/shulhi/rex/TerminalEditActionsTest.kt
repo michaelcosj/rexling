@@ -38,12 +38,12 @@ class TerminalEditActionsTest {
         ui.onNodeWithContentDescription("Pane Floating task").swipeForSwitcherActions()
         ui.onNodeWithContentDescription("Dock pane").performClick()
         ui.onNodeWithContentDescription("Close dock pane").assertIsDisplayed()
-        ui.onNodeWithContentDescription("Close pane list").assertDoesNotExist()
+        ui.onNodeWithContentDescription("Back from pane list").assertDoesNotExist()
         ui.onNodeWithContentDescription("Close dock pane").performClick()
         ui.onNodeWithContentDescription("Pane Floating task").swipeForSwitcherActions()
         ui.onNodeWithContentDescription("Dock pane").performClick()
         val map=ui.onNodeWithContentDescription("Pane layout").fetchSemanticsNode().boundsInRoot
-        val drawer=ui.onNodeWithTag("Frosted overlay").fetchSemanticsNode().boundsInRoot
+        val drawer=ui.onNodeWithTag("Drawer surface").fetchSemanticsNode().boundsInRoot
         assertEquals(4f/3f,map.width/map.height,.01f)
         assertEquals(drawer.center.x,map.center.x,1f)
         assertTrue(map.width<drawer.width)

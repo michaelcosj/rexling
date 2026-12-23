@@ -112,6 +112,7 @@ internal fun serverCheckAdvice(reason: String): String = when(reason) {
 
 data class ServerStatus(val phase: String="disconnected",val error: String="",val version: String="") {
     val connected: Boolean get()=phase=="connected"
+    internal val offline: Boolean get()=!connected && phase!="connecting" && phase!="reconnecting"
     val maintained: Boolean get()=phase in listOf("connected","connecting","reconnecting","paused")
 }
 

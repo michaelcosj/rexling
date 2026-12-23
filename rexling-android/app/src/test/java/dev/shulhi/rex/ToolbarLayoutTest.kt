@@ -45,7 +45,8 @@ class ToolbarLayoutTest {
         assertEquals(before,ToolbarLayout.move(before,2,1))
     }
     @Test fun draggingMovesInsertsOrReplacesWithoutExceedingTheLimit() {
-        assertEquals(listOf(ToolbarKey.CONTROL,ToolbarKey.ALT,ToolbarKey.ESCAPE)+ToolbarLayout.defaults.drop(3),ToolbarLayout.drop(ToolbarLayout.defaults,ToolbarKey.ESCAPE,2))
+        assertEquals(listOf(ToolbarKey.CONTROL,ToolbarKey.ALT,ToolbarKey.ESCAPE)+ToolbarLayout.defaults.drop(3),
+            ToolbarLayout.drop(ToolbarLayout.defaults,ToolbarKey.ESCAPE,2))
         val short=listOf(ToolbarKey.ESCAPE,ToolbarKey.ENTER)
         assertEquals(listOf(ToolbarKey.ESCAPE,ToolbarKey.ENTER,ToolbarKey.PASTE),ToolbarLayout.drop(short,ToolbarKey.PASTE,2))
         val replaced=ToolbarLayout.drop(ToolbarLayout.defaults,ToolbarKey.PASTE,4)

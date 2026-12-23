@@ -89,7 +89,7 @@ internal fun programIndicatorWidth(count: Int)=
         val shown=first until first+visible
         Box(Modifier.workspaceNoticeObstacle(PaneIndicatorNoticeAnchor).clearAndSetSemantics {}) {
             Box(Modifier.matchParentSize().captureHaze(selectionHaze)
-                .paneIndicatorGlass(haze,CircleShape))
+                .paneIndicatorGlass(haze,CircleShape,lightOutline=true))
             Box(Modifier.matchParentSize().padding(horizontal=programIndicatorHorizontalInset,vertical=programIndicatorVerticalInset)
                 .graphicsLayer {compositingStrategy=CompositingStrategy.Offscreen}
                 .drawWithContent {

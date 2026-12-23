@@ -3,6 +3,7 @@ package dev.shulhi.rex
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import org.junit.Assert.assertEquals
@@ -24,6 +25,8 @@ class ServerDrawerRowTest {
             }
         }
         val row=ui.onNodeWithContentDescription("Host Shipyard")
+        row.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription,"Connected, Viewing"))
+        ui.onNodeWithText("Connected").assertDoesNotExist()
         val address=ui.onNodeWithText(host.endpoint,useUnmergedTree=true).fetchSemanticsNode().boundsInRoot
         val version=ui.onNodeWithText("Rex 0.1.0-preview.25",useUnmergedTree=true).fetchSemanticsNode().boundsInRoot
         assertTrue(address.bottom<=version.top)

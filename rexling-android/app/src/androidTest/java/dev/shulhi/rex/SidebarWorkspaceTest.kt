@@ -9,6 +9,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.testTag
@@ -67,11 +68,13 @@ class SidebarWorkspaceTest {
         assertEquals(full,workspace.fetchSemanticsNode().boundsInRoot)
     }
 
-    @Test fun sidebarShowsWorkspaceThroughTheSlideAndSettledGlass() {
+    @Test fun sidebarCoversTheWorkspaceDuringTheSlideAndAtRest() {
         val expanded=mutableStateOf(false)
         val color=mutableStateOf(Color.Green)
+        var surface=Color.Unspecified
         ui.setContent {
             RexTheme(false,ThemeCatalog.defaults[1]) {
+                surface=MaterialTheme.colorScheme.surface
                 Box(Modifier.fillMaxSize().testTag("Sidebar host")) {
                     SidebarWorkspace(TabBarPosition.LEFT,expanded.value,{expanded.value=false},
                         drawer={_,_->Box(Modifier.fillMaxSize().testTag("Expanded rail"))}) {
@@ -90,18 +93,14 @@ class SidebarWorkspaceTest {
         val x=(bounds.left-root.left+bounds.width*.65f).toInt()
         val y=(bounds.center.y-root.top).toInt()
         fun backdropColor()=host.captureToImage().toPixelMap()[x,y]
-        val green=backdropColor()
-        assertTrue("The sliding surface should show the green workspace: $green",
-            green.green>maxOf(green.red,green.blue)+.04f)
+        assertEquals(surface.toArgb(),backdropColor().toArgb())
         ui.mainClock.autoAdvance=true
         assertTrue(drawer.fetchSemanticsNode().boundsInRoot.right>bounds.right)
         ui.runOnIdle {color.value=Color.Magenta}
-        val magenta=backdropColor()
-        assertTrue("Glass should show the live workspace: $green to $magenta",
-            green.green-magenta.green>.04f && magenta.red-green.red>.04f)
+        assertEquals(surface.toArgb(),backdropColor().toArgb())
     }
 
-    @Test fun expandedTabSelectionSamplesTheDrawerBackdrop() {
+    @Test fun expandedTabSelectionStaysDistinctOverTheOpaqueDrawer() {
         val workspaceColor=mutableStateOf(Color.Gray)
         val selected=mutableStateOf("fish")
         ui.setContent {
@@ -121,18 +120,14 @@ class SidebarWorkspaceTest {
             return pixels[(pixels.width*.8f).toInt(),pixels.height/2]
         }
         val selection=rowColor("fish")
-        val inactiveOverGray=rowColor("bash")
-        assertTrue("The active row should have its own fill",selection!=inactiveOverGray)
+        val inactive=rowColor("bash")
+        assertTrue("The active row should have its own fill",selection!=inactive)
         ui.runOnIdle {selected.value="bash"}
         assertEquals(selection,rowColor("bash"))
-        assertEquals(inactiveOverGray,rowColor("fish"))
+        assertEquals(inactive,rowColor("fish"))
         ui.runOnIdle {workspaceColor.value=Color.Black}
-        val selectedOverBlack=rowColor("bash")
-        val inactiveOverBlack=rowColor("fish")
-        assertTrue("Clear glass should soften changes behind the selection",
-            kotlin.math.abs(selection.red-selectedOverBlack.red)<inactiveOverGray.red-inactiveOverBlack.red)
-        assertTrue("The inactive row should still show the drawer backdrop",
-            inactiveOverGray.red>inactiveOverBlack.red+.04f)
+        assertEquals(selection,rowColor("bash"))
+        assertEquals(inactive,rowColor("fish"))
     }
 
     @Test fun darkSessionHeaderUsesTheThemeForegroundAndOpensSessions() {

@@ -52,7 +52,7 @@ internal fun sidebarTabKey(target: SessionTarget,tab: SessionTab)="tab:${target.
 internal fun LazyListScope.sessionTree(
     groups: List<SessionGroup>,current: String,collapsed: List<String>,actions: SessionTreeActions,
     activity: Map<ServerProfile,Map<Pair<String,String>,SidebarTabActivity>>,animateWorking: Boolean,
-    onlineHosts: Set<String>,revealedTab: String?,onTabReveal: (String,Boolean)->Unit,
+    onlineHosts: Set<String>,offlineHosts: Set<String>,revealedTab: String?,onTabReveal: (String,Boolean)->Unit,
     drag: TabDrag,tabPlacement: LazyItemScope.(String)->Modifier,canReorder: Boolean,
     sessionRow: @Composable (SessionTarget)->Unit,currentTabs: LazyListScope.(List<SessionTab>?)->Unit,
 ) {
@@ -64,7 +64,8 @@ internal fun LazyListScope.sessionTree(
                 horizontalArrangement = Arrangement.spacedBy(sidebarActionSpacing),
             ) {
                 val ink = MaterialTheme.colorScheme.onSurfaceVariant
-                ServerGlyph(group.server.icon, Modifier.offset(x=sidebarHostGlyphOffset).size(sidebarHostIconSize), ink)
+                ServerGlyph(group.server.icon, Modifier.offset(x=sidebarHostGlyphOffset).size(sidebarHostIconSize), ink,
+                    offline=group.server.id in offlineHosts)
                 Column(Modifier.weight(1f)) {
                     Text(group.server.label, style = SettingsType.section,
                         color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -145,16 +146,18 @@ internal fun LazyListScope.sessionTree(
         modifier=Modifier.size(sidebarActionSize),onClick=onAdd)
 }
 
+internal val sidebarSessionCardRadius=12.dp
+
 internal fun sessionTabShape(index: Int,count: Int): RoundedCornerShape {
-    val top=if(index==0) 12.dp else 0.dp
-    val bottom=if(index==count-1) 12.dp else 0.dp
+    val top=if(index==0) sidebarSessionCardRadius else 0.dp
+    val bottom=if(index==count-1) sidebarSessionCardRadius else 0.dp
     return RoundedCornerShape(topStart=top,topEnd=top,bottomStart=bottom,bottomEnd=bottom)
 }
 
 @Composable internal fun sessionTabBackgroundColor(): Color {
     val scheme=MaterialTheme.colorScheme
     return if(scheme.surface.luminance()<.45f) {
-        lerp(scheme.surface,scheme.onSurface,.16f).copy(alpha=1f)
+        lerp(scheme.surface,scheme.onSurface,.10f).copy(alpha=1f)
     } else {
         scheme.switcherSearchTint.compositeOver(scheme.surface)
     }

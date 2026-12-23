@@ -41,56 +41,54 @@ import kotlinx.coroutines.delay
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable internal fun ForwardRouteDrawer(
     link: ForwardLink,server: ServerProfile,remembered: Boolean,onDismiss: ()->Unit,
-    onRoute: (LinkRoute, Boolean)->Unit,
+    offline: Boolean=false,hazeState: HazeState?=null,onRoute: (LinkRoute, Boolean)->Unit,
 ) {
     val context=LocalContext.current
     val colors=MaterialTheme.colorScheme
     var rememberRoute by remember(link,server.id) {mutableStateOf(remembered)}
     val target=link.target
     val card=RoundedCornerShape(16.dp)
-    DrawerSheet(onDismiss) {dismiss->
-        Surface(shape=BottomSheetDefaults.ExpandedShape,color=colors.surface) {
-            Column(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))) {
-                DrawerHandle(dismiss)
-                Column(
-                    Modifier.fillMaxWidth().weight(1f,fill=false).verticalScroll(rememberScrollState())
-                        .padding(horizontal=16.dp).padding(top=8.dp,bottom=16.dp),
-                    verticalArrangement=Arrangement.spacedBy(8.dp),
-                ) {
-                    Row(Modifier.fillMaxWidth().background(colors.surfaceVariant.copy(alpha=.6f),card)
-                        .padding(start=12.dp,end=4.dp,top=8.dp,bottom=8.dp),
-                        verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
-                        ChromeSymbol(ChromeIcon.LINK,color=colors.onSurfaceVariant)
-                        Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(2.dp)) {
-                            Text(link.original,fontFamily=MonoUi,fontWeight=FontWeight.Bold,
-                                style=SettingsType.row,maxLines=2,overflow=TextOverflow.Ellipsis)
-                            if(link.scheme=="https") Text("Forwarded HTTPS may show a certificate warning.",
-                                style=SettingsType.detail,color=colors.onSurfaceVariant)
-                        }
-                        ChromeButton(ChromeIcon.COPY,"Copy original link",modifier=Modifier.size(48.dp)) {
-                            val clipboard=context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                            clipboard.setPrimaryClip(ClipData.newPlainText("Terminal link",link.original))
-                        }
+    DrawerSheet(onDismiss,hazeState=hazeState) {dismiss->
+        Column(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))) {
+            DrawerHandle(dismiss)
+            Column(
+                Modifier.fillMaxWidth().weight(1f,fill=false).verticalScroll(rememberScrollState())
+                    .padding(horizontal=16.dp).padding(top=8.dp,bottom=16.dp),
+                verticalArrangement=Arrangement.spacedBy(8.dp),
+            ) {
+                Row(Modifier.fillMaxWidth().background(colors.surfaceVariant.copy(alpha=.6f),card)
+                    .padding(start=12.dp,end=4.dp,top=8.dp,bottom=8.dp),
+                    verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+                    ChromeSymbol(ChromeIcon.LINK,color=colors.onSurfaceVariant)
+                    Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(2.dp)) {
+                        Text(link.original,fontFamily=MonoUi,fontWeight=FontWeight.Bold,
+                            style=SettingsType.row,maxLines=2,overflow=TextOverflow.Ellipsis)
+                        if(link.scheme=="https") Text("Forwarded HTTPS may show a certificate warning.",
+                            style=SettingsType.detail,color=colors.onSurfaceVariant)
                     }
-                    Spacer(Modifier.height(4.dp))
-                    ForwardRouteRow("Forward via ${server.label}","Connect to $target",recommended=true,
-                        icon={ink->ServerGlyph(server.icon,Modifier.size(22.dp),ink)}) {onRoute(LinkRoute.FORWARD,rememberRoute)}
-                    ForwardRouteRow("Server localhost","Connect to 127.0.0.1:${link.port} on ${server.label}",
-                        icon={ink->ServerGlyph(ServerIcon.SERVER,Modifier.size(22.dp),ink)}) {onRoute(LinkRoute.SERVER_LOCAL,rememberRoute)}
-                    ForwardRouteRow("Open directly","Use this phone’s network",
-                        icon={ink->ChromeSymbol(ChromeIcon.OPEN_EXTERNAL,Modifier.size(22.dp),ink)}) {onRoute(LinkRoute.BROWSER,rememberRoute)}
-                    Row(Modifier.fillMaxWidth().heightIn(min=52.dp)
-                        .toggleable(rememberRoute,role=Role.Checkbox,onValueChange={rememberRoute=it})
-                        .padding(horizontal=12.dp),
-                        verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
-                        Checkbox(checked=rememberRoute,onCheckedChange=null)
-                        Text("Remember for $target",style=SettingsType.body)
+                    ChromeButton(ChromeIcon.COPY,"Copy original link",modifier=Modifier.size(48.dp)) {
+                        val clipboard=context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                        clipboard.setPrimaryClip(ClipData.newPlainText("Terminal link",link.original))
                     }
                 }
-                FilledTonalButton(onClick=dismiss,modifier=Modifier.fillMaxWidth().padding(horizontal=16.dp).padding(bottom=16.dp)
-                    .heightIn(min=48.dp)) {
-                    Text("Cancel",style=SettingsType.row,fontWeight=FontWeight.SemiBold)
+                Spacer(Modifier.height(4.dp))
+                ForwardRouteRow("Forward via ${server.label}","Connect to $target",recommended=true,
+                    icon={ink->ServerGlyph(server.icon,Modifier.size(22.dp),ink,offline=offline)}) {onRoute(LinkRoute.FORWARD,rememberRoute)}
+                ForwardRouteRow("Server localhost","Connect to 127.0.0.1:${link.port} on ${server.label}",
+                    icon={ink->ServerGlyph(ServerIcon.SERVER,Modifier.size(22.dp),ink)}) {onRoute(LinkRoute.SERVER_LOCAL,rememberRoute)}
+                ForwardRouteRow("Open directly","Use this phone’s network",
+                    icon={ink->ChromeSymbol(ChromeIcon.OPEN_EXTERNAL,Modifier.size(22.dp),ink)}) {onRoute(LinkRoute.BROWSER,rememberRoute)}
+                Row(Modifier.fillMaxWidth().heightIn(min=52.dp)
+                    .toggleable(rememberRoute,role=Role.Checkbox,onValueChange={rememberRoute=it})
+                    .padding(horizontal=12.dp),
+                    verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+                    Checkbox(checked=rememberRoute,onCheckedChange=null)
+                    Text("Remember for $target",style=SettingsType.body)
                 }
+            }
+            FilledTonalButton(onClick=dismiss,modifier=Modifier.fillMaxWidth().padding(horizontal=16.dp).padding(bottom=16.dp)
+                .heightIn(min=48.dp)) {
+                Text("Cancel",style=SettingsType.row,fontWeight=FontWeight.SemiBold)
             }
         }
     }

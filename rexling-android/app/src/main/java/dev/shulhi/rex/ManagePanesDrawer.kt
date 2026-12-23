@@ -44,7 +44,8 @@ import androidx.compose.ui.unit.dp
     var dock by remember(reorderKey,selectedWindow) {mutableStateOf<String?>(null)}
     var showLayout by rememberSaveable(reorderKey,selectedWindow) {mutableStateOf(false)}
     val preferredHeight=112.dp+76.dp*panes.size.coerceIn(3,7)
-    if(dock==null) SettingsDrawer("Pane list","Close pane list",onClose,hazeState,headerActions={
+    if(dock==null) SettingsDrawer("Pane list","Close pane list",onClose,hazeState,
+        onBack=onClose,backDescription="Back from pane list",showClose=false,headerActions={
         if(onAllPanes!=null) TextButton(onClick=onAllPanes) {Text("All panes",style=SettingsType.row)}
     }) {
         BoxWithConstraints(Modifier.fillMaxWidth().weight(1f,fill=false)) {

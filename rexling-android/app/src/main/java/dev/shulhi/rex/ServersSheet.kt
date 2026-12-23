@@ -108,9 +108,9 @@ import java.net.URI
     var editingId by rememberSaveable {mutableStateOf<String?>(null)}
     var editor by rememberSaveable {mutableStateOf(false)}
     val scroll=rememberLazyListState()
-    val subtitle="${model.connectedCount} of ${model.servers.size} connected"
     val activity=model.activitySources.associateBy {it.server.id}
-    if(!editor) SettingsDrawer("Remote hosts","Close remote hosts",onDismiss,hazeState,subtitle=subtitle,
+    if(!editor) SettingsDrawer("Remote hosts","Close remote hosts",onDismiss,hazeState,
+        onBack=onDismiss,backDescription="Back from remote hosts",showClose=false,
         scrollUnderHeader=true,headerActions={
         ChromeButton(ChromeIcon.ADD,"Add remote host") {editingId=null;editor=true}
     }) {
@@ -185,7 +185,8 @@ import java.net.URI
             .then(if(selected) Modifier.background(colors.primary,RoundedCornerShape(2.dp)) else Modifier))
         Box(Modifier.size(36.dp),contentAlignment=Alignment.Center) {
             Box(Modifier.size(22.dp)) {
-                ServerGlyph(server.icon,Modifier.matchParentSize(),if(selected || working) colors.primary else labelColor)
+                ServerGlyph(server.icon,Modifier.matchParentSize(),if(selected || working) colors.primary else labelColor,
+                    offline=status.offline && !connecting || feedback?.kind==ConnectionNoticeKind.OFFLINE)
                 if(unread) ServerIconDot(colors.primary,rowBackground,Modifier.align(Alignment.TopEnd).offset(x=2.dp,y=(-2).dp))
                 ServerIconDot(connectionColor,rowBackground,Modifier.align(Alignment.BottomEnd).offset(x=2.dp,y=2.dp))
             }
@@ -194,9 +195,10 @@ import java.net.URI
             Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)) {
                 Text(server.label,Modifier.weight(1f),style=SettingsType.paneTitle,
                     color=if(selected) colors.primary else labelColor,maxLines=1,overflow=TextOverflow.Ellipsis)
-                Text(connection,
-                    Modifier.widthIn(max=118.dp),style=SettingsType.paneDetail,
-                    color=if(failed) colors.error else colors.onSurfaceVariant,maxLines=1,overflow=TextOverflow.Ellipsis)
+                if(!status.connected && (feedback!=null || status.phase=="paused")) {
+                    Text(connection,Modifier.widthIn(max=118.dp),style=SettingsType.paneDetail,
+                        color=if(failed) colors.error else colors.onSurfaceVariant,maxLines=1,overflow=TextOverflow.Ellipsis)
+                }
             }
             Text(server.endpoint,style=SettingsType.paneDetail,fontFamily=MonoUi,color=colors.onSurfaceVariant,
                 maxLines=1,overflow=TextOverflow.Ellipsis)

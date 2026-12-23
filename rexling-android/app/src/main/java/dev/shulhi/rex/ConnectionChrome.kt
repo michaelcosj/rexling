@@ -173,7 +173,7 @@ internal fun connectionFeedback(
                 textAlign=TextAlign.Center,maxLines=1,overflow=TextOverflow.Ellipsis)
             val hostInk=ink.copy(alpha=.68f)
             Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(5.dp)) {
-                ServerGlyph(host.icon,Modifier.size(13.dp),hostInk)
+                ServerGlyph(host.icon,Modifier.size(13.dp),hostInk,offline=!kind.working)
                 Text(host.label,style=SettingsType.paneDetail,color=hostInk,maxLines=1,overflow=TextOverflow.Ellipsis)
             }
             if(kind.failed || permissionRequired) {
@@ -206,7 +206,7 @@ private fun TopNoticePill(
     val localHaze=remember {dev.chrisbanes.haze.HazeState()}
     Box(modifier,contentAlignment=Alignment.Center) {
         Box(Modifier.matchParentSize()
-            .noticeGlass(hazeState ?: localHaze,CircleShape,tint=tint,frosted=frosted))
+            .noticeGlass(hazeState ?: localHaze,CircleShape,tint=tint,frosted=frosted,lightOutline=true))
         CompositionLocalProvider(LocalContentColor provides ink,content=content)
     }
 }

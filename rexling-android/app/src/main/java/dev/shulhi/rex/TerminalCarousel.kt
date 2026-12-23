@@ -325,7 +325,7 @@ internal class PaneSwipeBackdrop(val side: TabBarPosition) {
 @Composable internal fun PaneSwitchCaption(haze: HazeState,program: ProgramIdentity,title: String,directory: String) {
     val colors=MaterialTheme.colorScheme
     val darkBadge=colors.surface.luminance()<.45f
-    Row(Modifier.noticeGlass(haze,CircleShape,blur=18.dp,tintOpacity=.56f)
+    Row(Modifier.noticeGlass(haze,CircleShape,blur=18.dp,tintOpacity=.56f,lightOutline=true)
         .semantics {contentDescription="Pane switch caption"}.padding(horizontal=12.dp,vertical=4.dp),
         verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(9.dp)) {
         PaneProgramTile(program,Modifier.size(22.dp,18.dp),false,0f)

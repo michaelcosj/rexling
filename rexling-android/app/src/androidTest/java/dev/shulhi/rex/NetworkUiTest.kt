@@ -126,7 +126,7 @@ class NetworkUiTest {
         compose.onNodeWithText("Connect").assertDoesNotExist()
         for(isDark in listOf(false,true)) {
             compose.runOnIdle {dark=isDark}
-            val sheet=compose.onNodeWithTag("Frosted overlay").captureToImage().toPixelMap()
+            val sheet=compose.onNodeWithTag("Drawer surface").captureToImage().toPixelMap()
             val surface=rexColorScheme(isDark,ThemeCatalog.defaults[if(isDark) 0 else 1].ui).surface
             assertEquals(surface,sheet[sheet.width/4,6])
         }

@@ -15,6 +15,29 @@ import org.junit.Test
 
 class KeyboardToolbarTest {
     @get:Rule val ui=createComposeRule()
+    @Test fun escapeStaysAvailableAndQuickActionsOnlyAppearsWithTheKeyboard() {
+        var keyboardVisible by mutableStateOf(false)
+        var open by mutableStateOf(false)
+        var photos=0
+        var releases=0
+        ui.setContent {RexTheme(false,ThemeCatalog.defaults[1]) {
+            KeyboardBar(true,true,false,false,false,keyboardVisible,{},{},{},{},{},{},
+                onQuickActions={open=true},onKeyboard=null)
+            if(open) QuickActionsDrawer(true,true,true,null,{},{photos++},{},{},{open=false},
+                paneActions=listOf(TerminalDrawerAction("Release control",ChromeIcon.POINTER) {releases++}))
+        }}
+        ui.onNodeWithContentDescription("Quick actions").assertDoesNotExist()
+        ui.onNodeWithContentDescription("Escape").assertIsDisplayed()
+        ui.runOnIdle {keyboardVisible=true}
+        ui.onNodeWithContentDescription("Escape").assertIsDisplayed()
+        ui.onNodeWithContentDescription("Quick actions").assertIsDisplayed().performClick()
+        ui.onNodeWithText("Choose photo").assertIsDisplayed().performClick()
+        ui.onNodeWithText("Choose photo").assertDoesNotExist()
+        ui.runOnIdle {assertEquals(1,photos)}
+        ui.onNodeWithContentDescription("Quick actions").performClick()
+        ui.onNodeWithText("Release control").performScrollTo().performClick()
+        ui.runOnIdle {assertEquals(1,releases)}
+    }
     @Test fun complementaryActionReusesTheEnterSlot() {
         var action by mutableStateOf(ToolbarEnterAction.ENTER)
         val sent = mutableListOf<ToolbarEnterAction>()

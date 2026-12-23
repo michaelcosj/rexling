@@ -70,7 +70,7 @@ internal fun programStackPaintedWidth(count: Int,framed: Boolean=false): Dp {
         }
         if(unreadTag!=null) {
             Box(Modifier.offset(x=start,y=frontY).size(frontWidth,frontHeight)) {
-                UnreadDot(unreadTag,unreadOutline)
+                UnreadDot(unreadTag,unreadOutline,yOffset=(-7.5).dp)
             }
         }
     }

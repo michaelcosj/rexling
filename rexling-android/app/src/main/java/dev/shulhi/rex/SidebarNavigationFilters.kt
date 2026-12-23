@@ -53,7 +53,7 @@ internal enum class SidebarHostFilter { ALL, ONLINE, CURRENT, CUSTOM }
     query: String,onQuery: (String)->Unit,onSearchFocus: (Boolean)->Unit,
     hosts: List<ServerProfile>,shownHosts: List<String>,filter: SidebarHostFilter,
     hazeState: dev.chrisbanes.haze.HazeState,menuOpen: Boolean,onMenuOpen: (Boolean)->Unit,
-    onFilter: (SidebarHostFilter)->Unit,onToggleHost: (String)->Unit,modifier: Modifier=Modifier,
+    onFilter: (SidebarHostFilter)->Unit,onToggleHost: (String)->Unit,modifier: Modifier=Modifier,offlineHosts: Set<String> = emptySet(),
 ) {
     val scheme=MaterialTheme.colorScheme
     val menuLabel=SettingsType.row
@@ -129,7 +129,7 @@ internal enum class SidebarHostFilter { ALL, ONLINE, CURRENT, CUSTOM }
                     text = { Text(host.label, style = menuLabel, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     onClick = { onToggleHost(host.id) },
                     contentPadding = padding,
-                    leadingIcon = { ServerGlyph(host.icon, leadingIcon) },
+                    leadingIcon = { ServerGlyph(host.icon, leadingIcon, offline=host.id in offlineHosts) },
                     trailingIcon = { Checkbox(checked, null, modifier = Modifier.size(20.dp)) },
                     modifier = Modifier.semantics { stateDescription = if (checked) "Selected" else "Not selected" },
                 )

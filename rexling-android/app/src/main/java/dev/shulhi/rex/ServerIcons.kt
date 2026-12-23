@@ -4,6 +4,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
@@ -14,8 +15,11 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -23,8 +27,24 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 
 /** Small stroke icons stay sharp at header and picker sizes. */
-@Composable internal fun ServerGlyph(icon: ServerIcon,modifier: Modifier=Modifier,color: Color=MaterialTheme.colorScheme.onSurfaceVariant) {
-    Canvas(modifier.size(20.dp)) {
+@Composable internal fun ServerGlyph(icon: ServerIcon,modifier: Modifier=Modifier,
+    color: Color=MaterialTheme.colorScheme.onSurfaceVariant,offline: Boolean=false) {
+    val strike=if(offline) Modifier.drawWithContent {
+        val inset=size.minDimension/8f
+        val start=Offset(inset,inset)
+        val end=Offset(size.width-inset,size.height-inset)
+        val gap=size.minDimension*.09f
+        val cutout=Path().apply {
+            moveTo(start.x-gap,start.y+gap)
+            lineTo(end.x-gap,end.y+gap)
+            lineTo(end.x+gap,end.y-gap)
+            lineTo(start.x+gap,start.y-gap)
+            close()
+        }
+        clipPath(cutout,ClipOp.Difference) {this@drawWithContent.drawContent()}
+        drawLine(color,start,end,strokeWidth=size.minDimension*.075f,cap=StrokeCap.Round)
+    } else Modifier
+    Canvas(modifier.size(20.dp).then(strike)) {
         val stroke=Stroke(1.6f)
         withTransform({scale(size.width/24f,size.height/24f,pivot=Offset.Zero)}) {
             fun line(x: Float,y: Float,x2: Float,y2: Float)=drawLine(color,Offset(x,y),Offset(x2,y2),1.6f)

@@ -17,6 +17,7 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalDensity
@@ -152,7 +153,9 @@ private fun uploadTextTransition() =
     container: Color?=null,ink: Color=MaterialTheme.colorScheme.onSurface,title: String?,
     shape: Shape=CircleShape,outline: Color?=null,content: @Composable ()->Unit) {
     val localHaze=remember {dev.chrisbanes.haze.HazeState()}
-    Surface(modifier.widthIn(max=280.dp).noticeGlass(hazeState ?: localHaze,shape,tint=container,frosted=shape!=CircleShape)
+    val lightGlass=LocalGlassEffects.current && MaterialTheme.colorScheme.surface.luminance()>=.45f
+    Surface(modifier.widthIn(max=280.dp).noticeGlass(hazeState ?: localHaze,shape,tint=container,frosted=shape!=CircleShape,lightOutline=true)
         .then(if(title!=null) Modifier.semantics {paneTitle=title} else Modifier),
-        shape=shape,color=Color.Transparent,contentColor=ink,border=outline?.let {BorderStroke(.5.dp,it)},content=content)
+        shape=shape,color=Color.Transparent,contentColor=ink,
+        border=outline?.takeUnless {lightGlass}?.let {BorderStroke(.5.dp,it)},content=content)
 }

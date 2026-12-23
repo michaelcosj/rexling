@@ -37,6 +37,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
@@ -84,7 +85,15 @@ internal val LocalSettingsHeaderInset=staticCompositionLocalOf {0.dp}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable internal fun DrawerSheet(onClose: ()->Unit,animated: Boolean=true,dismissEnabled: Boolean=true,
-    onNavigateUp: (() -> Unit)?=null,content: @Composable ColumnScope.(() -> Unit)->Unit) {
+    onNavigateUp: (() -> Unit)?=null,surfaceColor: Color=MaterialTheme.colorScheme.surface,tagged: Boolean=true,
+    hazeState: HazeState?=null,
+    content: @Composable ColumnScope.(() -> Unit)->Unit) {
+    val shape=BottomSheetDefaults.ExpandedShape
+    // Build against the host window before entering the dialog.
+    val surface=if(hazeState!=null && LocalGlassEffects.current && MaterialTheme.colorScheme.surface.luminance()<.45f) {
+        Modifier.paneFrost(hazeState,shape,edge=false,tint=lerp(surfaceColor,Color.Black,.15f),
+            opacity=.70f,blur=24.dp)
+    } else Modifier.clip(shape).background(surfaceColor)
     val close by rememberUpdatedState(onClose)
     var closing by remember {mutableStateOf(false)}
     var entered by remember {mutableStateOf(!animated)}
@@ -150,9 +159,12 @@ internal val LocalSettingsHeaderInset=staticCompositionLocalOf {0.dp}
                 }
                     .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top)).imePadding()) {
                     CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface,LocalDrawerPull provides pull) {
-                        Column(Modifier.align(Alignment.BottomCenter).widthIn(max=BottomSheetDefaults.SheetMaxWidth).fillMaxWidth()
+                        Column(Modifier.align(Alignment.BottomCenter).padding(horizontal=20.dp)
+                            .widthIn(max=BottomSheetDefaults.SheetMaxWidth).fillMaxWidth()
                             .onSizeChanged {drawerHeight=it.height}
-                            .graphicsLayer {translationY=size.height-progress.value*(size.height-dragOffset.coerceAtMost(size.height))}) {
+                            .graphicsLayer {translationY=size.height-progress.value*(size.height-dragOffset.coerceAtMost(size.height))}
+                            .then(surface)
+                            .then(if(tagged) Modifier.testTag("Drawer surface") else Modifier)) {
                             content(dismiss)
                         }
                     }
@@ -197,13 +209,9 @@ internal val LocalSettingsHeaderInset=staticCompositionLocalOf {0.dp}
         )
         return
     }
-    val shape=BottomSheetDefaults.ExpandedShape
-    // Built outside the sheet on purpose: drawerFrost redraws when its host window draws, and inside the
-    // sheet that host is the sheet's own window, which then redraws itself every frame while open.
-    val frost=Modifier.drawerFrost(hazeState,shape,tagged=!fixed)
-    val surface=if(surfaceColor==Color.Transparent) frost else Modifier.background(surfaceColor,shape).then(frost)
-    DrawerSheet(onClose,animated=!fixed,dismissEnabled=dismissEnabled,onNavigateUp=onBack) {dismiss->
-        Column(surface.fillMaxWidth()
+    val surface=if(surfaceColor==Color.Transparent) MaterialTheme.colorScheme.surface else surfaceColor
+    DrawerSheet(onClose,animated=!fixed,dismissEnabled=dismissEnabled,onNavigateUp=onBack,surfaceColor=surface,tagged=!fixed,hazeState=hazeState) {dismiss->
+        Column(Modifier.fillMaxWidth()
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))) {
             DrawerHandle(dismiss)
             SettingsSurfaceHeader(title,onBack,backDescription,subtitle,dismissEnabled,headerActions) {

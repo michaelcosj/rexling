@@ -13,6 +13,7 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -28,7 +29,6 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.chrisbanes.haze.HazeInput
@@ -66,6 +66,10 @@ internal data class OverlayGlassPresets(
 @Composable internal fun Modifier.captureHaze(state: HazeState): Modifier =
     if(LocalThemeTransition.current) this else hazeSource(state)
 
+private val softGlassOutlineColor=Color.Black.copy(alpha=.26f)
+private val softGlassOutlineWidth=.7.dp
+private const val softGlassHorizontalEdgeStrength=.42f
+
 /** Refract the terminal backdrop while keeping foreground controls crisp. */
 @Composable internal fun Modifier.paneFrost(
     haze: HazeState, shape: Shape, active: Boolean = false, darkSurface: Boolean = false,
@@ -74,6 +78,7 @@ internal data class OverlayGlassPresets(
     darkOutline: Boolean = true,
     edgeLighting: Boolean = true,
     refraction: Dp? = null,
+    lightOutline: Boolean = false,
 ): Modifier {
     val scheme = MaterialTheme.colorScheme
     val surface = if (darkSurface) Color(0xff171a20) else scheme.surface
@@ -84,7 +89,8 @@ internal data class OverlayGlassPresets(
     }
     val tintOpacity = opacity ?: if (darkSurface || tint != null) .60f else if (active) .46f else .32f
     val rounded = shape != RectangleShape
-    val style = remember(surface, resolvedTint, tintOpacity, shape, blur, darkOutline, edgeLighting, refraction) {
+    val useSoftOutline=lightOutline && surface.luminance()>=.45f
+    val style = remember(surface, resolvedTint, tintOpacity, shape, blur, darkOutline, edgeLighting, refraction, useSoftOutline) {
         GlassStyle.regular.then {
             backgroundColor(surface)
             tint(resolvedTint.copy(alpha = tintOpacity))
@@ -100,8 +106,10 @@ internal data class OverlayGlassPresets(
             ))
             if (!edgeLighting) specularIntensity(0f)
             else if (rounded) specularIntensity(.52f)
-            rimHighlight(0f, 0.dp, 0f)
-            if (!darkOutline) {
+            if(useSoftOutline) {
+                edgeOutline(softGlassOutlineColor,softGlassOutlineWidth,topAndBottomStrength=softGlassHorizontalEdgeStrength)
+            } else rimHighlight(0f, 0.dp, 0f)
+            if (!darkOutline && !useSoftOutline) {
                 edgeOutline(Color.Transparent, 0.dp)
                 edgeShadow(Color.Transparent)
             }
@@ -109,6 +117,7 @@ internal data class OverlayGlassPresets(
     }
     val edgeColor = scheme.onSurface.copy(alpha = .10f)
     val outline = when {
+        useSoftOutline -> Modifier
         edgeLighting && shape is RoundedCornerShape -> {
             val dark = surface.luminance() < .45f
             val rim = remember(dark, edge, edgeColor) {
@@ -127,7 +136,8 @@ internal data class OverlayGlassPresets(
     }
     // Captured sources align the glass with the terminal across popup and drawer windows.
     val input = HazeInput.Sources(haze, retention = HazeSourceRetention.ClearWhenUnavailable)
-    return clip(shape).hazeGlass(input, style, performanceMode = performanceMode)
+    val bounds=if(useSoftOutline) this else clip(shape)
+    return bounds.hazeGlass(input, style, performanceMode = performanceMode)
         .then(outline)
 }
 
@@ -136,17 +146,19 @@ internal fun Modifier.paneIndicatorGlass(
     haze: HazeState, shape: Shape, blur: Dp = 3.dp,
     tintOpacity: Float? = null, tint: Color? = null, standaloneShadow: Boolean = true,
     refraction: Dp = 18.dp, innerShadow: Boolean = true,
+    lightOutline: Boolean = false,
 ): Modifier {
     val scheme = MaterialTheme.colorScheme
     val surface = scheme.surface
     val dark = surface.luminance() < .45f
+    val useSoftOutline=lightOutline && !dark
     val resolvedTint = tint ?: lerp(surface, Color.White, if (dark) .16f else .5f)
     val fallback = tint ?: lerp(surface, Color.White, if (dark) .13f else .35f)
     if (!LocalGlassEffects.current) {
         return clip(shape).background((tint ?: scheme.surfaceVariant).copy(alpha=1f),shape)
             .border(.5.dp,scheme.onSurface.copy(alpha=.14f),shape)
     }
-    val style = remember(surface, resolvedTint, fallback, dark, shape, blur, tintOpacity, refraction, innerShadow) {
+    val style = remember(surface, resolvedTint, fallback, dark, shape, blur, tintOpacity, refraction, innerShadow, useSoftOutline) {
         GlassStyle.clear.then {
             when (shape) {
                 is RoundedCornerShape -> shape(shape)
@@ -168,7 +180,8 @@ internal fun Modifier.paneIndicatorGlass(
             specularIntensity(.68f)
             if (!innerShadow) edgeShadow(Color.Transparent)
             chromaticAberrationStrength(0f)
-            edgeOutline(Color.Black.copy(alpha = if (dark) .24f else .13f), .5.dp)
+            if(useSoftOutline) edgeOutline(softGlassOutlineColor,softGlassOutlineWidth,topAndBottomStrength=softGlassHorizontalEdgeStrength)
+            else edgeOutline(Color.Black.copy(alpha = if (dark) .24f else .13f), .5.dp)
             rimHighlight(if (dark) .29f else .40f, .9.dp, .25f)
         }
     }
@@ -177,25 +190,54 @@ internal fun Modifier.paneIndicatorGlass(
         ambientColor = Color.Black.copy(alpha = .32f),
         spotColor = Color.Black.copy(alpha = .44f),
     )
-    return then(shadow).clip(shape).hazeGlass(
+    val bounds=if(useSoftOutline) Modifier else Modifier.clip(shape)
+    return then(shadow).then(bounds).hazeGlass(
         HazeInput.Sources(haze, retention = HazeSourceRetention.ClearWhenUnavailable), style,
     )
+}
+
+private val LightSidebarClearGlass=GlassStyle.clear.then {
+    edgeShadow(Color.Black.copy(alpha=.20f))
+    edgeOutline(softGlassOutlineColor,softGlassOutlineWidth,topAndBottomStrength=softGlassHorizontalEdgeStrength)
+}
+
+@Composable internal fun Modifier.lightSidebarGlass(
+    haze: HazeState,shape: Shape=CircleShape,tint: Color=Color.White.copy(alpha=.12f),
+): Modifier {
+    val surface=MaterialTheme.colorScheme.surface
+    if(!LocalGlassEffects.current) return clip(shape).background(surface)
+        .border(.5.dp,MaterialTheme.colorScheme.outlineVariant,shape)
+    val style=remember(surface,shape,tint) {
+        LightSidebarClearGlass.then {
+            when(shape) {
+                is RoundedCornerShape -> shape(shape)
+                is ContinuousRoundedCornerShape -> shape(shape)
+                else -> error("Sidebar glass requires a rounded shape")
+            }
+            backgroundColor(surface)
+            tint(tint)
+            fallbackColor(surface)
+        }
+    }
+    // Glass draws its own shape. An outer clip would cut off its outline.
+    return hazeGlass(HazeInput.Sources(haze,retention=HazeSourceRetention.ClearWhenUnavailable),style)
 }
 
 @Composable internal fun Modifier.noticeGlass(
     haze: HazeState,shape: Shape,tint: Color?=null,frosted: Boolean=false,
     blur: Dp=if(frosted) 24.dp else 3.dp,tintOpacity: Float?=if(frosted) .82f else null,
-    standaloneShadow: Boolean=true,
+    standaloneShadow: Boolean=true,lightOutline: Boolean=false,
+    preset: NoticeGlassPreset=LocalNoticeGlassPreset.current,
 ): Modifier {
     val refraction=if(frosted) 4.dp else 18.dp
-    if(LocalNoticeGlassPreset.current==NoticeGlassPreset.CLEAR) {
+    if(preset==NoticeGlassPreset.CLEAR) {
         return paneIndicatorGlass(haze,shape,blur=blur,tintOpacity=tintOpacity,tint=tint,
-            standaloneShadow=standaloneShadow,refraction=refraction,innerShadow=!frosted)
+            standaloneShadow=standaloneShadow,refraction=refraction,innerShadow=!frosted,lightOutline=lightOutline)
     }
     val surface=MaterialTheme.colorScheme.surface
     val dark=surface.luminance()<.45f
     return paneFrost(haze,shape,tint=tint ?: lerp(surface,Color.White,if(dark) .16f else .5f),
-        opacity=tintOpacity ?: if(dark) .34f else .27f,blur=blur,refraction=refraction)
+        opacity=tintOpacity ?: if(dark) .34f else .27f,blur=blur,refraction=refraction,lightOutline=lightOutline)
 }
 
 @Composable internal fun Modifier.controlPillFrost(
@@ -227,8 +269,6 @@ internal fun Modifier.paneIndicatorGlass(
     return paneFrost(haze, shape, edge = edge, opacity = .68f.takeIf { dark },
         darkOutline = edgeLighting, edgeLighting = edgeLighting)
 }
-
-internal const val DrawerFrostOpacity = .70f
 
 internal fun collapsedChromeTint(surface: Color): Color =
     if (surface.luminance() < .45f) lerp(surface, Color.White, .10f) else surface
@@ -288,17 +328,6 @@ internal fun collapsedChromeTint(surface: Color): Color =
         }
     }
     return hazeBlur(HazeInput.Content,style,performanceMode=HazePerformanceMode.Performance,expandLayerBounds=false)
-}
-
-internal fun drawerGlassTint(surface: Color): Color =
-    if (surface.luminance() < .45f) lerp(surface, Color.Black, .15f) else surface
-
-/** Stronger frosted surfaces share the workspace backdrop across dialog and popup windows. */
-@Composable internal fun Modifier.drawerFrost(hazeState: HazeState?, shape: Shape, tagged: Boolean = true): Modifier {
-    val localHaze = remember { HazeState() }
-    val tint = drawerGlassTint(MaterialTheme.colorScheme.surface)
-    return then(if (tagged) Modifier.testTag("Frosted overlay") else Modifier)
-        .paneFrost(hazeState ?: localHaze, shape, edge = false, tint = tint, opacity = DrawerFrostOpacity, blur = 24.dp)
 }
 
 /** Retain the captured backdrop through sheet/menu exit animations. */

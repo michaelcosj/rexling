@@ -219,7 +219,7 @@ class SettingsScreensTest {
         val page=ui.onNodeWithTag("Full settings page").assertIsDisplayed()
         assertEquals(ui.onRoot().fetchSemanticsNode().boundsInRoot,page.fetchSemanticsNode().boundsInRoot)
         ui.onNodeWithContentDescription("Drawer handle").assertDoesNotExist()
-        ui.onNodeWithTag("Frosted overlay").assertDoesNotExist()
+        ui.onNodeWithTag("Drawer surface").assertDoesNotExist()
         val heading=ui.onNodeWithText("Settings").assertIsDisplayed()
         val restingTop=heading.fetchSemanticsNode().boundsInRoot.top
         ui.onNodeWithText("About Rexling").performScrollTo()
