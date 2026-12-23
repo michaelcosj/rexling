@@ -498,9 +498,10 @@ private fun Modifier.sidebarOverflowFade(list: LazyListState,hasPinnedAddButton:
     val statusBarInsets=WindowInsets.safeDrawing.only(WindowInsetsSides.Top)
     val statusBarInset=if(underStatusBar) with(density) {statusBarInsets.getTop(this).toDp()} else 0.dp
     val statusBarChrome=if(underStatusBar) {
-        Modifier.chromeBlur(sidebarListHaze,if(darkRail) glassTint else scheme.surface,opacity=.70f,
+        val surface=if(darkRail && !list.canScrollBackward) Modifier.background(scheme.surface)
+        else Modifier.chromeBlur(sidebarListHaze,scheme.surface,opacity=.70f,
             radius=16.dp,desaturate=false,performanceMode=HazePerformanceMode.Performance)
-            .pointerInput(Unit) {detectTapGestures(onTap={})}
+        surface.pointerInput(Unit) {detectTapGestures(onTap={})}
     } else Modifier
     val glass=if(keepGlass && hazeState!=null) Modifier.collapsedChromeFrost(hazeState,scheme.surface) else Modifier
     val selectionBackdrop=drawerBackdrop ?: remember {HazeState()}

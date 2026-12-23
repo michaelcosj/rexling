@@ -1115,17 +1115,23 @@ private val settingsSections=SettingsCategory.entries.map {category->
                 TerminalActionsDrawer(
                     title=if(chosenBlock==null) "Terminal actions" else paneTitle,
                     subtitle=listOfNotNull(sessionLabel,model.activeServer.label.takeIf {model.servers.isNotEmpty()}).joinToString(" · "),
-                    buttons=listOf(
-                        TerminalDrawerAction("Settings",ChromeIcon.SETTINGS,opensDrawer=true,run=::openSettings),
-                        TerminalDrawerAction("Port forwarding",ChromeIcon.PORT_FORWARD,opensDrawer=true) {pushDrawer(WorkspaceDrawer.FORWARDS)},
-                        TerminalDrawerAction("Remote hosts",ChromeIcon.SERVER,opensDrawer=true,onlineHostCount=model.connectedCount) {
+                    buttons=buildList {
+                        add(TerminalDrawerAction("Settings",ChromeIcon.SETTINGS,opensDrawer=true,run=::openSettings))
+                        add(TerminalDrawerAction("Port forwarding",ChromeIcon.PORT_FORWARD,opensDrawer=true) {pushDrawer(WorkspaceDrawer.FORWARDS)})
+                        add(TerminalDrawerAction("Remote hosts",ChromeIcon.SERVER,opensDrawer=true,onlineHostCount=model.connectedCount) {
                             pushDrawer(WorkspaceDrawer.SERVERS)
-                        },
-                        TerminalDrawerAction(if(palette.dark) "Light theme" else "Dark theme",
+                        })
+                        if(unfoldedFullScreen) {
+                            add(TerminalDrawerAction(if(multiplePanes) "Single pane" else "Multiple panes",
+                                if(multiplePanes) ChromeIcon.SINGLE_PANE_LAYOUT else ChromeIcon.MULTI_PANE_LAYOUT) {
+                                model.changePaneLayout(paneOrientation,!multiplePanes)
+                            })
+                        }
+                        add(TerminalDrawerAction(if(palette.dark) "Light theme" else "Dark theme",
                             if(palette.dark) ChromeIcon.SUN else ChromeIcon.MOON) {
                             model.changeAppearance(if(palette.dark) Appearance.LIGHT else Appearance.DARK)
-                        },
-                    ),
+                        })
+                    },
                     sessionActions=listOf(
                         TerminalDrawerAction("New session",ChromeIcon.ADD,enabled=ready,opensDrawer=true) {
                             pushDrawer(WorkspaceDrawer.NEW_SESSION)
@@ -1195,12 +1201,6 @@ private val settingsSections=SettingsCategory.entries.map {category->
                         }
                         add(TerminalDrawerAction("Pane list",ChromeIcon.SPLIT,opensDrawer=true) {
                             pushDrawer(WorkspaceDrawer.PANES)
-                        })
-                    }
-                    if(unfoldedFullScreen) {
-                        add(TerminalDrawerAction(if(multiplePanes) "Single pane" else "Multiple panes",
-                            if(multiplePanes) ChromeIcon.ZOOM else ChromeIcon.SPLIT) {
-                            model.changePaneLayout(paneOrientation,!multiplePanes)
                         })
                     }
                     if(ready && chosenBlock!=null) {
