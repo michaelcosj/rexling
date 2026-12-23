@@ -229,7 +229,7 @@ internal fun noticeActionInk(scheme: ColorScheme,dark: Boolean): Color =
 ) {
     val colors=MaterialTheme.colorScheme
     TopNoticePill(modifier.semantics {liveRegion=LiveRegionMode.Polite},hazeState,colors.onSurface) {
-        Row(Modifier.heightIn(min=32.dp).padding(start=6.dp,end=6.dp),verticalAlignment=Alignment.CenterVertically) {
+        Row(Modifier.heightIn(min=32.dp).workspaceNoticeObstacle().padding(start=6.dp,end=6.dp),verticalAlignment=Alignment.CenterVertically) {
             Box(Modifier.weight(1f,fill=false).heightIn(min=32.dp)
                 .clickable(role=Role.Button,onClickLabel="Dismiss Undo",onClick=onDismiss)
                 .padding(horizontal=7.dp,vertical=5.dp),contentAlignment=Alignment.Center) {

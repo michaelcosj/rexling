@@ -55,11 +55,11 @@ internal class SpeechBubblePositioner(private val edge: Int,private val tail: In
     }
 }
 
-@Composable internal fun rememberSpeechBubblePositioner(onBodyBounds: (IntRect)->Unit={}): SpeechBubblePositioner {
+@Composable internal fun rememberSpeechBubblePositioner(tailSize: Dp=bubbleTail,onBodyBounds: (IntRect)->Unit={}): SpeechBubblePositioner {
     val latestBounds by rememberUpdatedState(onBodyBounds)
     val density=LocalDensity.current
     val edge=with(density) {8.dp.roundToPx()}
-    val tail=with(density) {bubbleTail.roundToPx()}
+    val tail=with(density) {tailSize.roundToPx()}
     return remember(edge,tail) {SpeechBubblePositioner(edge,tail) {latestBounds(it)}}
 }
 

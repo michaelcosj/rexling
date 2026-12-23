@@ -87,7 +87,7 @@ internal fun programIndicatorWidth(count: Int)=
         val visible=minOf(blocks.size,7,availableSlots.coerceAtLeast(1))
         val first=paneIndicatorWindowStart(index,blocks.size,visible)
         val shown=first until first+visible
-        Box(Modifier.clearAndSetSemantics {}) {
+        Box(Modifier.workspaceNoticeObstacle(PaneIndicatorNoticeAnchor).clearAndSetSemantics {}) {
             Box(Modifier.matchParentSize().captureHaze(selectionHaze)
                 .paneIndicatorGlass(haze,CircleShape))
             Box(Modifier.matchParentSize().padding(horizontal=programIndicatorHorizontalInset,vertical=programIndicatorVerticalInset)
@@ -181,7 +181,9 @@ internal val paneIndicatorBottomInset=(paneIndicatorStripHeight-paneIndicatorMar
     val inactive=MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha=.35f)
     val visible=minOf(count.coerceAtLeast(0),7)
     val trackWidth=if(visible==0) 0f else visible*5f+(visible-1)*4f+10f
-    Canvas(modifier.width(trackWidth.dp).height(14.dp)) {
+    val hitHeight=14.dp
+    Canvas(modifier.width(trackWidth.dp).height(hitHeight)
+        .workspaceNoticeObstacle(PaneIndicatorNoticeAnchor,verticalInset=(hitHeight-paneIndicatorMarkHeight)/2)) {
         val marks=paneIndicatorMarks(index,count,offset())
         val scale=1.dp.toPx();val h=paneIndicatorMarkHeight.toPx();val y=(size.height-h)/2f
         var x=0f

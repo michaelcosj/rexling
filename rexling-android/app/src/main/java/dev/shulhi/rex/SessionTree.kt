@@ -1,14 +1,12 @@
 package dev.shulhi.rex
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -176,18 +174,11 @@ internal fun sessionTabShape(index: Int,count: Int): RoundedCornerShape {
 }
 
 @Composable internal fun SidebarTabIcon(id: String,programs: List<ProgramIdentity>,focus: Int,unread: Int,background: Color,
-    frontOutline: Color?=null,alignStart: Boolean=false,unreadDotInset: Dp=0.dp) {
-    val primary=MaterialTheme.colorScheme.primary
+    frontOutline: Color?=null,alignStart: Boolean=false) {
     Box(Modifier.semantics {testTag="Tab program icon $id"},contentAlignment=Alignment.Center) {
         ProgramStack(programs.map {if(it.pending) ProgramIdentity.Terminal else it},focus,fixedSlot=!alignStart,
-            frontOutline=frontOutline,leadingSlotWidth=sidebarIconWidth.takeIf {alignStart})
-        if(unread>0) {
-            val paintedWidth=programStackPaintedWidth(programs.size)
-            val inset=if(alignStart) sidebarIconWidth-paintedWidth else (36.dp-paintedWidth)/2
-            Box(Modifier.align(Alignment.TopEnd).offset(x=4.dp-inset-unreadDotInset,y=(-2).dp).size(10.dp)
-                .border(1.5.dp,background,CircleShape).background(primary,CircleShape)
-                .semantics {testTag="Tab unread dot $id"})
-        }
+            frontOutline=frontOutline,leadingSlotWidth=sidebarIconWidth.takeIf {alignStart},
+            unreadTag="Tab unread dot $id".takeIf {unread>0},unreadOutline=background)
     }
 }
 

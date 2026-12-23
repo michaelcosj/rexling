@@ -21,10 +21,19 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.runtime.snapshots.SnapshotStateMap
+import kotlin.math.roundToInt
 import dev.chrisbanes.haze.HazeState
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import kotlinx.coroutines.delay
@@ -109,6 +118,62 @@ import kotlinx.coroutines.delay
                     style=SettingsType.section,color=colors.primary)
             }
             Text(detail,style=SettingsType.detail,color=colors.onSurfaceVariant)
+        }
+    }
+}
+
+internal val LocalWorkspaceNoticeObstacles=staticCompositionLocalOf<SnapshotStateMap<Any,Rect>?> {null}
+internal object PaneIndicatorNoticeAnchor
+
+@Composable internal fun Modifier.workspaceNoticeObstacle(anchor: Any?=null,verticalInset: Dp=0.dp): Modifier {
+    val obstacles=LocalWorkspaceNoticeObstacles.current ?: return this
+    val key=anchor ?: remember {Any()}
+    val verticalInsetPx=with(LocalDensity.current) {verticalInset.toPx()}
+    DisposableEffect(obstacles,key) {onDispose {obstacles.remove(key)}}
+    return onGloballyPositioned {
+        val bounds=it.boundsInWindow()
+        obstacles[key]=Rect(bounds.left,bounds.top+verticalInsetPx,bounds.right,bounds.bottom-verticalInsetPx)
+    }
+}
+
+/** Find the lowest position in the trailing column that fits the notice group. */
+internal fun transferNoticeLift(notice: Rect,workspaceTop: Float,obstacles: Collection<Rect>,gap: Float): Float {
+    if(notice.isEmpty) return 0f
+    val columnObstacles=obstacles.filter {
+        !it.isEmpty && it.right+gap>notice.left && it.left-gap<notice.right
+    }
+    val highestBottom=minOf(notice.bottom,workspaceTop+notice.height)
+    var bottom=notice.bottom
+    while(bottom>highestBottom) {
+        val next=columnObstacles.filter {it.top-gap<bottom && it.bottom+gap>bottom-notice.height}
+            .minOfOrNull {it.top-gap} ?: break
+        bottom=next.coerceAtLeast(highestBottom)
+    }
+    return notice.bottom-bottom
+}
+
+/** Place transfer notices above the workspace's measured bottom bar. */
+@Composable internal fun BoxScope.WorkspaceTransferNotices(hazeState: HazeState?,endInset: Dp=0.dp,
+    upload: @Composable ()->Unit={}) {
+    val obstacles=LocalWorkspaceNoticeObstacles.current
+    var area by remember {mutableStateOf(Rect.Zero)}
+    var anchor by remember {mutableStateOf(Rect.Zero)}
+    Box(Modifier.matchParentSize().windowInsetsPadding(
+        WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom+WindowInsetsSides.Horizontal))
+        .padding(start=12.dp,end=12.dp+endInset,top=8.dp,bottom=12.dp)
+        .onGloballyPositioned {area=it.boundsInWindow()}) {
+        Box(Modifier.align(Alignment.BottomEnd).onGloballyPositioned {anchor=it.boundsInWindow()}) {
+            Column(Modifier.offset {
+                if(area.isEmpty || anchor.isEmpty || obstacles==null) return@offset IntOffset.Zero
+                val indicator=obstacles[PaneIndicatorNoticeAnchor]?.takeUnless {it.isEmpty}
+                val alignmentOffset=indicator?.let {it.bottom-anchor.bottom} ?: 0f
+                val aligned=anchor.translate(Offset(0f,alignmentOffset))
+                val lift=transferNoticeLift(aligned,area.top,obstacles.values,8.dp.toPx())
+                IntOffset(0,(alignmentOffset-lift).roundToInt())
+            },horizontalAlignment=Alignment.End,verticalArrangement=Arrangement.spacedBy(6.dp)) {
+                upload()
+                ForwardLinkUi(hazeState=hazeState)
+            }
         }
     }
 }

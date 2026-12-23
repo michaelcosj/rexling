@@ -260,6 +260,7 @@ internal fun MultiPaneLayout(
                 .then(if(retiring) Modifier.alpha(0f) else if(floating) Modifier.zIndex(layerZ(pane.layer)+1f)
                     .then(if((pane.layerBounds==null || floatingMotion?.restoring==pane.id) && zoomedFloat==null) Modifier.shadow(16.dp,shape,clip=false) else Modifier)
                     .testTag("Floating terminal pane") else Modifier)
+                .then(if(floating && !retiring && zoomedFloat==null) Modifier.workspaceNoticeObstacle() else Modifier)
                 .onGloballyPositioned {if(!retiring) paneCoordinates[pane.id]=it}
                 .clip(shape).background(Color(palette.background))
                 .drawWithContent {

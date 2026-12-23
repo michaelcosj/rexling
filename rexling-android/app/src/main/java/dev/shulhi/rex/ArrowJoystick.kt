@@ -54,7 +54,7 @@ private val arrowIcons=mapOf("left" to ChromeIcon.LEFT,"down" to ChromeIcon.DOWN
     val deadZone=maxOf(with(density) {14.dp.toPx()},configuration.touchSlop)
     val repeatRadius=deadZone*3.2f
     val faceGap=with(density) {8.dp.roundToPx()}
-    val popupProvider=rememberSpeechBubblePositioner()
+    val popupProvider=rememberSpeechBubblePositioner(tailSize=0.dp)
     val facePosition=remember(faceGap) {object: PopupPositionProvider {
         override fun calculatePosition(anchorBounds: IntRect,windowSize: IntSize,layoutDirection: LayoutDirection,popupContentSize: IntSize): IntOffset {
             val x=(anchorBounds.center.x-popupContentSize.width/2).coerceIn(0,(windowSize.width-popupContentSize.width).coerceAtLeast(0))
@@ -135,7 +135,7 @@ private val arrowIcons=mapOf("left" to ChromeIcon.LEFT,"down" to ChromeIcon.DOWN
             ArrowJoystickFace(direction,displacement,96.dp,repeatRadius,atRim)
         } else if(popupOpen && available) Popup(popupPositionProvider=popupProvider,onDismissRequest={popupOpen=false},
             properties=PopupProperties(focusable=false,dismissOnClickOutside=false,dismissOnBackPress=false)) {
-            SpeechBubble(popupProvider,Modifier.width(200.dp).semantics {contentDescription="Arrow key popup"},shadowElevation=0.dp) {
+            KeyboardPopupPanel(Modifier.width(200.dp).semantics {contentDescription="Arrow key popup"}) {
                 Column(Modifier.padding(8.dp)) {
                     ArrowKeyPad(enabled,Modifier.fillMaxWidth().height(100.dp),latest,readable,inputKey,joystickBehavior=useJoystick)
                     if(onPrompt!=null) Row(Modifier.fillMaxWidth().padding(top=4.dp),horizontalArrangement=Arrangement.spacedBy(4.dp)) {

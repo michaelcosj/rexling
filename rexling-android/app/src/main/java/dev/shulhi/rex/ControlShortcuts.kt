@@ -77,7 +77,7 @@ private const val CONTROL_SHORTCUT_PAGE_SIZE=12
         return if(col in 0 until CONTROL_SHORTCUT_COLUMNS && row in 0 until rows && index in shortcuts.indices && px-col*(w+gap)<w && py-row*(h+gap)<h) index else -1
     }
     BackHandler(visible) {dismiss()}
-    val provider=rememberSpeechBubblePositioner {popup=it}
+    val provider=rememberSpeechBubblePositioner(tailSize=0.dp) {popup=it}
     val selected=active || pressed || visible
     Box(modifier.fillMaxHeight().onGloballyPositioned {
         anchor=it.boundsInWindow()
@@ -140,7 +140,7 @@ private const val CONTROL_SHORTCUT_PAGE_SIZE=12
                 }
                 onDispose {popupView.setOnTouchListener(null)}
             }
-            SpeechBubble(provider,Modifier.width(244.dp).semantics {contentDescription="Control shortcuts"},shadowElevation=0.dp) {
+            KeyboardPopupPanel(Modifier.width(244.dp).semantics {contentDescription="Control shortcuts"}) {
             Column(Modifier.padding(8.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {
                 VerticalPager(pager,Modifier.height((rows*44+(rows-1)*4).dp).fillMaxWidth(),userScrollEnabled=pages>1) {page->
                     Column(verticalArrangement=Arrangement.spacedBy(4.dp)) {

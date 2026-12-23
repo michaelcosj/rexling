@@ -344,7 +344,7 @@ internal val scrollToLatestGlassSize=36.dp
         }
         Modifier.onGloballyPositioned {location[0]=it}
     }
-    Box(modifier.size(scrollToLatestHitSize).then(targetModifier).clickable(role=Role.Button,onClick=onClick)
+    Box(modifier.size(scrollToLatestHitSize).workspaceNoticeObstacle().then(targetModifier).clickable(role=Role.Button,onClick=onClick)
         .semantics {contentDescription="Scroll to latest"},contentAlignment=Alignment.Center) {
         Box(Modifier.offset(y=visualOffset).size(scrollToLatestGlassSize).noticeGlass(hazeState,CircleShape),
             contentAlignment=Alignment.Center) {
@@ -802,13 +802,9 @@ private val workingPhase by lazy {
                         Row(Modifier.weight(1f).fillMaxWidth().padding(horizontal=6.dp),
                             verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(2.dp,Alignment.CenterHorizontally)) {
                             Box(Modifier.semantics {testTag="Tab program icon ${w.id}"}) {
-                                ProgramStack(programs,pane,fixedSlot=true)
-                                if(unread>0) {
-                                    Box(Modifier.offset(x=32.dp-iconInset,y=(-.5).dp).size(8.dp)
-                                        .border(1.5.dp,MaterialTheme.colorScheme.background,androidx.compose.foundation.shape.CircleShape)
-                                        .background(MaterialTheme.colorScheme.primary,androidx.compose.foundation.shape.CircleShape)
-                                        .semantics {testTag="Tab unread dot ${w.id}"})
-                                }
+                                ProgramStack(programs,pane,fixedSlot=true,
+                                    unreadTag="Tab unread dot ${w.id}".takeIf {unread>0},
+                                    unreadOutline=MaterialTheme.colorScheme.background)
                             }
                             if(showTitle) Text(title,Modifier.weight(1f,fill=false),
                                 style=(if(active) SettingsType.section else SettingsType.row)
@@ -856,12 +852,16 @@ internal val activityButtonDiameter=41.dp
                 ChromeSymbol(ChromeIcon.EYE,color=MaterialTheme.colorScheme.onSurface.copy(alpha=if(activityEnabled) .85f else .3f))
             }
             // Badge the eye glyph, rather than the corner of its larger touch target.
-            if(attentionCount>0) Box(Modifier.align(Alignment.Center).offset(x=7.dp,y=(-5.5).dp).size(10.dp)
-                .border(1.5.dp,MaterialTheme.colorScheme.surface,CircleShape)
-                .background(MaterialTheme.colorScheme.primary,CircleShape).semantics {testTag="Activity unread dot"})
+            if(attentionCount>0) UnreadDot("Activity unread dot",MaterialTheme.colorScheme.surface)
         }
         if(vertical) keyboard?.invoke()
     }
+}
+
+@Composable internal fun BoxScope.UnreadDot(tag: String,outline: Color) {
+    Box(Modifier.align(Alignment.Center).offset(x=7.dp,y=(-5.5).dp).size(10.dp)
+        .border(1.5.dp,outline,CircleShape)
+        .background(MaterialTheme.colorScheme.primary,CircleShape).testTag(tag))
 }
 
 @Composable internal fun TerminalKeyboardButton(controlled: Boolean,enabled: Boolean,keyboardVisible: Boolean,

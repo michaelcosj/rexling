@@ -244,7 +244,7 @@ private data class FloatingFanClip(val clearance: Float,val above: Boolean): Sha
                 if(menuState.isNotBlank() || activity.isNotBlank()) stateDescription=listOf(menuState,activity).filter {it.isNotBlank()}.joinToString(", ")
             },contentAlignment=Alignment.Center) {
             val activeBorder=if(active!=null) Modifier.border(1.dp,scheme.primary,CircleShape) else Modifier
-            Box(Modifier.size(dockWidth,dockHeight).onPlaced {onDockBounds(it.boundsInWindow())}
+            Box(Modifier.size(dockWidth,dockHeight).workspaceNoticeObstacle().onPlaced {onDockBounds(it.boundsInWindow())}
                 .graphicsLayer {scaleX=tapScale.value;scaleY=tapScale.value}
                 .then(activeBorder).paneIndicatorGlass(haze,CircleShape)
                 .testTag("Floating dock capsule")) {
