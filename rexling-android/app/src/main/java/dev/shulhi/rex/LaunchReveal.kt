@@ -3,6 +3,8 @@ package dev.shulhi.rex
 import android.animation.ValueAnimator
 import android.app.Activity
 import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Picture
 import android.graphics.RadialGradient
@@ -22,8 +24,8 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import kotlin.math.abs
-import kotlin.math.hypot
 import kotlin.math.roundToInt
+import kotlin.random.Random
 
 private const val MaxSplashHoldMs = 1200L
 private const val GradientRevealMs = 150L
@@ -154,7 +156,8 @@ private class LaunchCursorReveal(
         centerX + cursorWidth / 2, centerY + cursorHeight / 2)
     private val bounds = RectF()
     private var destination: LaunchCursor? = null
-    private var gradient: RadialGradient? = null
+    private val cloudSeed = if (logo != null) Random.nextInt() else 0
+    private var clouds: List<Shader> = emptyList()
     private var gradientReveal = 0f
     private var collapse = 0f
     private var collapseMs = 0f
@@ -297,13 +300,29 @@ private class LaunchCursorReveal(
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
         if (logo == null || w == 0 || h == 0) return
-        val radius = .86f * hypot(maxOf(centerX, w - centerX), maxOf(centerY, h - centerY))
-        gradient = RadialGradient(
-            centerX, centerY, radius,
-            intArrayOf(backgroundColor, backgroundColor, ColorUtils.blendARGB(backgroundColor, cursorColor, .5f), cursorColor),
-            floatArrayOf(0f, .24f, .72f, 1f),
-            Shader.TileMode.CLAMP,
-        )
+        val random = Random(cloudSeed)
+        val shorterSide = minOf(w, h)
+        val accent = ColorUtils.blendARGB(backgroundColor, cursorColor, .78f)
+        val lightBlue = ColorUtils.blendARGB(backgroundColor, Color.WHITE, .38f)
+        val deepBlue = ColorUtils.blendARGB(backgroundColor, Color.BLACK, .24f)
+        val colors = intArrayOf(deepBlue, lightBlue, accent, lightBlue)
+        clouds = List(random.nextInt(9, 14)) { index ->
+            val color = colors[index % colors.size]
+            val x = w * random.nextDouble(.08, .92).toFloat()
+            val y = h * random.nextDouble(.08, .92).toFloat()
+            val size = random.nextFloat()
+            val radius = shorterSide * (.13f + .43f * size * size)
+            val aspect = random.nextDouble(.55, 1.15).toFloat()
+            val matrix = Matrix().apply {
+                setScale(radius, radius * aspect)
+                postRotate(random.nextDouble(-75.0, 75.0).toFloat())
+                postTranslate(x, y)
+            }
+            RadialGradient(0f, 0f, 1f,
+                intArrayOf(color, ColorUtils.setAlphaComponent(color, 110), ColorUtils.setAlphaComponent(color, 0)),
+                floatArrayOf(0f, .55f, 1f), Shader.TileMode.CLAMP,
+            ).apply { setLocalMatrix(matrix) }
+        }
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -335,11 +354,12 @@ private class LaunchCursorReveal(
         canvas.drawRoundRect(bounds, rounding, rounding, paint)
 
         val gradientOpacity = .78f * gradientReveal * (1f - smoothStep(stage(collapseMs, 80f, 300f)))
-        val splashGradient = gradient
-        if (gradientOpacity > 0f && splashGradient != null) {
-            paint.shader = splashGradient
+        if (gradientOpacity > 0f && clouds.isNotEmpty()) {
             paint.alpha = (gradientOpacity * 255).roundToInt()
-            canvas.drawRoundRect(bounds, rounding, rounding, paint)
+            for (cloud in clouds) {
+                paint.shader = cloud
+                canvas.drawRoundRect(bounds, rounding, rounding, paint)
+            }
             paint.shader = null
         }
 
