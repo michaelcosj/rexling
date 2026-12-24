@@ -78,6 +78,7 @@ import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.chrisbanes.haze.HazeState
+import com.kyant.backdrop.Backdrop
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -348,7 +349,7 @@ internal val scrollToLatestGlassSize=36.dp
 
 @Composable internal fun ScrollToLatestButton(
     hazeState: HazeState,modifier: Modifier=Modifier,launchDestination: Boolean=false,
-    visualOffset: Dp=0.dp,onClick: ()->Unit,
+    visualOffset: Dp=0.dp,backdrop: Backdrop?=null,onClick: ()->Unit,
 ) {
     val scheme=MaterialTheme.colorScheme
     val reportTarget=LocalLaunchLatestTarget.current.takeIf {launchDestination}
@@ -373,7 +374,7 @@ internal val scrollToLatestGlassSize=36.dp
     }
     Box(modifier.size(scrollToLatestHitSize).workspaceNoticeObstacle().then(targetModifier).clickable(role=Role.Button,onClick=onClick)
         .semantics {contentDescription="Scroll to latest"},contentAlignment=Alignment.Center) {
-        Box(Modifier.offset(y=visualOffset).size(scrollToLatestGlassSize).noticeGlass(hazeState,CircleShape,lightOutline=true),
+        Box(Modifier.offset(y=visualOffset).size(scrollToLatestGlassSize).paneControlGlass(hazeState,backdrop),
             contentAlignment=Alignment.Center) {
             ChromeSymbol(ChromeIcon.CHEVRONS_DOWN,color=scheme.onSurface)
         }

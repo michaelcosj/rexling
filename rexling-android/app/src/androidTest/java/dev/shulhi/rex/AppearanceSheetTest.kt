@@ -9,6 +9,9 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.lifecycle.ViewModel
@@ -42,7 +45,7 @@ class AppearanceSheetTest {
             CompositionLocalProvider(LocalConfiguration provides device) {
                 val dark=previewDark.value
                 RexThemeTransition(dark,ThemeCatalog.defaults[if(dark) 0 else 1],glassEffects=true,
-                    noticeGlassPreset=NoticeGlassPreset.REGULAR) {
+                    overlayGlassLevel=100) {
                     val configuration=LocalConfiguration.current
                     SideEffect {previewNightMode=configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK}
                 }
@@ -110,14 +113,18 @@ class AppearanceSheetTest {
         val name="rexlink-glass-test-${System.nanoTime()}"
         val store=ViewModelStore()
         lateinit var model: RexModel
-        ui.runOnUiThread {model=store.rexModel("first",name)}
+        ui.runOnUiThread {
+            app.getSharedPreferences(name,0).edit()
+                .putString("notice_glass_light","CLEAR").putString("notice_glass_dark","REGULAR").apply()
+            model=store.rexModel("first",name)
+        }
         try {
             ui.setContent {
                 MaterialTheme {
                     AppearanceSheet(model.appearance,themes,model.theme(false),model.theme(true),
                         model::changeAppearance,model::chooseTheme,glassEffects=model.glassEffects,
-                        onGlassEffects=model::changeGlassEffects,overlayGlassPresets=model.overlayGlassPresets,
-                        onOverlayGlassPreset=model::changeOverlayGlassPreset,onClose={})
+                        onGlassEffects=model::changeGlassEffects,overlayGlassLevels=model.overlayGlassLevels,
+                        onOverlayGlassLevel=model::changeOverlayGlassLevel,onClose={})
                 }
             }
             val overlay=ui.onNodeWithText("Overlay glass")
@@ -127,39 +134,45 @@ class AppearanceSheetTest {
             val both=ui.onNodeWithText("Both")
             val lightPreview=ui.onNodeWithContentDescription("Light overlay glass preview with a connection notice and pane switch caption")
             val darkPreview=ui.onNodeWithContentDescription("Dark overlay glass preview with a connection notice and pane switch caption")
-            val regular=ui.onNodeWithText("Regular")
-            val clear=ui.onNodeWithText("Clear")
+            val slider=ui.onNodeWithContentDescription("Glass frost level")
+            fun assertLevel(level: Int) {
+                slider.performScrollTo().assert(SemanticsMatcher.expectValue(SemanticsProperties.ProgressBarRangeInfo,
+                    ProgressBarRangeInfo(level.toFloat(),0f..100f)))
+            }
+            fun setLevel(level: Int) {
+                slider.performScrollTo().performSemanticsAction(SemanticsActions.SetProgress) {assertTrue(it(level.toFloat()))}
+                assertLevel(level)
+            }
             dark.performScrollTo().performClick().assertIsSelected()
             darkPreview.performScrollTo().assertIsDisplayed()
-            clear.performScrollTo().assertIsSelected()
+            assertLevel(100)
             light.performScrollTo().performClick().assertIsSelected()
             lightPreview.performScrollTo().assertIsDisplayed()
-            regular.performScrollTo().assertIsSelected()
+            assertLevel(0)
 
             both.performScrollTo().performClick().assertIsSelected()
-            clear.performScrollTo().assertIsNotSelected()
-            regular.performScrollTo().assertIsNotSelected().performClick().assertIsSelected()
-            ui.runOnIdle {assertEquals(OverlayGlassPresets(NoticeGlassPreset.REGULAR,NoticeGlassPreset.REGULAR),model.overlayGlassPresets)}
+            setLevel(63)
+            ui.runOnIdle {assertEquals(OverlayGlassLevels(63,63),model.overlayGlassLevels)}
             light.performScrollTo().performClick()
-            clear.performScrollTo().performClick().assertIsSelected()
+            setLevel(24)
 
             ui.onNodeWithContentDescription("Back to appearance").performClick()
             val toggle=ui.onNodeWithText("Glass effects")
             toggle.performScrollTo().assertIsOn().performClick().assertIsOff()
             lightPreview.assertDoesNotExist()
-            regular.assertDoesNotExist()
+            slider.assertDoesNotExist()
             overlay.assertDoesNotExist()
             ui.runOnUiThread {
                 val recreated=store.rexModel("recreated",name)
                 assertFalse(recreated.glassEffects)
-                assertEquals(OverlayGlassPresets(NoticeGlassPreset.CLEAR,NoticeGlassPreset.REGULAR),recreated.overlayGlassPresets)
+                assertEquals(OverlayGlassLevels(24,63),recreated.overlayGlassLevels)
             }
             toggle.performClick().assertIsOn()
             overlay.performScrollTo().performClick()
             light.performScrollTo().performClick()
-            clear.performScrollTo().assertIsSelected()
+            assertLevel(24)
             dark.performScrollTo().performClick()
-            regular.performScrollTo().assertIsSelected()
+            assertLevel(63)
         } finally {
             ui.runOnUiThread {store.clear();app.deleteSharedPreferences(name)}
         }

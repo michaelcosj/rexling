@@ -41,10 +41,11 @@ internal fun workingBarBrightness(phase: Float): Float = (.725-.275*cos(phase*2*
 /** Vertical markers fill upward; horizontal markers fill across the tab. */
 internal fun DrawScope.drawTabMarker(
     color: Color,origin: Offset,size: Size,percent: Int?,brightness: Float,vertical: Boolean=false,
-    rimFrame: Rect?=Rect(Offset.Zero,this.size),rimOnBothSides: Boolean=false,
+    rimFrame: Rect?=Rect(Offset.Zero,this.size),rimOnBothSides: Boolean=false,opacity: Float=1f,
 ) {
-    rimFrame?.let {drawTabMarkerRim(color,brightness,it,vertical,rimOnBothSides)}
-    if(percent!=null) drawRoundRect(color.copy(alpha=.18f),origin,size,CornerRadius(size.minDimension/2f))
+    val strength=brightness*opacity
+    rimFrame?.let {drawTabMarkerRim(color,strength,it,vertical,rimOnBothSides)}
+    if(percent!=null) drawRoundRect(color.copy(alpha=.18f*opacity),origin,size,CornerRadius(size.minDimension/2f))
     val fraction=(percent ?: 100).coerceIn(0,100)/100f
     if(fraction==0f) return
     val fill=if(vertical) size.copy(height=size.height*fraction) else size.copy(width=size.width*fraction)
@@ -52,17 +53,17 @@ internal fun DrawScope.drawTabMarker(
     if(fill.isEmpty()) return
 
     val radius=fill.minDimension/2f
-    val top=lerp(color,Color.White,.30f).copy(alpha=brightness)
-    val edge=lerp(color,Color.Black,.20f).copy(alpha=brightness)
+    val top=lerp(color,Color.White,.30f).copy(alpha=strength)
+    val edge=lerp(color,Color.Black,.20f).copy(alpha=.52f*strength)
     val body=Brush.verticalGradient(
         0f to top,
-        .45f to color.copy(alpha=brightness),
-        1f to lerp(color,Color.Black,.13f).copy(alpha=brightness),
+        .45f to color.copy(alpha=strength),
+        1f to lerp(color,Color.Black,.13f).copy(alpha=strength),
         startY=start.y,endY=start.y+fill.height,
     )
     drawRoundRect(body,start,fill,CornerRadius(radius))
     val stroke=minOf(.45.dp.toPx(),radius)
-    drawRoundRect(edge.copy(alpha=.52f*brightness),start+Offset(stroke/2f,stroke/2f),
+    drawRoundRect(edge,start+Offset(stroke/2f,stroke/2f),
         Size(fill.width-stroke,fill.height-stroke),CornerRadius(radius-stroke/2f),style=Stroke(stroke))
 }
 

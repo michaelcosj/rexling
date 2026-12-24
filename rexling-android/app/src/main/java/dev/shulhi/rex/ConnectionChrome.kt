@@ -1,5 +1,6 @@
 package dev.shulhi.rex
 
+import com.kyant.backdrop.Backdrop
 import android.animation.ValueAnimator
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
@@ -131,7 +132,7 @@ internal fun connectionFeedback(
         val inputPaused=kind==ConnectionNoticeKind.RECONNECTING && feedback.detail==null
         val tint=if(kind.failed) lerp(scheme.surface,scheme.error,if(darkPill) .17f else .11f) else null
         TopNoticePill(announce.widthIn(max=320.dp),hazeState,ink,tint=tint,
-            frosted=kind.failed || (statusDetail!=null && !inputPaused)) {
+            frosted=kind.failed || (statusDetail!=null && !inputPaused),minimumTint=if(kind.failed) .62f else 0f) {
             Row(Modifier.heightIn(min=32.dp).padding(start=12.dp,end=if(kind.failed) 6.dp else 13.dp),
                 verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                 when {
@@ -201,12 +202,13 @@ internal fun connectionFeedback(
 @Composable
 private fun TopNoticePill(
     modifier: Modifier,hazeState: dev.chrisbanes.haze.HazeState?,ink: Color,
-    tint: Color?=null,frosted: Boolean=false,content: @Composable ()->Unit,
+    tint: Color?=null,frosted: Boolean=false,backdrop: Backdrop?=LocalWorkspaceLiquidBackdrop.current,
+    minimumTint: Float=0f,content: @Composable ()->Unit,
 ) {
     val localHaze=remember {dev.chrisbanes.haze.HazeState()}
     Box(modifier,contentAlignment=Alignment.Center) {
         Box(Modifier.matchParentSize()
-            .noticeGlass(hazeState ?: localHaze,CircleShape,tint=tint,frosted=frosted,lightOutline=true))
+            .paneControlGlass(hazeState ?: localHaze,backdrop,tint=tint,readable=frosted,minimumTint=minimumTint))
         CompositionLocalProvider(LocalContentColor provides ink,content=content)
     }
 }
@@ -297,7 +299,7 @@ internal fun BoxScope.otherOwnerNoticePosition(headerOverlap: ()->Int,cornerClea
         .offset {IntOffset(0,headerOverlap())}
         .padding(top=cornerClearance+6.dp,end=10.dp)
 
-@Composable internal fun OtherOwnerNotice(block: String,otherOwner: Boolean,ready: Boolean,dimensions: Pair<Int,Int>?,onTake: ()->Unit,modifier: Modifier=Modifier,hazeState: dev.chrisbanes.haze.HazeState?=null,compact: Boolean=false,onVisibleChange: (Boolean)->Unit={}) {
+@Composable internal fun OtherOwnerNotice(block: String,otherOwner: Boolean,ready: Boolean,dimensions: Pair<Int,Int>?,onTake: ()->Unit,modifier: Modifier=Modifier,hazeState: dev.chrisbanes.haze.HazeState?=null,compact: Boolean=false,backdrop: Backdrop?=LocalWorkspaceLiquidBackdrop.current,onVisibleChange: (Boolean)->Unit={}) {
     var visible by remember(block) {mutableStateOf(false)}
     LaunchedEffect(block,otherOwner,ready) {visible=false;if(otherOwner && ready) {delay(350);visible=true}}
     val showing=visible && otherOwner && ready
@@ -306,7 +308,7 @@ internal fun BoxScope.otherOwnerNoticePosition(headerOverlap: ()->Int,cornerClea
     DisposableEffect(Unit) {onDispose {notify(false)}}
     val colors=MaterialTheme.colorScheme
     val dark=LocalTerminalPalette.current.dark
-    if(showing) TopNoticePill(modifier, hazeState, colors.onSurface) {
+    if(showing) TopNoticePill(modifier, hazeState, colors.onSurface,backdrop=backdrop) {
         val textStyle=if(compact) SettingsType.detail else TopNoticeText
         Row(Modifier.heightIn(min=if(compact) CompactNoticeHeight else 32.dp).padding(start=13.dp,end=6.dp),
             verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(7.dp)) {

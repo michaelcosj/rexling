@@ -18,11 +18,13 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
+import com.kyant.backdrop.backdrops.layerBackdrop
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
@@ -35,6 +37,7 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.filters.SdkSuppress
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -48,18 +51,20 @@ class PaneChromeTest {
     private var opened=0
     private var scrolledToLatest=0
     private fun carousel(initial: String="a",count: Int=3,history: Boolean=false,titles: Map<String,String> = emptyMap(),directories: Map<String,String> = emptyMap(),colored: Boolean=false,dark: Boolean=false,
-        indicatorStyle: PaneIndicatorStyle=PaneIndicatorStyle.DOTS) {
+        indicatorStyle: PaneIndicatorStyle=PaneIndicatorStyle.DOTS,glassLevel: Int=0) {
         val blocks=listOf(BlockItem("a","shell"),BlockItem("b","shell"),BlockItem("c","shell")).take(count)
         val cells=if(colored) (0 until 60).flatMap {y->(0 until 80).map {x->TerminalCell(x,y,"",-1,if(x%2==0) 0xffff0000.toInt() else 0xff0000ff.toInt(),0,1)}} else emptyList()
         val screen=TerminalScreen(if(colored) 80 else 20,if(colored) 60 else 10,null,null,-1,0,cells,if(history) TerminalScroll(80,10,10) else TerminalScroll())
         ui.setContent {
             var selected by remember {mutableStateOf(initial)}
             MaterialTheme(colorScheme=if(dark) darkColorScheme() else MaterialTheme.colorScheme) {
-                TerminalCarousel(blocks,selected,selected,screen,{screen},
-                    mapOf("a" to ProgramIdentity(ProgramKind.TERMINAL,"fish"),
-                        "b" to ProgramIdentity(ProgramKind.CODEX,"Codex"),"c" to ProgramIdentity(ProgramKind.NEOVIM,"Neovim")),
-                    false,10f,{},{},{_,_,_,_,_->},{},{scrolledToLatest++},{_,_->},{selected=it;this@PaneChromeTest.selected.add(it)},{opened++},{terminal=it},Modifier.size(320.dp,480.dp).testTag("Terminal carousel"),paneLayout=listOf(PanePlacement("a",0f,0f,.5f,1f),PanePlacement("b",.5f,0f,.5f,.5f),PanePlacement("c",.5f,.5f,.5f,.5f)).filter {p->blocks.any {it.id==p.id}},titles=titles,directories=directories,
-                    paneIndicatorStyle=indicatorStyle)
+                CompositionLocalProvider(LocalOverlayGlassLevel provides glassLevel) {
+                    TerminalCarousel(blocks,selected,selected,screen,{screen},
+                        mapOf("a" to ProgramIdentity(ProgramKind.TERMINAL,"fish"),
+                            "b" to ProgramIdentity(ProgramKind.CODEX,"Codex"),"c" to ProgramIdentity(ProgramKind.NEOVIM,"Neovim")),
+                        false,10f,{},{},{_,_,_,_,_->},{},{scrolledToLatest++},{_,_->},{selected=it;this@PaneChromeTest.selected.add(it)},{opened++},{terminal=it},Modifier.size(320.dp,480.dp).testTag("Terminal carousel"),paneLayout=listOf(PanePlacement("a",0f,0f,.5f,1f),PanePlacement("b",.5f,0f,.5f,.5f),PanePlacement("c",.5f,.5f,.5f,.5f)).filter {p->blocks.any {it.id==p.id}},titles=titles,directories=directories,
+                        paneIndicatorStyle=indicatorStyle)
+                }
             }
         }
         ui.mainClock.autoAdvance=false
@@ -178,8 +183,15 @@ class PaneChromeTest {
         val y=active.height/(if(compact) 2 else 6)
         val rowFill=active[x,y]
         val inactiveFill=inactive[x,y]
-        assertTrue("The active tab should have a visible highlight: $rowFill vs $inactiveFill",
-            kotlin.math.abs(rowFill.red-inactiveFill.red)>.015f)
+        if(android.os.Build.VERSION.SDK_INT>=33) {
+            assertTrue("The glass center should keep the sidebar's color: $rowFill vs $inactiveFill",
+                kotlin.math.abs(rowFill.red-inactiveFill.red)<.02f &&
+                    kotlin.math.abs(rowFill.green-inactiveFill.green)<.02f &&
+                    kotlin.math.abs(rowFill.blue-inactiveFill.blue)<.02f)
+        } else {
+            assertTrue("The active tab should have a visible highlight: $rowFill vs $inactiveFill",
+                kotlin.math.abs(rowFill.red-inactiveFill.red)>.015f)
+        }
         assertTrue("The row highlight should be neutral",kotlin.math.abs(rowFill.red-rowFill.blue)<.06f)
 
         val inset=with(ui.density) {1.dp.roundToPx()}
@@ -206,7 +218,7 @@ class PaneChromeTest {
         val leadingEdge=markerCenter-with(ui.density) {4.dp.roundToPx()}
         val nearMarker=markerCenter-with(ui.density) {2.5.dp.roundToPx()}
         val accent=(leadingEdge..nearMarker).maxOf {x->active[x,center].run {blue-red}}
-        assertTrue("The glass beside the marker should pick up a localized accent: $accent",accent in 0.09f..0.40f)
+        assertTrue("The glass beside the sharp marker should pick up a faint accent: $accent",accent in 0.035f..0.62f)
     }
 
     @Test fun collapsedInlineSidebarKeepsGlassAtRest() {
@@ -438,7 +450,7 @@ class PaneChromeTest {
     }
 
     @Test fun captionUsesZeroLetterSpacingAndBlursTheAndroidTerminalBehindIt() {
-        carousel(initial="b",titles=mapOf("b" to "Glass title"),directories=mapOf("b" to "/tmp/glass"),colored=true)
+        carousel(initial="b",titles=mapOf("b" to "Glass title"),directories=mapOf("b" to "/tmp/glass"),colored=true,glassLevel=55)
         ui.runOnIdle {terminal.onPaneDrag?.invoke(0f,true)};ui.mainClock.advanceTimeBy(120)
         var text: androidx.compose.ui.text.TextLayoutResult?=null
         ui.onNodeWithText("Glass title").performSemanticsAction(SemanticsActions.GetTextLayoutResult) {get->
@@ -461,10 +473,13 @@ class PaneChromeTest {
         var selected by mutableIntStateOf(0)
         ui.setContent {RexTheme(true,ThemeCatalog.defaults[0]) {
             val haze=remember {HazeState()}
+            val background=Color(0xff141414)
+            val backdrop=rememberPaneControlBackdrop(true,background)
             Box(Modifier.size(240.dp,100.dp)) {
-                Box(Modifier.fillMaxSize().hazeSource(haze).background(Color(0xff141414)))
+                Box(Modifier.fillMaxSize().hazeSource(haze)
+                    .then(if(backdrop!=null) Modifier.layerBackdrop(backdrop) else Modifier).background(background))
                 ProgramPanePositionIndicator(selected,listOf(BlockItem("a","shell"),BlockItem("b","shell")),
-                    emptyMap(),haze,Modifier.testTag("Program indicator"),offset={0f})
+                    emptyMap(),haze,Modifier.testTag("Program indicator"),backdrop=backdrop,offset={0f})
             }
         }}
         fun segments(): Pair<Color,Color> {
@@ -479,6 +494,72 @@ class PaneChromeTest {
         ui.runOnIdle {selected=1}
         val (idleLeft,activeRight)=segments()
         assertTrue("Only the right segment should be lit: $idleLeft and $activeRight",activeRight.red>idleLeft.red+.07f)
+    }
+
+    @Test @SdkSuppress(minSdkVersion=33)
+    fun bothPaneControlsFollowTheGlassFrostLevel() {
+        val level=mutableIntStateOf(0)
+        ui.setContent {RexTheme(false,ThemeCatalog.defaults[1]) {
+            CompositionLocalProvider(LocalOverlayGlassLevel provides level.intValue) {
+                val haze=remember {HazeState()}
+                val background=Color(0xff2858b0)
+                val backdrop=rememberPaneControlBackdrop(true,background)
+                Box(Modifier.size(240.dp,100.dp)) {
+                    Box(Modifier.fillMaxSize().captureHaze(haze)
+                        .then(if(backdrop!=null) Modifier.layerBackdrop(backdrop) else Modifier).background(background))
+                    ProgramPanePositionIndicator(0,listOf(BlockItem("a","shell"),BlockItem("b","shell")),
+                        emptyMap(),haze,Modifier.align(Alignment.BottomCenter).testTag("Program indicator"),
+                        backdrop=backdrop,offset={0f})
+                    ScrollToLatestButton(haze,Modifier.align(Alignment.BottomEnd),backdrop=backdrop,onClick={})
+                }
+            }
+        }}
+        fun samples(): List<Color> {
+            val indicator=ui.onNodeWithTag("Program indicator").captureToImage().toPixelMap()
+            val latest=ui.onNodeWithContentDescription("Scroll to latest").captureToImage().toPixelMap()
+            val indicatorInset=with(ui.density) {7.dp.roundToPx()}
+            val buttonInset=with(ui.density) {11.dp.roundToPx()}
+            return listOf(indicator[indicator.width-indicatorInset,indicator.height/2],
+                latest[latest.width/2+buttonInset,latest.height/2])
+        }
+        val clear=samples()
+        ui.runOnIdle {level.intValue=50}
+        val middle=samples()
+        ui.runOnIdle {level.intValue=100}
+        val frosted=samples()
+        for(index in clear.indices) {
+            assertTrue("Clear glass should preserve the blue terminal backdrop: ${clear[index]}",
+                clear[index].blue-clear[index].red>.46f)
+            assertTrue("The middle setting should tint more than Clear",middle[index].red>clear[index].red+.10f)
+            assertTrue("The maximum should tint more than the middle",frosted[index].red>middle[index].red+.10f)
+        }
+    }
+
+    @Test @SdkSuppress(minSdkVersion=33)
+    fun clearLatestButtonBendsTheBackdropAtItsEdge() {
+        val backdropInk=Color(0xff102030)
+        val stripeInk=Color(0xff08ffff)
+        ui.setContent {RexTheme(false,ThemeCatalog.defaults[1]) {
+            CompositionLocalProvider(LocalOverlayGlassLevel provides 0) {
+                val haze=remember {HazeState()}
+                val backdrop=checkNotNull(rememberPaneControlBackdrop(true,backdropInk))
+                Box(Modifier.size(160.dp,100.dp).testTag("Refraction sample")) {
+                    androidx.compose.foundation.Canvas(Modifier.matchParentSize().layerBackdrop(backdrop)) {
+                        drawRect(backdropInk)
+                        val top=35.dp.toPx()
+                        drawRect(stripeInk,topLeft=Offset(0f,top),size=Size(size.width,4.dp.toPx()))
+                    }
+                    ScrollToLatestButton(haze,Modifier.align(Alignment.TopCenter).padding(top=20.dp),
+                        backdrop=backdrop,onClick={})
+                }
+            }
+        }}
+        val sample=ui.onNodeWithTag("Refraction sample").captureToImage().toPixelMap()
+        val y=with(ui.density) {30.dp.roundToPx()}
+        val outside=sample[1,y]
+        val rim=sample[sample.width/2,y]
+        assertTrue("The rim should bend the cyan stripe above its source: $outside to $rim",
+            outside.green<.2f && rim.green>.45f && rim.blue>rim.red+.25f)
     }
 
     @Test fun glassEffectsOffUseSolidSurfacesOverTheTerminal() {

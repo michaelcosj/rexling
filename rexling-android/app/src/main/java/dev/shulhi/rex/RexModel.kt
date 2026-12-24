@@ -151,28 +151,33 @@ class RexModel @JvmOverloads constructor(application: Application, preferenceNam
         glassEffects=enabled
         preferences.edit {putBoolean("glass_effects",enabled)}
     }
-    private fun readOverlayGlassPreset(key: String,default: NoticeGlassPreset): NoticeGlassPreset {
-        val name=preferences.getString(key,null)
-        return NoticeGlassPreset.entries.firstOrNull {it.name==name} ?: default
+    private fun readOverlayGlassLevel(theme: String,default: Int): Int {
+        val legacyLevel=when(preferences.getString("notice_glass_$theme",null)) {
+            "CLEAR" -> 0
+            "REGULAR" -> 100
+            else -> default
+        }
+        return preferences.getInt("overlay_glass_level_$theme",legacyLevel).coerceIn(0,100)
     }
-    internal var overlayGlassPresets by mutableStateOf(OverlayGlassPresets().let {defaults->
-        OverlayGlassPresets(
-            light=readOverlayGlassPreset("notice_glass_light",defaults.light),
-            dark=readOverlayGlassPreset("notice_glass_dark",defaults.dark),
+    internal var overlayGlassLevels by mutableStateOf(OverlayGlassLevels().let {defaults->
+        OverlayGlassLevels(
+            light=readOverlayGlassLevel("light",defaults.light),
+            dark=readOverlayGlassLevel("dark",defaults.dark),
         )
     })
         private set
-    internal fun changeOverlayGlassPreset(theme: OverlayGlassTheme,preset: NoticeGlassPreset) {
+    internal fun changeOverlayGlassLevel(theme: OverlayGlassTheme,value: Int) {
+        val level=value.coerceIn(0,100)
         val updated=when(theme) {
-            OverlayGlassTheme.LIGHT -> overlayGlassPresets.copy(light=preset)
-            OverlayGlassTheme.DARK -> overlayGlassPresets.copy(dark=preset)
-            OverlayGlassTheme.BOTH -> OverlayGlassPresets(light=preset,dark=preset)
+            OverlayGlassTheme.LIGHT -> overlayGlassLevels.copy(light=level)
+            OverlayGlassTheme.DARK -> overlayGlassLevels.copy(dark=level)
+            OverlayGlassTheme.BOTH -> OverlayGlassLevels(light=level,dark=level)
         }
-        if(overlayGlassPresets==updated) return
-        overlayGlassPresets=updated
+        if(overlayGlassLevels==updated) return
+        overlayGlassLevels=updated
         preferences.edit {
-            putString("notice_glass_light",updated.light.name)
-            putString("notice_glass_dark",updated.dark.name)
+            putInt("overlay_glass_level_light",updated.light)
+            putInt("overlay_glass_level_dark",updated.dark)
         }
     }
     internal var immersiveStatusBar by mutableStateOf(preferences.getBoolean("immersive_status_bar",false))

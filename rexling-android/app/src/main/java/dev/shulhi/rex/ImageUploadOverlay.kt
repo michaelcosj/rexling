@@ -154,7 +154,9 @@ private fun uploadTextTransition() =
     shape: Shape=CircleShape,outline: Color?=null,content: @Composable ()->Unit) {
     val localHaze=remember {dev.chrisbanes.haze.HazeState()}
     val lightGlass=LocalGlassEffects.current && MaterialTheme.colorScheme.surface.luminance()>=.45f
-    Surface(modifier.widthIn(max=280.dp).noticeGlass(hazeState ?: localHaze,shape,tint=container,frosted=shape!=CircleShape,lightOutline=true)
+    Surface(modifier.widthIn(max=280.dp)
+        .paneControlGlass(hazeState ?: localHaze,LocalWorkspaceLiquidBackdrop.current,shape,tint=container,
+            readable=shape!=CircleShape,minimumTint=if(shape!=CircleShape) .62f else 0f)
         .then(if(title!=null) Modifier.semantics {paneTitle=title} else Modifier),
         shape=shape,color=Color.Transparent,contentColor=ink,
         border=outline?.takeUnless {lightGlass}?.let {BorderStroke(.5.dp,it)},content=content)

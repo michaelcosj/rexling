@@ -1,5 +1,6 @@
 package dev.shulhi.rex
 
+import android.os.Build
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -31,6 +32,14 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.kyant.backdrop.Backdrop
+import com.kyant.backdrop.backdrops.LayerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import com.kyant.backdrop.drawBackdrop
+import com.kyant.backdrop.effects.blur
+import com.kyant.backdrop.effects.lens
+import com.kyant.backdrop.highlight.Highlight
+import com.kyant.backdrop.shadow.Shadow
 import dev.chrisbanes.haze.HazeInput
 import dev.chrisbanes.haze.HazePerformanceMode
 import dev.chrisbanes.haze.HazeProgressive
@@ -49,22 +58,60 @@ import dev.chrisbanes.haze.hazeSource
 
 internal val LocalGlassEffects=compositionLocalOf {true}
 internal val LocalThemeTransition=compositionLocalOf {false}
-internal enum class NoticeGlassPreset(val label: String) { CLEAR("Clear"), REGULAR("Regular") }
-internal val LocalNoticeGlassPreset=compositionLocalOf {NoticeGlassPreset.CLEAR}
+internal val LocalWorkspaceLiquidBackdrop=compositionLocalOf<Backdrop?> {null}
+internal val LocalOverlayGlassLevel=compositionLocalOf {0}
 
 internal enum class OverlayGlassTheme(val label: String) {
     LIGHT("Light mode"), DARK("Dark mode"), BOTH("Both"),
 }
 
-internal data class OverlayGlassPresets(
-    val light: NoticeGlassPreset=NoticeGlassPreset.REGULAR,
-    val dark: NoticeGlassPreset=NoticeGlassPreset.CLEAR,
+internal data class OverlayGlassLevels(
+    val light: Int=100,
+    val dark: Int=0,
 ) {
     fun forAppearance(dark: Boolean) = if(dark) this.dark else light
 }
 
 @Composable internal fun Modifier.captureHaze(state: HazeState): Modifier =
     if(LocalThemeTransition.current) this else hazeSource(state)
+
+@Composable internal fun rememberPaneControlBackdrop(visible: Boolean,background: Color): LayerBackdrop? =
+    if(visible && Build.VERSION.SDK_INT>=Build.VERSION_CODES.TIRAMISU &&
+        LocalGlassEffects.current && !LocalThemeTransition.current) {
+        rememberLayerBackdrop {
+            drawRect(background)
+            drawContent()
+        }
+    } else null
+
+@Composable internal fun Modifier.paneControlGlass(
+    haze: HazeState,backdrop: Backdrop?,shape: Shape=CircleShape,tint: Color?=null,
+    readable: Boolean=false,standaloneShadow: Boolean=true,minimumTint: Float=0f,
+): Modifier {
+    val rounded=shape as? RoundedCornerShape
+    if(backdrop==null || rounded==null) return noticeGlass(haze,shape,tint=tint,frosted=readable,
+        standaloneShadow=standaloneShadow,lightOutline=true,minimumTint=minimumTint)
+    val surface=MaterialTheme.colorScheme.surface
+    val dark=surface.luminance()<.45f
+    val frost=LocalOverlayGlassLevel.current/100f
+    val fill=tint ?: lerp(surface,Color.White,if(dark) .12f else .64f)
+    val opacity=(if(readable) .20f+.58f*frost else .04f+.52f*frost).coerceAtLeast(minimumTint)
+    val blurRadius=(if(readable) 9.dp else 5.dp)*frost
+    val shadowAlpha=(if(dark) .22f else .15f)*(.65f+.35f*frost)
+    return drawBackdrop(
+        backdrop=backdrop,shape={rounded},
+        effects={
+            if(blurRadius>0.dp) blur(blurRadius.toPx())
+            // Keep the optical rim independent of the frost slider so details still bend at the edge.
+            val height=minOf(13.dp.toPx(),rounded.topStart.toPx(size,this))
+            val displacement=minOf((if(readable) 18.dp else 26.dp).toPx(),size.minDimension)
+            lens(height,displacement,depthEffect=true)
+        },
+        highlight={Highlight.Default.copy(width=.55.dp,alpha=if(dark) .50f else .76f)},
+        shadow=if(standaloneShadow) {{Shadow(radius=4.dp,color=Color.Black.copy(alpha=shadowAlpha))}} else null,
+        onDrawSurface={drawRect(fill.copy(alpha=opacity))},
+    )
+}
 
 private val softGlassOutlineColor=Color.Black.copy(alpha=.26f)
 private val softGlassOutlineWidth=.7.dp
@@ -227,17 +274,17 @@ private val LightSidebarClearGlass=GlassStyle.clear.then {
     haze: HazeState,shape: Shape,tint: Color?=null,frosted: Boolean=false,
     blur: Dp=if(frosted) 24.dp else 3.dp,tintOpacity: Float?=if(frosted) .82f else null,
     standaloneShadow: Boolean=true,lightOutline: Boolean=false,
-    preset: NoticeGlassPreset=LocalNoticeGlassPreset.current,
+    minimumTint: Float=0f,
 ): Modifier {
-    val refraction=if(frosted) 4.dp else 18.dp
-    if(preset==NoticeGlassPreset.CLEAR) {
-        return paneIndicatorGlass(haze,shape,blur=blur,tintOpacity=tintOpacity,tint=tint,
-            standaloneShadow=standaloneShadow,refraction=refraction,innerShadow=!frosted,lightOutline=lightOutline)
-    }
     val surface=MaterialTheme.colorScheme.surface
     val dark=surface.luminance()<.45f
-    return paneFrost(haze,shape,tint=tint ?: lerp(surface,Color.White,if(dark) .16f else .5f),
-        opacity=tintOpacity ?: if(dark) .34f else .27f,blur=blur,refraction=refraction,lightOutline=lightOutline)
+    val frost=LocalOverlayGlassLevel.current/100f
+    val clearTint=if(frosted) .20f else .04f
+    val fullTint=tintOpacity ?: if(dark) .34f else .27f
+    val opacity=(clearTint+(fullTint-clearTint)*frost).coerceAtLeast(minimumTint)
+    return paneIndicatorGlass(haze,shape,blur=blur*frost,tintOpacity=opacity,tint=tint,
+        standaloneShadow=standaloneShadow,refraction=if(frosted) 4.dp else 14.dp-4.dp*frost,
+        innerShadow=frost>.5f && !frosted,lightOutline=lightOutline)
 }
 
 @Composable internal fun Modifier.controlPillFrost(

@@ -1,6 +1,7 @@
 package dev.shulhi.rex
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
@@ -33,6 +34,7 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import com.kyant.backdrop.Backdrop
 import dev.chrisbanes.haze.HazePerformanceMode
 import dev.chrisbanes.haze.HazeState
 import kotlin.math.abs
@@ -75,7 +77,7 @@ internal fun programIndicatorWidth(count: Int)=
 
 @Composable internal fun ProgramPanePositionIndicator(
     index: Int,blocks: List<BlockItem>,programs: Map<String,ProgramIdentity>,haze: HazeState,
-    modifier: Modifier=Modifier,offset: ()->Float,
+    modifier: Modifier=Modifier,backdrop: Backdrop?=null,offset: ()->Float,
 ) {
     val colors=MaterialTheme.colorScheme
     val selectionHaze=remember {HazeState()}
@@ -88,8 +90,9 @@ internal fun programIndicatorWidth(count: Int)=
         val first=paneIndicatorWindowStart(index,blocks.size,visible)
         val shown=first until first+visible
         Box(Modifier.workspaceNoticeObstacle(PaneIndicatorNoticeAnchor).clearAndSetSemantics {}) {
-            Box(Modifier.matchParentSize().captureHaze(selectionHaze)
-                .paneIndicatorGlass(haze,CircleShape,lightOutline=true))
+            Box(Modifier.matchParentSize()
+                .then(if(backdrop==null) Modifier.captureHaze(selectionHaze) else Modifier)
+                .paneControlGlass(haze,backdrop))
             Box(Modifier.matchParentSize().padding(horizontal=programIndicatorHorizontalInset,vertical=programIndicatorVerticalInset)
                 .graphicsLayer {compositingStrategy=CompositingStrategy.Offscreen}
                 .drawWithContent {
@@ -125,8 +128,9 @@ internal fun programIndicatorWidth(count: Int)=
                             canvas.restore()
                         }
                     }
-                }.paneFrost(selectionHaze,RectangleShape,edge=false,tint=selectionTint,opacity=.68f,blur=8.dp,
-                    performanceMode=HazePerformanceMode.Performance,darkOutline=false))
+                }.then(if(backdrop!=null) Modifier.background(selectionTint.copy(alpha=.68f))
+                    else Modifier.paneFrost(selectionHaze,RectangleShape,edge=false,tint=selectionTint,opacity=.68f,blur=8.dp,
+                        performanceMode=HazePerformanceMode.Performance,darkOutline=false)))
             Row(Modifier.padding(horizontal=programIndicatorHorizontalInset,vertical=programIndicatorVerticalInset)) {
                 for(page in shown) {
                     Box(Modifier.size(programIndicatorSlotWidth,programIndicatorSlotHeight),contentAlignment=Alignment.Center) {

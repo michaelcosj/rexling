@@ -52,6 +52,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.viewinterop.AndroidView
 import dev.chrisbanes.haze.HazeState
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.LayerBackdrop
+import com.kyant.backdrop.Backdrop
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.zIndex
 import androidx.core.app.MultiWindowModeChangedInfo
@@ -127,6 +130,7 @@ internal fun MultiPaneLayout(
     },
     floatingMotion: FloatingPaneMotion?=null,
     tabOutlineOpacity: ()->Float={1f},typography: TerminalTypography=TerminalTypography(),
+    overlayLayer: LayerBackdrop?=null,
 ) {
     val palette=LocalTerminalPalette.current
     val scheme=MaterialTheme.colorScheme
@@ -214,8 +218,11 @@ internal fun MultiPaneLayout(
     val shape=androidx.compose.foundation.shape.RoundedCornerShape(10.dp)
     val paneInset=2.dp
     val captureFloatingGrip=selectedFloat!=null && selectedFloat.id==menuFor
+    val resizeBackdrop=rememberPaneControlBackdrop(captureFloatingGrip,Color(palette.background))
     BoxWithConstraints(Modifier.fillMaxSize().clipToBounds()
         .then(if(captureBackdrop || captureFloatingGrip) Modifier.captureHaze(hazeState) else Modifier)
+        // Pane controls sample their own terminal layers. Only workspace notices use this composite.
+        .then(if(overlayLayer!=null) Modifier.layerBackdrop(overlayLayer) else Modifier)
         .background(scheme.background).padding(paneInset)) {
         val visibleHeight=maxHeight
         val canAdjustFloat=paneActionsEnabled && selectedFloat?.layerId?.isNotBlank()==true && originalBounds!=null && zoomedFloat==null
@@ -300,6 +307,9 @@ internal fun MultiPaneLayout(
                 val isZoomed=pane.id==zoomed
                 val showActions=menuFor==pane.id
                 val toolbarVisible=!retiring && (isZoomed || showActions)
+                val controlBackdrop=if(resizeBackdrop!=null && pane.id==selectedFloat?.id) resizeBackdrop
+                    else rememberPaneControlBackdrop(showScrollToLatest || toolbarVisible || (!retiring && pane.id in otherOwnedBlocks),
+                        Color(palette.background))
                 var paneView by remember {mutableStateOf<TerminalView?>(null)}
                 LaunchedEffect(toolbarVisible,paneView) {
                     // An idle mirror may not repaint until it receives more output.
@@ -323,6 +333,7 @@ internal fun MultiPaneLayout(
                     // Haze records only when a consumer needs the source. Register it before
                     // the toolbar opens so the glass already knows the terminal's bounds.
                     modifier=Modifier.fillMaxSize().clipToBounds().captureHaze(paneHaze)
+                        .then(if(controlBackdrop!=null) Modifier.layerBackdrop(controlBackdrop) else Modifier)
                         .then(if(focusPane!=null) Modifier.semantics {
                         contentDescription="Focus pane"
                         role=Role.Button
@@ -390,7 +401,7 @@ internal fun MultiPaneLayout(
                     OtherOwnerNotice(pane.id,true,paneActionsEnabled,reportedSize,
                         onTake={onTakePane(pane.id,sizes[pane.id])},
                         modifier=otherOwnerNoticePosition({0},if(toolbarVisible) 44.dp else 0.dp)
-                            .testTag("Takeover notice ${pane.id}"),hazeState=paneHaze,compact=true)
+                            .testTag("Takeover notice ${pane.id}"),hazeState=paneHaze,compact=true,backdrop=controlBackdrop)
                 }
                 if(!active) {
                     if(paneWaiting) {
@@ -399,12 +410,13 @@ internal fun MultiPaneLayout(
                         else Text("Reconnecting…",label,color=scheme.onSurfaceVariant,style=SettingsType.detail)
                     } else if(showScrollToLatest) {
                         ScrollToLatestButton(paneHaze,Modifier.align(Alignment.BottomEnd).padding(8.dp),
+                            backdrop=controlBackdrop,
                             onClick={client.scrollMirror(session,window,pane.id,0,bottom=true)})
                     }
                 } else {
                     if(showScrollToLatest) {
                         ScrollToLatestButton(paneHaze,Modifier.align(Alignment.BottomEnd).padding(8.dp),
-                            launchDestination=true,onClick=client::scrollToBottom)
+                            launchDestination=true,backdrop=controlBackdrop,onClick=client::scrollToBottom)
                     } else if(paneFrame==null && (!live || display?.hasScreen!=true)) {
                         OpeningTerminalLabel(scheme.onSurfaceVariant,Modifier.align(Alignment.Center))
                     }
@@ -421,7 +433,7 @@ internal fun MultiPaneLayout(
                     }
                     PaneCornerActions(
                         Modifier.align(Alignment.TopEnd).padding(6.dp),
-                        zoomed=isZoomed,paneWidth=width-inset*2,hazeState=paneHaze,
+                        zoomed=isZoomed,paneWidth=width-inset*2,hazeState=paneHaze,backdrop=controlBackdrop,
                         enabled=paneActionsEnabled && !moving,
                         onSplit=splitPane,onZoom=zoomPane,
                         onFloat=if(allowFloat && !floating) ({menuFor=null;onFloat(pane.id)}) else null,
@@ -432,6 +444,7 @@ internal fun MultiPaneLayout(
                     if(floating && canAdjustFloat) {
                         FloatingLayerGrip(
                             ChromeIcon.MOVE,"Move floating pane",Modifier.align(Alignment.TopStart).padding(6.dp),paneHaze,
+                            backdrop=controlBackdrop,
                             onAdjust={adjustFloat(it,false)},onFinish={finishFloatAdjustment()},onCancel={cancelFloatAdjustment()},
                         )
                     } else if(!floating && !isZoomed && paneActionsEnabled && shownTiles.size>1) {
@@ -444,7 +457,7 @@ internal fun MultiPaneLayout(
                             }
                         }
                         PaneActionPill(Modifier.align(Alignment.TopStart).padding(6.dp).testTag("Pane move glass"),
-                            paneHaze,active=moveSource,circular=true) {
+                            paneHaze,active=moveSource,circular=true,backdrop=controlBackdrop) {
                             Box(Modifier.size(36.dp)
                                 .onGloballyPositioned {handleCoordinates[0]=it}
                                 .semantics {
@@ -499,7 +512,8 @@ internal fun MultiPaneLayout(
             FloatingLayerGrip(
                 ChromeIcon.RESIZE,"Resize floating pane",
                 Modifier.offset(maxWidth*(layerBounds.x+layerBounds.width)-grip-5.dp,gripTop).zIndex(layerZ(resizePane.layer)+2f),
-                haze=hazeState,onAdjust={adjustFloat(it,true)},onFinish={finishFloatAdjustment()},onCancel={cancelFloatAdjustment()},
+                haze=hazeState,backdrop=resizeBackdrop,
+                onAdjust={adjustFloat(it,true)},onFinish={finishFloatAdjustment()},onCancel={cancelFloatAdjustment()},
             )
         }
         // Pane borders: drag the grip in the gap and the panes reflow with it; on release Rex moves the
@@ -554,7 +568,7 @@ internal fun PaneCornerActions(
     modifier: Modifier,zoomed: Boolean=false,paneWidth: Dp?=null,enabled: Boolean,
     onSplit: (PaneSplit)->Unit,onZoom: (()->Unit)?=null,
     onFloat: (()->Unit)?=null,onDock: (()->Unit)?=null,onMinimize: (()->Unit)?=null,onClose: (()->Unit)?=null,
-    hazeState: HazeState?=null,
+    hazeState: HazeState?=null,backdrop: Backdrop?=LocalWorkspaceLiquidBackdrop.current,
 ) {
     val localHaze=remember {HazeState()}
     val haze=hazeState ?: localHaze
@@ -577,7 +591,7 @@ internal fun PaneCornerActions(
         // Leave room for the move handle on narrow tiles.
         var expanded by remember {mutableStateOf(false)}
         Box(modifier) {
-            PaneActionPill(Modifier,haze) {
+            PaneActionPill(Modifier,haze,backdrop=backdrop) {
                 ChromeButton(ChromeIcon.MORE,"More pane actions",enabled=enabled) {expanded=true}
             }
             val menuShape=RoundedCornerShape(16.dp)
@@ -593,7 +607,7 @@ internal fun PaneCornerActions(
     } else {
         Row(modifier,verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(closeGap)) {
             val primaryActions = if (splitClose) actions.dropLast(1) else actions
-            PaneActionPill(Modifier,haze,standaloneShadow=!splitClose,
+            PaneActionPill(Modifier,haze,standaloneShadow=!splitClose,backdrop=backdrop,
                 circular=primaryActions.singleOrNull()?.icon==ChromeIcon.CLOSE) {
                 for(action in primaryActions) {
                     ChromeButton(action.icon,action.label,enabled=enabled,onClick=action.run)
@@ -601,7 +615,7 @@ internal fun PaneCornerActions(
             }
             if (splitClose) {
                 val close=actions.last()
-                PaneActionPill(Modifier.testTag("Pane close glass"),haze,standaloneShadow=false,circular=true) {
+                PaneActionPill(Modifier.testTag("Pane close glass"),haze,standaloneShadow=false,circular=true,backdrop=backdrop) {
                     ChromeButton(close.icon,close.label,enabled=enabled,onClick=close.run)
                 }
             }
@@ -612,11 +626,11 @@ internal fun PaneCornerActions(
 private data class PaneCornerAction(val icon: ChromeIcon,val label: String,val run: ()->Unit)
 
 @Composable private fun FloatingLayerGrip(icon: ChromeIcon,label: String,modifier: Modifier,haze: HazeState,
-    onAdjust: (Offset)->Unit,onFinish: ()->Unit,onCancel: ()->Unit) {
+    backdrop: Backdrop?,onAdjust: (Offset)->Unit,onFinish: ()->Unit,onCancel: ()->Unit) {
     val adjust by rememberUpdatedState(onAdjust)
     val finish by rememberUpdatedState(onFinish)
     val cancel by rememberUpdatedState(onCancel)
-    PaneActionPill(modifier,haze,circular=true) {
+    PaneActionPill(modifier,haze,circular=true,backdrop=backdrop) {
         Box(Modifier.size(36.dp)
             .semantics {contentDescription=label}
             .pointerInput(Unit) {
@@ -631,11 +645,13 @@ private data class PaneCornerAction(val icon: ChromeIcon,val label: String,val r
 /** Pane controls float over the terminal without changing its grid. */
 @Composable private fun PaneActionPill(
     modifier: Modifier,haze: HazeState,active: Boolean=false,standaloneShadow: Boolean=true,circular: Boolean=false,
-    content: @Composable RowScope.()->Unit,
+    backdrop: Backdrop?,content: @Composable RowScope.()->Unit,
 ) {
     val tint = MaterialTheme.colorScheme.primaryContainer.takeIf { active }
-    Row(modifier.noticeGlass(haze,CircleShape,blur=18.dp,
-        tintOpacity=if(active) .62f else .56f,tint=tint,standaloneShadow=standaloneShadow,lightOutline=true)
+    val glass=if(backdrop!=null) Modifier.paneControlGlass(haze,backdrop,tint=tint,standaloneShadow=standaloneShadow)
+        else Modifier.noticeGlass(haze,CircleShape,blur=18.dp,tintOpacity=if(active) .62f else .56f,
+            tint=tint,standaloneShadow=standaloneShadow,lightOutline=true)
+    Row(modifier.then(glass)
         .padding(horizontal=if(circular) 2.dp else 4.dp,vertical=2.dp),
         verticalAlignment=Alignment.CenterVertically,content=content)
 }

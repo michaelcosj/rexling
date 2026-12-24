@@ -117,16 +117,22 @@ class SidebarWorkspaceTest {
         fun tab(title: String)=ui.onNodeWithContentDescription("Tab $title,",substring=true)
         fun rowColor(title: String): Color {
             val pixels=tab(title).captureToImage().toPixelMap()
-            return pixels[(pixels.width*.8f).toInt(),pixels.height/2]
+            val markerCenter=with(ui.density) {8.dp.roundToPx()}
+            return pixels[markerCenter,pixels.height/2]
         }
         val selection=rowColor("fish")
         val inactive=rowColor("bash")
-        assertTrue("The active row should have its own fill",selection!=inactive)
+        assertTrue("The active row should show its marker",selection!=inactive)
+        fun assertSelectionColor(actual: Color) {
+            assertEquals(selection.red,actual.red,.01f)
+            assertEquals(selection.green,actual.green,.01f)
+            assertEquals(selection.blue,actual.blue,.01f)
+        }
         ui.runOnIdle {selected.value="bash"}
-        assertEquals(selection,rowColor("bash"))
+        assertSelectionColor(rowColor("bash"))
         assertEquals(inactive,rowColor("fish"))
         ui.runOnIdle {workspaceColor.value=Color.Black}
-        assertEquals(selection,rowColor("bash"))
+        assertSelectionColor(rowColor("bash"))
         assertEquals(inactive,rowColor("fish"))
     }
 

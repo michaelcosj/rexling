@@ -2,6 +2,7 @@ package dev.shulhi.rex
 
 import android.graphics.Bitmap
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.background
 import androidx.compose.material3.*
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateMapOf
@@ -16,6 +17,7 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.dp
 import dev.chrisbanes.haze.HazeState
+import com.kyant.backdrop.backdrops.layerBackdrop
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.*
 import org.junit.Rule
@@ -34,8 +36,12 @@ class ForwardNoticeUiTest {
             ui.setContent {RexTheme(false,ThemeCatalog.defaults[1]) {
                 val obstacles=remember {mutableStateMapOf<Any,Rect>()}
                 val haze=remember {HazeState()}
-                CompositionLocalProvider(LocalWorkspaceNoticeObstacles provides obstacles) {
+                val background=MaterialTheme.colorScheme.background
+                val backdrop=rememberPaneControlBackdrop(true,background)
+                CompositionLocalProvider(LocalWorkspaceNoticeObstacles provides obstacles,LocalWorkspaceLiquidBackdrop provides backdrop) {
                     Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
+                        Box(Modifier.matchParentSize()
+                            .then(if(backdrop!=null) Modifier.layerBackdrop(backdrop) else Modifier).background(background))
                         ProgramPanePositionIndicator(0,blocks,emptyMap(),haze,
                             Modifier.align(if(indicatorAtEnd.value) Alignment.BottomEnd else Alignment.BottomStart)
                                 .offset(y=-indicatorInset.value)

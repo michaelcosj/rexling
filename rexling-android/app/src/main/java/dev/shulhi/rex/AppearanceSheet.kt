@@ -1,5 +1,6 @@
 package dev.shulhi.rex
 
+import com.kyant.backdrop.backdrops.layerBackdrop
 import android.graphics.Paint
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -51,8 +52,8 @@ private enum class AppearancePage(val title: String) {
 @Composable internal fun AppearanceSheet(appearance: Appearance,themes: List<AppTheme>,light: AppTheme,dark: AppTheme,
     onAppearance: (Appearance)->Unit,onTheme: (String)->Unit,hazeState: HazeState?=null,
     glassEffects: Boolean=true,onGlassEffects: (Boolean)->Unit={},
-    overlayGlassPresets: OverlayGlassPresets=OverlayGlassPresets(),
-    onOverlayGlassPreset: (OverlayGlassTheme,NoticeGlassPreset)->Unit={_,_->},
+    overlayGlassLevels: OverlayGlassLevels=OverlayGlassLevels(),
+    onOverlayGlassLevel: (OverlayGlassTheme,Int)->Unit={_,_->},
     fontSizes: Map<TabWidthClass,Float> = emptyMap(),onFontSize: (TabWidthClass,Float)->Unit={_,_->},
     typography: TerminalTypography=TerminalTypography(),onTypography: (TerminalTypography)->Unit={},
     terminalFonts: List<File> = emptyList(),onImportFont: ((Uri,(String?)->Unit)->Unit)?=null,
@@ -115,9 +116,9 @@ private enum class AppearancePage(val title: String) {
                     }
                     if(glassEffects) {
                         SettingsDivider()
-                        val summary=if(overlayGlassPresets.light==overlayGlassPresets.dark)
-                            "${overlayGlassPresets.light.label} in both modes"
-                        else "${overlayGlassPresets.light.label} in light · ${overlayGlassPresets.dark.label} in dark"
+                        val summary=if(overlayGlassLevels.light==overlayGlassLevels.dark)
+                            "${overlayGlassLevels.light}% in both modes"
+                        else "${overlayGlassLevels.light}% in light · ${overlayGlassLevels.dark}% in dark"
                         SettingsRow("Overlay glass",summary,SettingsGlyph.APPEARANCE,{page=AppearancePage.GLASS})
                     }
                 }
@@ -133,7 +134,7 @@ private enum class AppearancePage(val title: String) {
                 onImported={page=AppearancePage.OVERVIEW})
             AppearancePage.GLASS -> Column(Modifier.fillMaxWidth().then(bodySize).settingsVerticalScroll()
                 .padding(horizontal=16.dp).padding(top=8.dp,bottom=16.dp)) {
-                OverlayGlassSettings(light,dark,overlayGlassPresets,onOverlayGlassPreset)
+                OverlayGlassSettings(light,dark,overlayGlassLevels,onOverlayGlassLevel)
             }
         }
     }
@@ -327,7 +328,7 @@ private enum class AppearancePage(val title: String) {
 }
 
 @Composable private fun OverlayGlassSettings(
-    light: AppTheme,dark: AppTheme,presets: OverlayGlassPresets,onPreset: (OverlayGlassTheme,NoticeGlassPreset)->Unit,
+    light: AppTheme,dark: AppTheme,levels: OverlayGlassLevels,onLevel: (OverlayGlassTheme,Int)->Unit,
 ) {
     var editing by rememberSaveable {mutableStateOf<OverlayGlassTheme?>(null)}
     val appDark=LocalTerminalPalette.current.dark
@@ -337,8 +338,8 @@ private enum class AppearancePage(val title: String) {
         OverlayGlassTheme.DARK -> true
         OverlayGlassTheme.BOTH -> appDark
     }
-    val previewPreset=presets.forAppearance(previewDark)
-    val selected=previewPreset.takeUnless {target==OverlayGlassTheme.BOTH && presets.light!=presets.dark}
+    var draft by remember(target) {mutableStateOf<Int?>(null)}
+    val previewLevel=draft ?: levels.forAppearance(previewDark)
     Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(16.dp)) {
         SettingsSection("Apply to") {
             Box(Modifier.fillMaxWidth().padding(horizontal=16.dp,vertical=8.dp)) {
@@ -348,17 +349,28 @@ private enum class AppearancePage(val title: String) {
         Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
             Text(if(previewDark) "Dark preview" else "Light preview",Modifier.padding(start=4.dp),
                 style=SettingsType.section,color=MaterialTheme.colorScheme.primary)
-            RexThemeTransition(previewDark,if(previewDark) dark else light,LocalGlassEffects.current,previewPreset,
+            RexThemeTransition(previewDark,if(previewDark) dark else light,LocalGlassEffects.current,previewLevel,
                 modifier=Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))) {displayedDark->
                 NoticeGlassPreview(if(displayedDark) "Dark" else "Light")
             }
         }
-        SettingsSection("Preset") {
+        SettingsSection("Frost level") {
             Column(Modifier.fillMaxWidth().padding(horizontal=16.dp,vertical=8.dp),
-                verticalArrangement=Arrangement.spacedBy(8.dp)) {
-                PreferenceSegments(NoticeGlassPreset.entries,selected,{it.label},showCheck=true) {onPreset(target,it)}
-                if(selected==null) {
-                    Text("Light uses ${presets.light.label} · Dark uses ${presets.dark.label}",style=SettingsType.detail,
+                verticalArrangement=Arrangement.spacedBy(4.dp)) {
+                Slider(value=previewLevel.toFloat(),onValueChange={draft=it.roundToInt()},
+                    onValueChangeFinished={
+                        draft?.let {onLevel(target,it)}
+                        draft=null
+                    },valueRange=0f..100f,modifier=Modifier.fillMaxWidth().semantics {
+                        contentDescription="Glass frost level"
+                    })
+                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
+                    Text("Clear",style=SettingsType.detail)
+                    Text("$previewLevel%",style=SettingsType.detail,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Frosted",style=SettingsType.detail)
+                }
+                if(target==OverlayGlassTheme.BOTH && levels.light!=levels.dark && draft==null) {
+                    Text("Light ${levels.light}% · Dark ${levels.dark}%",style=SettingsType.detail,
                         color=MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
@@ -390,7 +402,10 @@ private enum class AppearancePage(val title: String) {
     Box(modifier.fillMaxWidth().clip(shape).border(1.dp,colors.outlineVariant,shape),
         contentAlignment=Alignment.Center) {
         val backdrop=if(haze==null) Modifier else Modifier.captureHaze(haze)
-        Column(Modifier.fillMaxWidth().then(backdrop).background(Color(palette.background)).padding(12.dp)) {
+        val liquidBackdrop=rememberPaneControlBackdrop(overlay!=null,Color(palette.background))
+        Column(Modifier.fillMaxWidth().then(backdrop)
+            .then(if(liquidBackdrop!=null) Modifier.layerBackdrop(liquidBackdrop) else Modifier)
+            .background(Color(palette.background)).padding(12.dp)) {
             val density=LocalUnzoomedDensity.current ?: LocalDensity.current
             CompositionLocalProvider(LocalDensity provides density) {
                 if(typography!=null) {
@@ -410,7 +425,7 @@ private enum class AppearancePage(val title: String) {
                 }
             }
         }
-        overlay?.invoke(this)
+        if(overlay!=null) CompositionLocalProvider(LocalWorkspaceLiquidBackdrop provides liquidBackdrop) {overlay()}
     }
 }
 

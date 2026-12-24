@@ -71,6 +71,7 @@ private data class FloatingFanClip(val clearance: Float,val above: Boolean): Sha
     val grouped=panes.size>1
     val localHaze=remember {HazeState()}
     val haze=hazeState ?: localHaze
+    val liquidBackdrop=LocalWorkspaceLiquidBackdrop.current
     val notifyBackdrop by rememberUpdatedState(onExpandedChange)
     val menu=updateTransition(grouped && expanded,label="Floating pane menu")
     val showing=menu.currentState || menu.targetState || menu.isRunning
@@ -190,8 +191,10 @@ private data class FloatingFanClip(val clearance: Float,val above: Boolean): Sha
                         scaleX=collapsedWidth+(1f-collapsedWidth)*progress
                         scaleY=.66f+.34f*progress
                         alpha=(progress*2.5f).coerceAtMost(1f)
-                    }.then(activeBorder).paneIndicatorGlass(haze,CircleShape,blur=18.dp,
-                        tintOpacity=if(isActive) .62f else .56f,tint=scheme.primaryContainer.takeIf {isActive})
+                    }.then(activeBorder).then(if(liquidBackdrop!=null)
+                        Modifier.paneControlGlass(haze,liquidBackdrop,tint=scheme.primaryContainer.takeIf {isActive},readable=true)
+                    else Modifier.paneIndicatorGlass(haze,CircleShape,blur=18.dp,
+                        tintOpacity=if(isActive) .62f else .56f,tint=scheme.primaryContainer.takeIf {isActive}))
                         .clickable(enabled=enabled && expanded,role=Role.Button) {choose(pane)}
                         .semantics {
                             contentDescription=if(isActive) "Minimize floating pane: ${title(pane)}" else "Open floating pane: ${title(pane)}"
@@ -246,7 +249,7 @@ private data class FloatingFanClip(val clearance: Float,val above: Boolean): Sha
             val activeBorder=if(active!=null) Modifier.border(1.dp,scheme.primary,CircleShape) else Modifier
             Box(Modifier.size(dockWidth,dockHeight).workspaceNoticeObstacle().onPlaced {onDockBounds(it.boundsInWindow())}
                 .graphicsLayer {scaleX=tapScale.value;scaleY=tapScale.value}
-                .then(activeBorder).paneIndicatorGlass(haze,CircleShape)
+                .then(activeBorder).paneControlGlass(haze,liquidBackdrop)
                 .testTag("Floating dock capsule")) {
                 Row(Modifier.fillMaxSize(),verticalAlignment=Alignment.CenterVertically) {
                     Box(Modifier.width(dockIconWidth).fillMaxHeight(),contentAlignment=Alignment.Center) {

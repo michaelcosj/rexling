@@ -1,5 +1,6 @@
 package dev.shulhi.rex
 
+import com.kyant.backdrop.backdrops.layerBackdrop
 import dev.chrisbanes.haze.HazeState
 
 import android.content.ClipData
@@ -169,7 +170,7 @@ class MainActivity : ComponentActivity() {
                 LocalLaunchLatestTarget provides recordLaunchLatestTarget,
             ) {
                 WithAppZoom(model.appZoomLevels) {
-                    RexThemeTransition(dark,model.theme(dark),model.glassEffects,model.overlayGlassPresets.forAppearance(dark)) { displayedDark ->
+                    RexThemeTransition(dark,model.theme(dark),model.glassEffects,model.overlayGlassLevels.forAppearance(dark)) { displayedDark ->
                         SideEffect {WindowCompat.getInsetsController(window,window.decorView).isAppearanceLightStatusBars=!displayedDark}
                         RexApp(model,::setLaunchTerminal,::warpConnectionCursor)
                     }
@@ -223,17 +224,16 @@ private val LocalDeviceDark=compositionLocalOf<Boolean?> {null}
 }
 
 @Composable internal fun RexThemeTransition(
-    dark: Boolean,theme: AppTheme,glassEffects: Boolean,noticeGlassPreset: NoticeGlassPreset=NoticeGlassPreset.CLEAR,
+    dark: Boolean,theme: AppTheme,glassEffects: Boolean,overlayGlassLevel: Int=0,
     modifier: Modifier=Modifier.fillMaxSize(),content: @Composable (Boolean)->Unit,
 ) {
     val requested=dark to theme
     var displayed by remember {mutableStateOf(requested)}
-    var displayedPreset by remember {mutableStateOf(noticeGlassPreset)}
     var settling by remember {mutableStateOf(false)}
     val overlayAlpha=remember {Animatable(0f)}
     var overlayColor by remember {mutableStateOf(Color.Transparent)}
-    val transitioning=settling || requested!=displayed || noticeGlassPreset!=displayedPreset
-    LaunchedEffect(requested,noticeGlassPreset) {
+    val transitioning=settling || requested!=displayed
+    LaunchedEffect(requested) {
         if(!transitioning) return@LaunchedEffect
         settling=true
         val animate=requested!=displayed && ValueAnimator.areAnimatorsEnabled()
@@ -246,7 +246,6 @@ private val LocalDeviceDark=compositionLocalOf<Boolean?> {null}
         // Give HWUI a frame with the old backdrop sources and effects detached before changing colors.
         repeat(2) {withFrameNanos {}}
         displayed=requested
-        displayedPreset=noticeGlassPreset
         // The new palette must render before glass starts capturing the workspace again.
         repeat(2) {withFrameNanos {}}
         settling=false
@@ -255,7 +254,7 @@ private val LocalDeviceDark=compositionLocalOf<Boolean?> {null}
     val detachGlass=transitioning || LocalThemeTransition.current
     CompositionLocalProvider(
         LocalThemeTransition provides detachGlass,
-        LocalNoticeGlassPreset provides displayedPreset,
+        LocalOverlayGlassLevel provides overlayGlassLevel,
         LocalGlassEffects provides (glassEffects && !detachGlass),
     ) {
         RexTheme(displayed.first,displayed.second) {
@@ -801,9 +800,13 @@ private val settingsSections=SettingsCategory.entries.map {category->
     val noticeObstacles=remember {mutableStateMapOf<Any,Rect>()}
     val trackNoticeObstacles=PortForwards.linkNotice!=null || model.images.state!=null
     val showTransferLayer=trackNoticeObstacles || PortForwards.conflict!=null
+    val liquidOverlayBackdrop=rememberPaneControlBackdrop(carouselBlocks.isNotEmpty() &&
+        (trackNoticeObstacles || undoClose!=null || showConnectionNotice || ownerBackdrop ||
+            showSinglePaneActions || floating.isNotEmpty()),Color(palette.background))
     CompositionLocalProvider(
         LocalWorkspaceNoticeObstacles provides noticeObstacles.takeIf {trackNoticeObstacles},
         LocalKeyboardPopupBackdrop provides keyboardPopupBackdrop,
+        LocalWorkspaceLiquidBackdrop provides liquidOverlayBackdrop,
     ) {
     SidebarWorkspace(sidebarSide,sidebarDrawerVisible,{sidebarOpen=false},drawer=tabRail) {
     Surface(Modifier.fillMaxSize().then(if(captureTabMenu || captureKeyboardPopup || (palette.dark && model.glassEffects && workspaceBackdrop)) Modifier.captureHaze(workspaceHaze) else Modifier)
@@ -925,10 +928,13 @@ private val settingsSections=SettingsCategory.entries.map {category->
                             onMinimizeFloating=::minimizeFloating,onDockFloating={dockFloatingPane=it},
                             onClosePane={id->blocks.firstOrNull {it.id==id}?.let {closeTarget=closePaneTarget(it)}},
                             floatingMotion=floatingMotion,tabOutlineOpacity={tabFade.value},typography=model.terminalTypography,
+                            overlayLayer=liquidOverlayBackdrop,
                         )
                         else LiveTerminal(client,carouselBlocks,chosen,liveBlock,state.programs,controlled,fontSize,
                             client::type,client::scroll,client::wheel,client::takeControl,client::scrollToBottom,client::resize,::openPane,{pushDrawer(WorkspaceDrawer.PANES)},onView,
-                            Modifier.fillMaxSize().then(terminalReveal),floatingDock=floating.isNotEmpty(),paneLayout=window?.layout.orEmpty(),titles=state.titles,directories=state.directories,
+                            Modifier.fillMaxSize().then(terminalReveal)
+                                .then(if(liquidOverlayBackdrop!=null) Modifier.layerBackdrop(liquidOverlayBackdrop) else Modifier),
+                            floatingDock=floating.isNotEmpty(),paneLayout=window?.layout.orEmpty(),titles=state.titles,directories=state.directories,
                             hazeState=terminalHaze,captureBackdrop=captureTerminal,onImage=imageCommit,onPaste=::pasteClipboard,imeEnterSubmits=model.enterSubmits,
                             keyboardChrome={if(model.toolbarWithKeyboardOnly) toolbarHeight[0] else 0},
                             headerHeightSaved=currentHeaderSavings,fitToKeyboard=fitKeyboardViewport,
@@ -1075,8 +1081,8 @@ private val settingsSections=SettingsCategory.entries.map {category->
                 if(drawer==WorkspaceDrawer.ALERTS) BackgroundAlertsDialog(model,hazeState=workspaceHaze) {onBack()}
                 if(drawer==WorkspaceDrawer.APPEARANCE) AppearanceSheet(model.appearance,model.themes,model.theme(false),model.theme(true),
                     model::changeAppearance,model::chooseTheme,hazeState=workspaceHaze,glassEffects=model.glassEffects,
-                    onGlassEffects=model::changeGlassEffects,overlayGlassPresets=model.overlayGlassPresets,
-                    onOverlayGlassPreset=model::changeOverlayGlassPreset,fontSizes=model.fontSizes,onFontSize=model::changeFontSize,
+                    onGlassEffects=model::changeGlassEffects,overlayGlassLevels=model.overlayGlassLevels,
+                    onOverlayGlassLevel=model::changeOverlayGlassLevel,fontSizes=model.fontSizes,onFontSize=model::changeFontSize,
                     typography=model.terminalTypography,onTypography=model::changeTerminalTypography,
                     terminalFonts=model.terminalFonts,onImportFont=model::addTerminalFont,
                     appZoomLevels=model.appZoomLevels,onAppZoom=model::changeAppZoom,currentWidth=tabWidth.first) {onBack()}

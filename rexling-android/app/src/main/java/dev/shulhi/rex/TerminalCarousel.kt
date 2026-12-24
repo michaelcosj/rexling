@@ -42,6 +42,8 @@ import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import dev.chrisbanes.haze.HazeState
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.Backdrop
 
 internal class PaneSwipeBackdrop(val side: TabBarPosition) {
     var railWidth by mutableIntStateOf(0)
@@ -152,6 +154,8 @@ internal class PaneSwipeBackdrop(val side: TabBarPosition) {
             minimizing?.carouselPane?.let {it to 0},
         )
         val motion=dragging || settling
+        val showLatestButton=showScrollToLatest && !motion && minimizing==null
+        val controlBackdrop=rememberPaneControlBackdrop(showProgramIndicator || showLatestButton || showSwitch,Color(palette.background))
         val railExtension=if(motion && swipeBackdrop!=null) Modifier.layout {measurable,constraints->
             // Give the haze source room behind the rail and report the original viewport width.
             val inset=swipeBackdrop.railWidth
@@ -168,7 +172,9 @@ internal class PaneSwipeBackdrop(val side: TabBarPosition) {
             }
         } else Modifier
         Box(Modifier.fillMaxSize().then(railExtension)
-            .then(if(showSwitch || showProgramIndicator || showScrollToLatest || captureBackdrop || (motion && swipeBackdrop!=null)) Modifier.captureHaze(haze) else Modifier)
+            .then(if(showSwitch || captureBackdrop || (motion && swipeBackdrop!=null) ||
+                (controlBackdrop==null && (showProgramIndicator || showLatestButton))) Modifier.captureHaze(haze) else Modifier)
+            .then(if(controlBackdrop!=null) Modifier.layerBackdrop(controlBackdrop) else Modifier)
             .clipToBounds().then(pageInset)) {
         for((block,offset) in mountedPages) {
             val outgoing=minimizing?.takeIf {it.id==block.id}
@@ -287,12 +293,13 @@ internal class PaneSwipeBackdrop(val side: TabBarPosition) {
                         }
                         ProgramPanePositionIndicator(index,blocks,programs,haze,
                             modifier=Modifier.align(if(keyboardOpen) Alignment.TopCenter else Alignment.Center)
-                                .offset {IntOffset(0,rebound.value.roundToInt())}.then(indicatorControl),offset={-drag/stride})
+                                .offset {IntOffset(0,rebound.value.roundToInt())}.then(indicatorControl),
+                            backdrop=controlBackdrop,offset={-drag/stride})
                     }
                 }
             }
         }
-        if(showScrollToLatest && !motion && minimizing==null) {
+        if(showLatestButton) {
             val edge=8.dp
             val hasRoomBesideIndicator=maxWidth>=programIndicatorWidth(blocks.size)+(scrollToLatestHitSize+edge*2)*2
             val alignWithIndicator=showProgramIndicator && hasRoomBesideIndicator && bottomControlsInset==0.dp
@@ -305,7 +312,7 @@ internal class PaneSwipeBackdrop(val side: TabBarPosition) {
             val latestOffset=if(alignWithIndicator) latestGlassInset-indicatorBottomInset else 0.dp
             ScrollToLatestButton(haze,Modifier.align(Alignment.BottomEnd)
                 .padding(end=edge,bottom=latestBottomInset+bottomOverlayInset),
-                launchDestination=visualId==liveBlock,visualOffset=latestOffset,onClick=onBottom)
+                launchDestination=visualId==liveBlock,visualOffset=latestOffset,backdrop=controlBackdrop,onClick=onBottom)
         }
         if(showSwitch) {
             val block=blocks[candidate]
@@ -314,18 +321,23 @@ internal class PaneSwipeBackdrop(val side: TabBarPosition) {
                 .widthIn(max=(maxWidth-32.dp).coerceIn(80.dp,240.dp))
                 .semantics {contentDescription="Pane switch indicator";stateDescription=block.id},
                 horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(4.dp)) {
-                if(hasMinimap) PaneSwitchMinimap(switchLayout,block.id,Modifier.size(74.dp,48.dp),hazeState=haze)
+                if(hasMinimap) PaneSwitchMinimap(switchLayout,block.id,Modifier.size(74.dp,48.dp),hazeState=haze,backdrop=controlBackdrop)
                 PaneSwitchCaption(haze,program,program.paneTitle(block.label,titles[block.id].orEmpty()),
-                    directories[block.id].orEmpty())
+                    directories[block.id].orEmpty(),backdrop=controlBackdrop)
             }
         }
     }
 }
 
-@Composable internal fun PaneSwitchCaption(haze: HazeState,program: ProgramIdentity,title: String,directory: String) {
+@Composable internal fun PaneSwitchCaption(
+    haze: HazeState,program: ProgramIdentity,title: String,directory: String,
+    backdrop: Backdrop?=LocalWorkspaceLiquidBackdrop.current,
+) {
     val colors=MaterialTheme.colorScheme
     val darkBadge=colors.surface.luminance()<.45f
-    Row(Modifier.noticeGlass(haze,CircleShape,blur=18.dp,tintOpacity=.56f,lightOutline=true)
+    val glass=if(backdrop==null) Modifier.noticeGlass(haze,CircleShape,blur=18.dp,tintOpacity=.56f,lightOutline=true)
+        else Modifier.paneControlGlass(haze,backdrop,readable=true)
+    Row(glass
         .semantics {contentDescription="Pane switch caption"}.padding(horizontal=12.dp,vertical=4.dp),
         verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(9.dp)) {
         PaneProgramTile(program,Modifier.size(22.dp,18.dp),false,0f)

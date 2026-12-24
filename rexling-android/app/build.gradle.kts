@@ -75,6 +75,7 @@ dependencies {
     implementation("dev.chrisbanes.haze:haze:$hazeVersion")
     implementation("dev.chrisbanes.haze:haze-glass:$hazeVersion")
     implementation("dev.chrisbanes.haze:haze-blur:$hazeVersion")
+    implementation("io.github.kyant0:backdrop:2.0.1")
     implementation("com.journeyapps:zxing-android-embedded:4.3.0")
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.foundation:foundation")

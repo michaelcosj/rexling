@@ -6,6 +6,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.foundation.shape.RoundedCornerShape
 import dev.chrisbanes.haze.HazeState
+import com.kyant.backdrop.Backdrop
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -19,12 +20,15 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 
 /** Read-only map of the same server geometry shown in the pane drawer. */
-@Composable internal fun PaneSwitchMinimap(layout: List<PanePlacement>,active: String,modifier: Modifier=Modifier,hazeState: HazeState?=null) {
+@Composable internal fun PaneSwitchMinimap(
+    layout: List<PanePlacement>,active: String,modifier: Modifier=Modifier,hazeState: HazeState?=null,
+    backdrop: Backdrop?=null,
+) {
     val localHaze=remember {HazeState()}
     val haze=hazeState ?: localHaze
     val dark=MaterialTheme.colorScheme.surface.luminance()<.45f
     PanePositionMap(layout,active,
-        modifier.paneIndicatorGlass(haze,RoundedCornerShape(5.dp),lightOutline=true)
+        modifier.paneControlGlass(haze,backdrop,RoundedCornerShape(5.dp))
             .semantics {contentDescription="Pane switch layout";stateDescription=active},
         highContrast=dark, showOutline=false)
 }
