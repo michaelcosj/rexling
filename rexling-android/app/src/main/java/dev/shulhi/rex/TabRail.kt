@@ -258,7 +258,7 @@ private fun Modifier.sidebarTabSelection(
                 // Grouped tabs place the marker farther from the edge of the pill.
                 lens((markerCenter+1.dp).toPx(),12.dp.toPx())
             },
-            highlight={Highlight.Default.copy(width=.5.dp,alpha=if(dark) .45f else .60f)},
+            highlight=if(dark) {{Highlight.Default.copy(width=.5.dp,alpha=.45f)}} else null,
             shadow={Shadow(radius=4.dp,color=Color.Black.copy(alpha=if(dark) .18f else .10f))},
             onDrawBackdrop={drawBackdrop->
                 drawBackdrop()
@@ -905,7 +905,7 @@ private fun Modifier.sidebarOverflowFade(list: LazyListState,hasPinnedAddButton:
                             blur((if(darkRail) 8.dp else 7.dp).toPx())
                             lens(10.dp.toPx(),17.dp.toPx())
                         },
-                        highlight={Highlight.Default.copy(width=.65.dp,alpha=if(darkRail) .58f else .85f)},
+                        highlight=if(darkRail) {{Highlight.Default.copy(width=.65.dp,alpha=.58f)}} else null,
                         shadow={Shadow(radius=5.dp,color=Color.Black.copy(alpha=if(darkRail) .25f else .14f))},
                         onDrawSurface={
                             val tint=if(darkRail) glassTint else lerp(scheme.surface,Color.White,.75f)

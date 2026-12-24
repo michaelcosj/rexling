@@ -108,7 +108,7 @@ internal data class OverlayGlassLevels(
             val displacement=minOf((if(readable) 18.dp else 26.dp).toPx(),size.minDimension)
             lens(height,displacement,depthEffect=true)
         },
-        highlight={Highlight.Default.copy(width=.55.dp,alpha=if(dark) .50f else .76f)},
+        highlight=if(dark) {{Highlight.Default.copy(width=.55.dp,alpha=.50f)}} else null,
         shadow=if(standaloneShadow) {{Shadow(radius=4.dp,color=Color.Black.copy(alpha=shadowAlpha))}} else null,
         onDrawSurface={drawRect(fill.copy(alpha=opacity))},
     )

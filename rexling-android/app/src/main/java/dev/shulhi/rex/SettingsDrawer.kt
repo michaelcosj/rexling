@@ -59,7 +59,6 @@ import androidx.core.view.WindowCompat
 import com.kyant.backdrop.drawBackdrop
 import com.kyant.backdrop.effects.blur
 import com.kyant.backdrop.effects.lens
-import com.kyant.backdrop.highlight.Highlight
 import com.kyant.backdrop.shadow.Shadow
 import dev.chrisbanes.haze.HazeState
 
@@ -111,7 +110,7 @@ internal val LocalSettingsHeaderInset=staticCompositionLocalOf {0.dp}
                 blur(18.dp.toPx())
                 lens(8.dp.toPx(),12.dp.toPx(),depthEffect=true)
             },
-            highlight={Highlight.Default.copy(width=.65.dp,alpha=.74f)},
+            highlight=null,
             shadow={Shadow(radius=8.dp,color=Color.Black.copy(alpha=.14f))},
             onDrawSurface={drawRect(surfaceColor.copy(alpha=.76f))},
         )
