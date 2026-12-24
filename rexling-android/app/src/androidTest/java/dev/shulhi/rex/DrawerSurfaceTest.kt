@@ -13,6 +13,7 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.filters.SdkSuppress
 import dev.chrisbanes.haze.HazeState
 import org.json.JSONObject
 import org.junit.Assert.*
@@ -23,6 +24,40 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class DrawerSurfaceTest {
     @get:Rule val ui=createComposeRule()
+
+    @Test @SdkSuppress(minSdkVersion=33)
+    fun lightDrawerUsesBackdropWithoutRequiringAHazeSource() {
+        val backdropColor=mutableStateOf(Color.Blue)
+        val glassEnabled=mutableStateOf(true)
+        val theme=ThemeCatalog.defaults[1]
+        ui.setContent {RexTheme(false,theme) {
+            val backdrop=checkNotNull(rememberWindowLiquidBackdrop())
+            CompositionLocalProvider(LocalDrawerLiquidBackdrop provides backdrop,LocalGlassEffects provides glassEnabled.value) {
+                Box(Modifier.fillMaxSize()) {
+                    Canvas(Modifier.matchParentSize().then(if(backdrop.visibleSurfaces>0) backdrop.source() else Modifier)) {
+                        drawRect(backdropColor.value)
+                    }
+                    SettingsDrawer("Remote hosts","Close remote hosts",{}) {
+                        Spacer(Modifier.height(52.dp))
+                    }
+                }
+            }
+        }}
+        val drawer=ui.onNodeWithTag("Drawer surface").assertIsDisplayed()
+        fun sample(): Color {
+            val pixels=drawer.captureToImage().toPixelMap()
+            return pixels[pixels.width/4,pixels.height-8]
+        }
+        val blue=sample()
+        assertTrue("The light frost should show a softened blue backdrop: $blue",
+            blue.blue>blue.green+.10f && blue.green>.55f)
+        ui.runOnIdle {backdropColor.value=Color.Green}
+        val green=sample()
+        assertTrue("The drawer should pick up changes in the workspace: $green",green.green>green.blue+.10f)
+        ui.runOnIdle {glassEnabled.value=false}
+        assertEquals(rexColorScheme(false,theme.ui).surface.toArgb(),sample().toArgb())
+    }
+
     @Test fun drawersUseAnOpaqueLightSurfaceAndFrostedDarkGlass() {
         val choice=mutableIntStateOf(-1);val dark=mutableStateOf(false);val green=mutableStateOf(false)
         val server=ServerProfile.create("Test Mac","https://fixture.example","mac")

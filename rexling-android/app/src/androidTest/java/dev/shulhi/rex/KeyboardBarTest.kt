@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
@@ -33,6 +34,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupProperties
 import android.graphics.Bitmap
 import android.graphics.Rect
 import android.os.SystemClock
@@ -284,7 +287,9 @@ class KeyboardBarTest {
         val opening=listOf(72,160,248).map {inset->
             ui.runOnIdle {keyboardBottom=inset}
             val pixels=toolbarPixels()
-            assertEquals(pixels[0,0],pixels[0,pixels.height-1])
+            // Gboard's edge compensation affects only the bottom 6 dp.
+            val aboveKeyboardEdge=pixels.height-with(ui.density) {7.dp.roundToPx()}
+            assertEquals(pixels[0,0],pixels[0,aboveKeyboardEdge])
             pixels[0,0]
         }
         assertEquals(opening.size,opening.distinct().size)
@@ -316,6 +321,55 @@ class KeyboardBarTest {
         assertEquals(appSurface,toolbarColor())
         ui.runOnIdle {enabled=false;keyboardBottom=320;keyboardTarget=320}
         assertEquals(appSurface,toolbarColor())
+    }
+
+    @Test fun keyboardPopupFollowsAppThemeWhenTheToolbarMatchesALightKeyboard() {
+        assumeTrue(Build.VERSION.SDK_INT>=Build.VERSION_CODES.S)
+        var dark by mutableStateOf(false)
+        var appSurface=Color.Unspecified
+        var appInk=Color.Unspecified
+        var popupInk=Color.Unspecified
+        var toolbarSurface=Color.Unspecified
+        ui.setContent {
+            val configuration=Configuration(LocalConfiguration.current).apply {
+                uiMode=(uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or Configuration.UI_MODE_NIGHT_NO
+            }
+            CompositionLocalProvider(LocalConfiguration provides configuration,LocalGlassEffects provides false) {
+                RexTheme(dark,ThemeCatalog.defaults[if(dark) 0 else 1]) {
+                    val colors=MaterialTheme.colorScheme
+                    SideEffect {appSurface=colors.surface;appInk=colors.onSurface}
+                    val openKeyboard=WindowInsets(bottom=320)
+                    KeyboardToolbarTheme(true,ime=openKeyboard,source=openKeyboard,target=openKeyboard,
+                        navigation=WindowInsets(bottom=24)) {
+                        val surface=MaterialTheme.colorScheme.surface
+                        SideEffect {toolbarSurface=surface}
+                        Box(Modifier.size(240.dp,160.dp)) {
+                            Popup(properties=PopupProperties(focusable=false)) {
+                                KeyboardPopupPanel(Modifier.size(120.dp,60.dp).testTag("Keyboard popup theme")) {
+                                    val ink=LocalContentColor.current
+                                    SideEffect {popupInk=ink}
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        fun popupSurface(): Color {
+            val pixels=ui.onNodeWithTag("Keyboard popup theme").captureToImage().toPixelMap()
+            return pixels[pixels.width/2,pixels.height/2]
+        }
+        val lightPopup=popupSurface()
+        assertEquals(appSurface,lightPopup)
+        val keyboard=ui.runOnIdle {dark=true;toolbarSurface}
+        val darkPopup=popupSurface()
+        assertNotEquals(lightPopup,darkPopup)
+        assertEquals(appSurface,darkPopup)
+        ui.runOnIdle {
+            assertEquals(keyboard,toolbarSurface)
+            assertNotEquals(toolbarSurface,appSurface)
+            assertEquals(appInk,popupInk)
+        }
     }
 
     @Test fun swipeRightRevealsChevronBeforeEscapeAndClosingRestoresTheRow() {

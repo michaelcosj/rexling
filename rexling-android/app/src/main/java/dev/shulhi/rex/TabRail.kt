@@ -164,7 +164,7 @@ private val LocalSidebarMoving=compositionLocalOf {false}
 
 /** Compact windows put the expanded rail over a visually receding, full-size workspace. */
 @Composable internal fun SidebarWorkspace(side: TabBarPosition,open: Boolean,onClose: ()->Unit,
-    drawer: @Composable (Dp,HazeState)->Unit,content: @Composable ()->Unit) {
+    drawer: @Composable (Dp,HazeState)->Unit,backdropSource: Modifier=Modifier,content: @Composable ()->Unit) {
     val transition=updateTransition(open,label="Sidebar drawer")
     val progress=transition.animateFloat(transitionSpec={tween(260)},label="Sidebar reveal") {if(it) 1f else 0f}
     val moving=transition.currentState!=open || transition.isRunning
@@ -176,7 +176,8 @@ private val LocalSidebarMoving=compositionLocalOf {false}
     val scheme=MaterialTheme.colorScheme
     val captureSelection=LocalGlassEffects.current && !moving
     BackHandler(enabled=open,onBack=onClose)
-    BoxWithConstraints(Modifier.fillMaxSize().clipToBounds().background(if(visible) scheme.surfaceVariant else scheme.background)) {
+    BoxWithConstraints(Modifier.fillMaxSize().then(backdropSource).clipToBounds()
+        .background(if(visible) scheme.surfaceVariant else scheme.background)) {
         Box(Modifier.fillMaxSize().graphicsLayer {
             val amount=progress.value
             scaleX=1f-.075f*amount

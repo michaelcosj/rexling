@@ -26,7 +26,10 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.graphicsLayer
@@ -139,7 +142,7 @@ internal fun neovimWheelAnchorRange(pane: Rect,window: Rect,diameter: Float,edge
 }
 
 @Composable internal fun NeovimRadialShortcutButton(items: List<NeovimShortcut>,target: String,enabled: Boolean,
-    onChoose: (NeovimShortcut,String)->Unit,modifier: Modifier,position: Offset,onPosition: (Offset)->Unit,bottomInset: Dp,effect: NeovimShortcutEffect,hapticsEnabled: Boolean,hazeState: HazeState?=null,onExpandedChange: (Boolean)->Unit={}) {
+    onChoose: (NeovimShortcut,String)->Unit,modifier: Modifier,position: Offset,onPosition: (Offset)->Unit,bottomInset: Dp,effect: NeovimShortcutEffect,hapticsEnabled: Boolean,hazeState: HazeState?=null,onExpandedChange: (Boolean)->Unit={},popupBackdrop: WindowLiquidBackdrop?=null) {
     val notifyBackdrop by rememberUpdatedState(onExpandedChange)
     val localHaze=remember {HazeState()}
     val haze=hazeState ?: localHaze
@@ -238,14 +241,14 @@ internal fun neovimWheelAnchorRange(pane: Rect,window: Rect,diameter: Float,edge
                 }}
                 Popup(popupPositionProvider=provider,onDismissRequest={},
                     properties=PopupProperties(focusable=false,dismissOnClickOutside=false,dismissOnBackPress=false,clippingEnabled=false)) {
-                    NeovimShortcutWheel(wheel,width,effect,reveal,tick,haze) {item->latestChoose(item,target)}
+                    NeovimShortcutWheel(wheel,width,effect,reveal,tick,haze,capturePopupLiquidBackdrop(popupBackdrop)) {item->latestChoose(item,target)}
                 }
             }
         }
     }
 }
 
-@Composable private fun NeovimShortcutWheel(wheel: NeovimWheelState,width: Dp,effect: NeovimShortcutEffect,reveal: State<Float>,onTick: ()->Unit,haze: HazeState,onChoose: (NeovimShortcut)->Unit) {
+@Composable private fun NeovimShortcutWheel(wheel: NeovimWheelState,width: Dp,effect: NeovimShortcutEffect,reveal: State<Float>,onTick: ()->Unit,haze: HazeState,backdrop: WindowLiquidBackdrop?,onChoose: (NeovimShortcut)->Unit) {
     val choose by rememberUpdatedState(onChoose)
     val config=LocalViewConfiguration.current
     val pageThreshold=with(LocalDensity.current) {28.dp.toPx()}
@@ -255,6 +258,12 @@ internal fun neovimWheelAnchorRange(pane: Rect,window: Rect,diameter: Float,edge
     val accent=MaterialTheme.colorScheme.primary
     val visible=wheel.visible
     val centerSize=width*.42f
+    val tint=Color(0xff171a20)
+    val wheelGlass=if(backdrop!=null) Modifier.paneControlGlass(haze,backdrop,CircleShape,
+        tint=tint,readable=true,standaloneShadow=false,frostLevel=100) else Modifier
+    val hubGlass=if(backdrop!=null) wheelGlass
+        else Modifier.paneFrost(haze,CircleShape,darkSurface=true,edge=false,darkOutline=false)
+    val maskPaint=remember {Paint().apply {blendMode=BlendMode.DstIn}}
     Box(Modifier.size(width).onGloballyPositioned {wheel.bounds=Rect(it.localToScreen(Offset.Zero),Size(it.size.width.toFloat(),it.size.height.toFloat()))}
         .semantics {contentDescription="Neovim shortcut menu";stateDescription=if(!wheel.open) "Closing" else if(wheel.group.isEmpty()) "Shortcuts" else "Group ${wheel.group}"}) {
         Box(Modifier.fillMaxSize().systemGestureExclusion().semantics {
@@ -294,7 +303,23 @@ internal fun neovimWheelAnchorRange(pane: Rect,window: Rect,diameter: Float,edge
                 } finally {wheel.highlighted=-1}
             }
         }) {
-            repeat(wheel.slots) {index->
+            if(backdrop!=null) {
+                // Render the glass once, then reveal it through the animated sector paths.
+                Box(Modifier.fillMaxSize().graphicsLayer {compositingStrategy=CompositingStrategy.Offscreen}
+                    .drawWithContent {
+                        drawContent()
+                        val canvas=drawContext.canvas
+                        canvas.saveLayer(Rect(Offset.Zero,size),maskPaint)
+                        repeat(wheel.slots) {index->
+                            val progress=neovimWheelEffectProgress(effect,reveal.value,index,wheel.slots)
+                            if(progress>0f) {
+                                val outline=WheelFrostSector(index,wheel.slots,effect,progress).createOutline(size,layoutDirection,this)
+                                drawPath(outline.path,Color.Black.copy(alpha=(progress*3f).coerceIn(0f,1f)))
+                            }
+                        }
+                        canvas.restore()
+                    }.then(wheelGlass))
+            } else repeat(wheel.slots) {index->
                 val progress=neovimWheelEffectProgress(effect,reveal.value,index,wheel.slots)
                 if(progress>0f) {
                     val shape=remember(index,wheel.slots,effect,progress) {WheelFrostSector(index,wheel.slots,effect,progress)}
@@ -369,7 +394,7 @@ internal fun neovimWheelAnchorRange(pane: Rect,window: Rect,diameter: Float,edge
                 }
             }
             Box(Modifier.align(Alignment.Center).size(centerSize).graphicsLayer {alpha=(reveal.value*6f).coerceIn(0f,1f)}
-                .paneFrost(haze,CircleShape,darkSurface=true,edge=false,darkOutline=false))
+                .then(hubGlass))
             Canvas(Modifier.fillMaxSize()) {
                 val hubRadius=size.minDimension*.21f
                 val hubOpacity=(reveal.value*6f).coerceIn(0f,1f)
@@ -399,7 +424,7 @@ internal fun neovimWheelAnchorRange(pane: Rect,window: Rect,diameter: Float,edge
 }
 
 private class WheelFrostSector(val index: Int,val slots: Int,val effect: NeovimShortcutEffect,val progress: Float): Shape {
-    override fun createOutline(size: Size,layoutDirection: LayoutDirection,density: Density): Outline {
+    override fun createOutline(size: Size,layoutDirection: LayoutDirection,density: Density): Outline.Generic {
         val center=Offset(size.width/2,size.height/2)
         val outer=size.minDimension/2-with(density) {1.dp.toPx()};val inner=size.minDimension*.23f
         val step=360f/slots;val start=-90f-step/2+index*step

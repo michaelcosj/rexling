@@ -1,6 +1,7 @@
 package dev.shulhi.rex
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
@@ -26,7 +27,6 @@ import android.accessibilityservice.AccessibilityServiceInfo
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import java.io.File
-import dev.chrisbanes.haze.hazeSource
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -40,18 +40,19 @@ class NeovimShortcutUiTest {
     @get:Rule val ui=createComposeRule()
     @Test fun wheelSamplesTheLiveBackdropAndReleasesCaptureWhenClosed() {
         val backdrop=mutableStateOf(androidx.compose.ui.graphics.Color.Red)
-        var capturing=false
+        lateinit var liquid: WindowLiquidBackdrop
         ui.setContent {MaterialTheme {
-            val haze=remember {dev.chrisbanes.haze.HazeState()}
+            liquid=checkNotNull(rememberWindowLiquidBackdrop())
             Box(Modifier.fillMaxSize()) {
-                androidx.compose.foundation.Canvas(Modifier.fillMaxSize().hazeSource(haze)) {drawRect(backdrop.value)}
+                val source=if(liquid.visibleSurfaces>0) liquid.source() else Modifier
+                androidx.compose.foundation.Canvas(Modifier.fillMaxSize().then(source)) {drawRect(backdrop.value)}
                 NeovimShortcutButton(NeovimShortcuts.defaults,"one",true,{_,_->},{},
                     layout=NeovimShortcutLayout.CIRCULAR,effect=NeovimShortcutEffect.NONE,
-                    position=Offset(.5f,.5f),hazeState=haze,onExpandedChange={capturing=it})
+                    position=Offset(.5f,.5f),popupBackdrop=liquid)
             }
         }}
         ui.onNodeWithContentDescription("Neovim shortcuts").performClick()
-        ui.runOnIdle {assertTrue(capturing)}
+        ui.runOnIdle {assertEquals(1,liquid.visibleSurfaces)}
         val bounds=nativeBounds("Neovim shortcut menu")
         fun pixel(x: Float,y: Float): Int {
             ui.waitForIdle();SystemClock.sleep(100)
@@ -70,7 +71,7 @@ class NeovimShortcutUiTest {
         File(InstrumentationRegistry.getInstrumentation().targetContext.cacheDir,"neovim-wheel-frost.png").outputStream().use {shot.compress(Bitmap.CompressFormat.PNG,100,it)}
         shot.recycle()
         ui.onNodeWithContentDescription("Close Neovim shortcuts").performClick()
-        ui.runOnIdle {assertFalse(capturing)}
+        ui.runOnIdle {assertEquals(0,liquid.visibleSurfaces)}
     }
     @Test fun menuSelectsNamedKeysForItsCapturedPaneAndCanOpenCustomization() {
         val sent=mutableListOf<Pair<NeovimShortcut,String>>()
@@ -208,7 +209,12 @@ class NeovimShortcutUiTest {
         val items=ungrouped+(7..36).map {NeovimShortcut("Action $it",":echo $it")}
         val selected=mutableListOf<NeovimShortcut>()
         ui.setContent {RexTheme(dark.value,ThemeCatalog.defaults[if(dark.value) 0 else 1]) {
-            NeovimShortcutButton(items,"one",true,{item,_->selected+=item},{})
+            val liquid=checkNotNull(rememberWindowLiquidBackdrop())
+            Box(Modifier.fillMaxSize()) {
+                val source=if(liquid.visibleSurfaces>0) liquid.source() else Modifier
+                Box(Modifier.fillMaxSize().then(source).background(MaterialTheme.colorScheme.surface))
+                NeovimShortcutButton(items,"one",true,{item,_->selected+=item},{},popupBackdrop=liquid)
+            }
         }}
         captureMenu("button","Neovim shortcuts")
         ui.onNodeWithContentDescription("Neovim shortcuts").performClick()

@@ -19,6 +19,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
@@ -55,12 +56,18 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.view.WindowCompat
+import com.kyant.backdrop.drawBackdrop
+import com.kyant.backdrop.effects.blur
+import com.kyant.backdrop.effects.lens
+import com.kyant.backdrop.highlight.Highlight
+import com.kyant.backdrop.shadow.Shadow
 import dev.chrisbanes.haze.HazeState
 
 private class DrawerPull(val start: ()->Unit,val move: (Float)->Unit,val finish: (Boolean)->Unit)
 private val LocalDrawerPull=staticCompositionLocalOf<DrawerPull?> {null}
 internal val LocalNestedDrawer=staticCompositionLocalOf {false}
 internal val LocalDrawerDismiss=staticCompositionLocalOf<(() -> Unit)?> {null}
+internal val LocalDrawerLiquidBackdrop=staticCompositionLocalOf<WindowLiquidBackdrop?> {null}
 internal val LocalFullPageSettings=staticCompositionLocalOf {false}
 private val LocalWideSettingsPage=staticCompositionLocalOf<Boolean?> {null}
 private val LocalSettingsPageBackdrop=staticCompositionLocalOf<Color?> {null}
@@ -89,11 +96,29 @@ internal val LocalSettingsHeaderInset=staticCompositionLocalOf {0.dp}
     hazeState: HazeState?=null,
     content: @Composable ColumnScope.(() -> Unit)->Unit) {
     val shape=BottomSheetDefaults.ExpandedShape
-    // Build against the host window before entering the dialog.
-    val surface=if(hazeState!=null && LocalGlassEffects.current && MaterialTheme.colorScheme.surface.luminance()<.45f) {
-        Modifier.paneFrost(hazeState,shape,edge=false,tint=lerp(surfaceColor,Color.Black,.15f),
-            opacity=.70f,blur=24.dp)
-    } else Modifier.clip(shape).background(surfaceColor)
+    val dark=MaterialTheme.colorScheme.surface.luminance()<.45f
+    val glassEnabled=LocalGlassEffects.current && !LocalThemeTransition.current
+    val liquid=LocalDrawerLiquidBackdrop.current.takeIf {glassEnabled && !dark}
+    if(liquid!=null) DisposableEffect(liquid) {
+        liquid.visibleSurfaces++
+        onDispose {liquid.visibleSurfaces--}
+    }
+    // Sample the host workspace, which is drawn in a different window.
+    val surface=when {
+        liquid!=null -> Modifier.background(surfaceColor,shape).drawBackdrop(
+            backdrop=liquid,shape={shape},
+            effects={
+                blur(18.dp.toPx())
+                lens(8.dp.toPx(),12.dp.toPx(),depthEffect=true)
+            },
+            highlight={Highlight.Default.copy(width=.65.dp,alpha=.74f)},
+            shadow={Shadow(radius=8.dp,color=Color.Black.copy(alpha=.14f))},
+            onDrawSurface={drawRect(surfaceColor.copy(alpha=.76f))},
+        )
+        hazeState!=null && glassEnabled && dark -> Modifier.paneFrost(hazeState,shape,edge=false,
+            tint=lerp(surfaceColor,Color.Black,.15f),opacity=.70f,blur=24.dp)
+        else -> Modifier.clip(shape).background(surfaceColor)
+    }
     val close by rememberUpdatedState(onClose)
     var closing by remember {mutableStateOf(false)}
     var entered by remember {mutableStateOf(!animated)}

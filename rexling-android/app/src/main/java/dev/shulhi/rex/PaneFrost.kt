@@ -87,13 +87,14 @@ internal data class OverlayGlassLevels(
 @Composable internal fun Modifier.paneControlGlass(
     haze: HazeState,backdrop: Backdrop?,shape: Shape=CircleShape,tint: Color?=null,
     readable: Boolean=false,standaloneShadow: Boolean=true,minimumTint: Float=0f,
+    frostLevel: Int=LocalOverlayGlassLevel.current,
 ): Modifier {
     val rounded=shape as? RoundedCornerShape
     if(backdrop==null || rounded==null) return noticeGlass(haze,shape,tint=tint,frosted=readable,
-        standaloneShadow=standaloneShadow,lightOutline=true,minimumTint=minimumTint)
+        standaloneShadow=standaloneShadow,lightOutline=true,minimumTint=minimumTint,frostLevel=frostLevel)
     val surface=MaterialTheme.colorScheme.surface
     val dark=surface.luminance()<.45f
-    val frost=LocalOverlayGlassLevel.current/100f
+    val frost=frostLevel/100f
     val fill=tint ?: lerp(surface,Color.White,if(dark) .12f else .64f)
     val opacity=(if(readable) .20f+.58f*frost else .04f+.52f*frost).coerceAtLeast(minimumTint)
     val blurRadius=(if(readable) 9.dp else 5.dp)*frost
@@ -274,11 +275,11 @@ private val LightSidebarClearGlass=GlassStyle.clear.then {
     haze: HazeState,shape: Shape,tint: Color?=null,frosted: Boolean=false,
     blur: Dp=if(frosted) 24.dp else 3.dp,tintOpacity: Float?=if(frosted) .82f else null,
     standaloneShadow: Boolean=true,lightOutline: Boolean=false,
-    minimumTint: Float=0f,
+    minimumTint: Float=0f,frostLevel: Int=LocalOverlayGlassLevel.current,
 ): Modifier {
     val surface=MaterialTheme.colorScheme.surface
     val dark=surface.luminance()<.45f
-    val frost=LocalOverlayGlassLevel.current/100f
+    val frost=frostLevel/100f
     val clearTint=if(frosted) .20f else .04f
     val fullTint=tintOpacity ?: if(dark) .34f else .27f
     val opacity=(clearTint+(fullTint-clearTint)*frost).coerceAtLeast(minimumTint)

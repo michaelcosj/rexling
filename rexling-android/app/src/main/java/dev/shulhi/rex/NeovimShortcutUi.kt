@@ -43,13 +43,13 @@ import androidx.compose.ui.window.PopupProperties
 import kotlin.math.roundToInt
 
 @Composable internal fun NeovimShortcutButton(items: List<NeovimShortcut>,target: String,enabled: Boolean,onChoose: (NeovimShortcut,String)->Unit,onCustomize: ()->Unit,modifier: Modifier=Modifier,
-    position: Offset=Offset(0f,1f),onPosition: (Offset)->Unit={},bottomInset: Dp=10.dp,layout: NeovimShortcutLayout=NeovimShortcutLayout.GRID,effect: NeovimShortcutEffect=NeovimShortcutEffect.FAN_OUT,hapticsEnabled: Boolean=true,hazeState: HazeState?=null,onExpandedChange: (Boolean)->Unit={}) {
+    position: Offset=Offset(0f,1f),onPosition: (Offset)->Unit={},bottomInset: Dp=10.dp,layout: NeovimShortcutLayout=NeovimShortcutLayout.GRID,effect: NeovimShortcutEffect=NeovimShortcutEffect.FAN_OUT,hapticsEnabled: Boolean=true,hazeState: HazeState?=null,onExpandedChange: (Boolean)->Unit={},popupBackdrop: WindowLiquidBackdrop?=null) {
     if(layout==NeovimShortcutLayout.CAROUSEL) {
         NeovimCarouselButton(items,target,enabled,onChoose,modifier,position,onPosition,bottomInset,hapticsEnabled,hazeState,onExpandedChange)
         return
     }
     if(layout==NeovimShortcutLayout.CIRCULAR) {
-        NeovimRadialShortcutButton(items,target,enabled,onChoose,modifier,position,onPosition,bottomInset,effect,hapticsEnabled,hazeState,onExpandedChange)
+        NeovimRadialShortcutButton(items,target,enabled,onChoose,modifier,position,onPosition,bottomInset,effect,hapticsEnabled,hazeState,onExpandedChange,popupBackdrop)
         return
     }
     var open by remember(target) {mutableStateOf(false)}
@@ -87,7 +87,7 @@ import kotlin.math.roundToInt
         }
         if(open && enabled) {
             NeovimShortcutPopup(items,{onChoose(it,target)},{open=false;onCustomize()},{open=false},
-                width=popupWidth)
+                width=popupWidth,popupBackdrop=popupBackdrop)
         }
         }
     }
@@ -99,9 +99,13 @@ import kotlin.math.roundToInt
     val fill=if(active && enabled && activeColor!=null) activeColor
         else Color.Black.copy(alpha=if(!enabled) .22f else if(active) .78f else .54f)
     val ink=if(active && enabled) activeContentColor else Color.White
+    val backdrop=LocalWorkspaceLiquidBackdrop.current
+    val haze=remember {HazeState()}
+    val surface=if(backdrop!=null) Modifier.paneControlGlass(haze,backdrop,tint=fill,
+        readable=true,minimumTint=.72f,frostLevel=100)
+        else Modifier.background(fill).border(1.dp,ink.copy(alpha=.14f),CircleShape)
     Box(modifier.size(40.dp).alpha(if(active) 1f else .5f).clip(CircleShape)
-        .background(fill)
-        .border(1.dp,ink.copy(alpha=.14f),CircleShape),contentAlignment=Alignment.Center) {
+        .then(surface),contentAlignment=Alignment.Center) {
         if(close) ChromeSymbol(ChromeIcon.CLOSE,Modifier.size(18.dp),ink.copy(alpha=.8f))
         else Canvas(Modifier.size(28.dp)) {
             drawCircle(ink.copy(alpha=if(enabled) .18f else .1f),radius=size.minDimension*.46f)
@@ -112,7 +116,7 @@ import kotlin.math.roundToInt
 }
 
 /** Six cells at a time, using the same compact treatment as the Ctrl shortcut grid. */
-@Composable private fun NeovimShortcutPopup(items: List<NeovimShortcut>,onChoose: (NeovimShortcut)->Unit,onCustomize: ()->Unit,onDismiss: ()->Unit,width: Dp) {
+@Composable private fun NeovimShortcutPopup(items: List<NeovimShortcut>,onChoose: (NeovimShortcut)->Unit,onCustomize: ()->Unit,onDismiss: ()->Unit,width: Dp,popupBackdrop: WindowLiquidBackdrop?) {
     val provider=rememberSpeechBubblePositioner()
     var group by remember(items) {mutableStateOf("")}
     var rootPage by remember(items) {mutableIntStateOf(0)}
@@ -121,6 +125,11 @@ import kotlin.math.roundToInt
     val slotCount=remember(items) {maxOf(root.size,items.groupBy {it.group}.filterKeys {it.isNotEmpty()}.values.maxOfOrNull {it.size} ?: 0)}
     val rows=((minOf(slotCount,6)+1)/2).coerceAtLeast(1)
     Popup(popupPositionProvider=provider,onDismissRequest={},properties=PopupProperties(focusable=false,dismissOnClickOutside=false,dismissOnBackPress=false)) {
+        val liquid=capturePopupLiquidBackdrop(popupBackdrop)
+        val haze=remember {HazeState()}
+        val glass=liquid?.let {
+            Modifier.paneControlGlass(haze,it,RoundedCornerShape(12.dp),readable=true,standaloneShadow=false,frostLevel=100)
+        }
         key(group) {
         val entries=NeovimShortcuts.entries(items,group)
         val pages=(entries.size+5)/6
@@ -128,7 +137,7 @@ import kotlin.math.roundToInt
         val repeatBase=if(pages>1) Int.MAX_VALUE/2-(Int.MAX_VALUE/2)%pages else 0
         val initialPage=if(group.isEmpty()) rootPage.coerceAtMost((pages-1).coerceAtLeast(0)) else 0
         val pager=rememberPagerState(initialPage=repeatBase+initialPage,pageCount={if(pages>1) Int.MAX_VALUE else 1})
-        SpeechBubble(provider,Modifier.width(width).semantics {contentDescription="Neovim shortcut menu";stateDescription=if(group.isEmpty()) "Shortcuts" else "Group $group"}) {
+        SpeechBubble(provider,Modifier.width(width).semantics {contentDescription="Neovim shortcut menu";stateDescription=if(group.isEmpty()) "Shortcuts" else "Group $group"},surface=glass) {
         Column(Modifier.padding(5.dp),verticalArrangement=Arrangement.spacedBy(2.dp)) {
             if(hasGroups) Row(Modifier.fillMaxWidth().height(28.dp),verticalAlignment=Alignment.CenterVertically) {
                 if(group.isNotEmpty()) ChromeButton(ChromeIcon.LEFT,"Back to all shortcuts",modifier=Modifier.size(28.dp)) {group=""}

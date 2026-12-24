@@ -380,7 +380,8 @@ private val settingsSections=SettingsCategory.entries.map {category->
     val keyTarget=client.keyTarget()
     val terminalHaze=remember {HazeState()}
     val workspaceHaze=remember {HazeState()}
-    val keyboardPopupBackdrop=remember(workspaceHaze) {KeyboardPopupBackdrop(workspaceHaze)}
+    val windowLiquidBackdrop=rememberWindowLiquidBackdrop()
+    val keyboardPopupBackdrop=rememberKeyboardPopupBackdrop(workspaceHaze,windowLiquidBackdrop)
     val headerHaze=remember {HazeState()}
     var wheelBackdrop by remember {mutableStateOf(false)}
     var ownerBackdrop by remember {mutableStateOf(false)}
@@ -706,6 +707,7 @@ private val settingsSections=SettingsCategory.entries.map {category->
     val captureTabMenu=rememberBackdropCapture(tabMenuVisible)
     val workspaceBackdrop=rememberBackdropCapture(tabMenuVisible || routeChoice!=null || (drawer!=null && !fullPagePreferences) || model.activityVisible || dockFloatingPane!=null || closeTarget!=null || renameTab!=null || sidebarCloseTab!=null || renameSessionTarget!=null || closeSessionTarget!=null)
     val captureKeyboardPopup=rememberBackdropCapture(keyboardPopupBackdrop.visiblePanels>0)
+    val captureLiquidBackdrop=rememberBackdropCapture((windowLiquidBackdrop?.visibleSurfaces ?: 0)>0)
     val sidebarDrawerVisible=sidebarOpen && (!tabLayout.side || compactSidebar && blocks.isNotEmpty())
     val sidebarSide=if(tabLayout.side) tabLayout.position else TabBarPosition.LEFT
     if((workspaceBackdrop || sidebarDrawerVisible) && tiles!=null) DisposableEffect(client) {
@@ -800,16 +802,23 @@ private val settingsSections=SettingsCategory.entries.map {category->
     val noticeObstacles=remember {mutableStateMapOf<Any,Rect>()}
     val trackNoticeObstacles=PortForwards.linkNotice!=null || model.images.state!=null
     val showTransferLayer=trackNoticeObstacles || PortForwards.conflict!=null
+    val showNeovimShortcuts=model.neovimShortcutsEnabled && ready && chosen==liveBlock &&
+        chosen !in state.cachedPrograms && state.programs[chosen]?.kind==ProgramKind.NEOVIM && model.neovimShortcuts.isNotEmpty()
     val liquidOverlayBackdrop=rememberPaneControlBackdrop(carouselBlocks.isNotEmpty() &&
         (trackNoticeObstacles || undoClose!=null || showConnectionNotice || ownerBackdrop ||
-            showSinglePaneActions || floating.isNotEmpty()),Color(palette.background))
+            showSinglePaneActions || floating.isNotEmpty() || showNeovimShortcuts),Color(palette.background))
     CompositionLocalProvider(
         LocalWorkspaceNoticeObstacles provides noticeObstacles.takeIf {trackNoticeObstacles},
         LocalKeyboardPopupBackdrop provides keyboardPopupBackdrop,
+        LocalDrawerLiquidBackdrop provides windowLiquidBackdrop,
         LocalWorkspaceLiquidBackdrop provides liquidOverlayBackdrop,
     ) {
-    SidebarWorkspace(sidebarSide,sidebarDrawerVisible,{sidebarOpen=false},drawer=tabRail) {
-    Surface(Modifier.fillMaxSize().then(if(captureTabMenu || captureKeyboardPopup || (palette.dark && model.glassEffects && workspaceBackdrop)) Modifier.captureHaze(workspaceHaze) else Modifier)
+    val liquidSource=if(captureLiquidBackdrop && LocalGlassEffects.current && !LocalThemeTransition.current)
+        windowLiquidBackdrop?.source() ?: Modifier else Modifier
+    SidebarWorkspace(sidebarSide,sidebarDrawerVisible,{sidebarOpen=false},drawer=tabRail,backdropSource=liquidSource) {
+    Surface(Modifier.fillMaxSize()
+        .then(if(captureTabMenu || (captureKeyboardPopup && keyboardPopupBackdrop.liquid==null) ||
+            (palette.dark && model.glassEffects && workspaceBackdrop)) Modifier.captureHaze(workspaceHaze) else Modifier)
         .then(if(fullPagePreferences) Modifier.semantics {hideFromAccessibility()} else Modifier),
         color=MaterialTheme.colorScheme.background) {
         // The workspace leaves the navigation inset to the lowest element. imePadding consumes
@@ -962,9 +971,9 @@ private val settingsSections=SettingsCategory.entries.map {category->
                         if(tiles==null) OtherOwnerNotice(chosen,state.otherOwner && !controlled,ready,client.screenDimensions,{client.takeControl()},
                             otherOwnerNoticePosition(workspaceHeaderOverlap,if(showSinglePaneActions && singlePane!=null) paneCornerSize else 0.dp),
                             hazeState=terminalHaze,onVisibleChange={ownerBackdrop=it})
-                        if(model.neovimShortcutsEnabled && ready && chosen==liveBlock && chosen !in state.cachedPrograms && state.programs[chosen]?.kind==ProgramKind.NEOVIM && model.neovimShortcuts.isNotEmpty()) {
+                        if(showNeovimShortcuts) {
                             NeovimShortcutButton(model.neovimShortcuts,keyTarget,controlled,
-                                onChoose={item,target->client.neovimShortcut(item,target)},onCustomize={pushDrawer(WorkspaceDrawer.NEOVIM)},layout=model.neovimShortcutLayout,effect=model.neovimShortcutEffect,hapticsEnabled=model.neovimShortcutHaptics,hazeState=terminalHaze,onExpandedChange={wheelBackdrop=it},
+                                onChoose={item,target->client.neovimShortcut(item,target)},onCustomize={pushDrawer(WorkspaceDrawer.NEOVIM)},layout=model.neovimShortcutLayout,effect=model.neovimShortcutEffect,hapticsEnabled=model.neovimShortcutHaptics,hazeState=terminalHaze,onExpandedChange={wheelBackdrop=it},popupBackdrop=windowLiquidBackdrop,
                                 modifier=Modifier.fillMaxSize(),position=model.neovimShortcutPosition,onPosition=model::moveNeovimShortcut,bottomInset=bottomOverlayInset+(if(floating.isNotEmpty() || carouselBlocks.size>1) 64.dp else 10.dp))
                         }
                         val minimizingId=floatingMotion.minimizing?.id
@@ -1451,8 +1460,10 @@ private val settingsSections=SettingsCategory.entries.map {category->
         onDrawBehind {if(height>0f) drawRect(brush,topLeft=Offset(0f,start),size=Size(size.width,height))}
     } else Modifier
     if(coverNavigation) AppGestureBarContrast(if(blend==0f) !appDark else background.luminance()>.18f)
-    MaterialTheme(colorScheme=toolbarColors) {
-        Box(Modifier.background(background).then(edge).then(navigationPadding)) {content()}
+    CompositionLocalProvider(LocalKeyboardPopupColors provides appColors) {
+        MaterialTheme(colorScheme=toolbarColors) {
+            Box(Modifier.background(background).then(edge).then(navigationPadding)) {content()}
+        }
     }
 }
 

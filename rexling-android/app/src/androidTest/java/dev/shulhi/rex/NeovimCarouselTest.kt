@@ -16,7 +16,6 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -37,8 +36,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.hazeSource
+import com.kyant.backdrop.backdrops.layerBackdrop
 import java.io.File
 import org.junit.Assert.*
 import org.junit.Rule
@@ -231,18 +229,19 @@ class NeovimCarouselTest {
             MaterialTheme(colorScheme=colors) {
                 val density=LocalDensity.current
                 CompositionLocalProvider(LocalHapticFeedback provides feedback,LocalDensity provides Density(density.density,fontScale)) {
-                    val haze=remember {HazeState()}
-                    Box(Modifier.size(360.dp,440.dp).testTag("Carousel terminal")) {
-                        if(withBackdrop) Column(Modifier.fillMaxSize().hazeSource(haze)
-                            .background(MaterialTheme.colorScheme.surface).padding(14.dp)) {
-                            repeat(16) {row->
-                                Text("${row+1}   set number relativenumber",fontFamily=MonoUi,
-                                    fontSize=11.sp,lineHeight=17.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                    val backdrop=rememberPaneControlBackdrop(withBackdrop,colors.surface)
+                    CompositionLocalProvider(LocalWorkspaceLiquidBackdrop provides backdrop) {
+                        Box(Modifier.size(360.dp,440.dp).testTag("Carousel terminal")) {
+                            if(backdrop!=null) Column(Modifier.fillMaxSize().layerBackdrop(backdrop)
+                                .background(MaterialTheme.colorScheme.surface).padding(14.dp)) {
+                                repeat(16) {row->
+                                    Text("${row+1}   set number relativenumber",fontFamily=MonoUi,
+                                        fontSize=11.sp,lineHeight=17.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
                             }
+                            NeovimShortcutButton(shortcuts,"pane",true,{item,target->sent.add(item.label to target)},{},
+                                position=position.value,onPosition={position.value=it},layout=NeovimShortcutLayout.CAROUSEL)
                         }
-                        NeovimShortcutButton(shortcuts,"pane",true,{item,target->sent.add(item.label to target)},{},
-                            position=position.value,onPosition={position.value=it},layout=NeovimShortcutLayout.CAROUSEL,
-                            hazeState=haze.takeIf {withBackdrop})
                     }
                 }
             }

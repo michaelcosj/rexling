@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.material3.Text
@@ -170,21 +171,20 @@ private fun joystickDirection(delta: Offset,distance: Float,deadZone: Float,prev
 }
 
 @Composable private fun ArrowJoystickFace(direction: String?,displacement: Offset,diameter: Dp,repeatRadius: Float,atRim: Boolean) {
-    val colors=MaterialTheme.colorScheme
-    Box(Modifier.size(diameter).semantics {
+    KeyboardPopupPanel(Modifier.size(diameter).semantics {
         contentDescription="Arrow joystick"
         stateDescription=when {
             direction==null -> "Neutral"
             atRim -> "${direction.replaceFirstChar(Char::uppercaseChar)} repeat"
             else -> direction.replaceFirstChar(Char::uppercaseChar)
         }
-    }) {
+    },shape=CircleShape) {
+        val colors=MaterialTheme.colorScheme
         Canvas(Modifier.fillMaxSize()) {
             val radius=size.minDimension/2f
             val travel=radius*.64f
             val distance=displacement.getDistance()
             val offset=if(distance>0f) displacement*(travel/maxOf(distance,repeatRadius)) else Offset.Zero
-            drawCircle(colors.surface,radius)
             drawCircle(colors.outlineVariant,radius-.5.dp.toPx(),style=Stroke(1.dp.toPx()))
             direction?.let {
                 val angle=when(it) {"right"->0f;"down"->90f;"left"->180f;else->270f}

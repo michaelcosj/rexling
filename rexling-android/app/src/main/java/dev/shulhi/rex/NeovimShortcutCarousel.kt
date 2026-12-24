@@ -351,6 +351,14 @@ private class CarouselState(items: List<NeovimShortcut>) {
 ) {
     val colors=MaterialTheme.colorScheme
     val shape=RoundedCornerShape(32.dp)
+    val backdrop=LocalWorkspaceLiquidBackdrop.current
+    val fallbackHaze=remember {HazeState()}
+    val glassHaze=haze ?: fallbackHaze
+    val panelGlass=if(backdrop!=null) Modifier.paneControlGlass(glassHaze,backdrop,shape,
+        readable=true,standaloneShadow=false,frostLevel=100) else Modifier.controlPillFrost(haze,shape)
+    val peekGlass=if(backdrop!=null) panelGlass else Modifier.controlPillFrost(haze,shape,opacity=.46f,blur=14.dp)
+    val labelGlass=if(backdrop!=null) Modifier.paneControlGlass(glassHaze,backdrop,CircleShape,
+        readable=true,standaloneShadow=false,frostLevel=100) else Modifier.controlPillFrost(haze,CircleShape)
     val scope=rememberCoroutineScope()
     val latestTick by rememberUpdatedState(onTick)
     val slide=with(LocalDensity.current) {16.dp.roundToPx()}
@@ -393,12 +401,12 @@ private class CarouselState(items: List<NeovimShortcut>) {
             for(offset in listOf(-CarouselSetPeek,CarouselSetPeek)) {
                 Box(Modifier.align(Alignment.TopCenter).offset(y=labelOffset+offset)
                     .width(width-32.dp).height(stripHeight)
-                    .controlPillFrost(haze,shape,opacity=.46f,blur=14.dp))
+                    .then(peekGlass))
             }
         }
         Box(Modifier.offset(y=labelOffset).fillMaxWidth().height(stripHeight)
             .shadow(9.dp,shape,clip=true)
-            .controlPillFrost(haze,shape)
+            .then(panelGlass)
             .semantics {
                 contentDescription="Shortcut carousel"
                 if(carousel.sets.size>1) customActions=listOf(
@@ -426,7 +434,7 @@ private class CarouselState(items: List<NeovimShortcut>) {
             }
         }
         Row(Modifier.padding(start=10.dp).shadow(4.dp,CircleShape)
-            .controlPillFrost(haze,CircleShape)
+            .then(labelGlass)
             .height(labelHeight)
             .then(if(carousel.sets.size>1) Modifier.clickable(role=Role.Button,onClickLabel="Next set") {carousel.changeSet(1)} else Modifier)
             .padding(horizontal=10.dp),

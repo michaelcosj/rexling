@@ -1,5 +1,6 @@
 package dev.shulhi.rex
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
@@ -9,12 +10,15 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.filters.SdkSuppress
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -32,6 +36,34 @@ class ArrowJoystickTest {
             }
         }}
     }
+
+    @Test @SdkSuppress(minSdkVersion=33)
+    fun steeringFaceUsesTheFrostedPopupBackdrop() {
+        ui.setContent {
+            RexTheme(false,ThemeCatalog.defaults[1]) {
+                val haze=remember {dev.chrisbanes.haze.HazeState()}
+                val backdrop=rememberKeyboardPopupBackdrop(haze)
+                CompositionLocalProvider(LocalKeyboardPopupBackdrop provides backdrop,LocalOverlayGlassLevel provides 0) {
+                    Box(Modifier.size(320.dp,320.dp)
+                        .then(if(backdrop.visiblePanels>0) backdrop.source() else Modifier)
+                        .background(Color.Red)) {
+                        ArrowJoystickDockKey(true,Modifier.align(Alignment.Center).size(40.dp,37.dp),{sent+=it})
+                    }
+                }
+            }
+        }
+        val key=ui.onNodeWithContentDescription("Arrow keys")
+        key.performTouchInput {down(center);moveTo(center+Offset(26.dp.toPx(),0f))}
+        val face=ui.onNodeWithContentDescription("Arrow joystick").assertIsDisplayed()
+        val pixels=face.captureToImage().toPixelMap()
+        val fill=pixels[pixels.width/2,pixels.height/5]
+        assertTrue("The frosted circle should show a softened red backdrop: $fill",
+            fill.red>fill.blue+.12f && fill.blue>.45f)
+        key.performTouchInput {up()}
+        face.assertDoesNotExist()
+        ui.runOnIdle {assertEquals(listOf("right"),sent)}
+    }
+
     @Test fun commandNavigationWorksWithoutControlAndDoesNotSendTerminalKeys() {
         val prompts=mutableListOf<Int>()
         ui.setContent {MaterialTheme {
