@@ -4,6 +4,12 @@ import android.view.KeyEvent
 import androidx.test.platform.app.InstrumentationRegistry
 
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.TextRange
+import dev.chrisbanes.haze.HazeState
 
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
@@ -23,7 +29,7 @@ class KeyboardToolbarTest {
         ui.setContent {RexTheme(false,ThemeCatalog.defaults[1]) {
             KeyboardBar(true,true,false,false,false,keyboardVisible,{},{},{},{},{},{},
                 onQuickActions={open=true},onKeyboard=null)
-            if(open) QuickActionsDrawer(true,true,true,null,{},{photos++},{},{},{open=false},
+            if(open) QuickActionsDrawer(true,true,null,{},{photos++},{},{},{open=false},
                 paneActions=listOf(TerminalDrawerAction("Release control",ChromeIcon.POINTER) {releases++}))
         }}
         ui.onNodeWithContentDescription("Quick actions").assertDoesNotExist()
@@ -37,6 +43,74 @@ class KeyboardToolbarTest {
         ui.onNodeWithContentDescription("Quick actions").performClick()
         ui.onNodeWithText("Release control").performScrollTo().performClick()
         ui.runOnIdle {assertEquals(1,releases)}
+    }
+    @Test fun composeKeepsDraftAndUsesTheToolbarForInsertion() {
+        val draft = PromptDraft(PromptPane("server", "session", "pane"))
+        var open by mutableStateOf(false)
+        var composing by mutableStateOf(false)
+        val inserted = mutableListOf<String>()
+        ui.setContent {
+            RexTheme(false, ThemeCatalog.defaults[0]) {
+                Column {
+                    Box(Modifier.width(260.dp).height(220.dp).testTag("Pane")) {
+                        if (composing) PromptComposer(draft, remember { HazeState() }, null) { composing = false }
+                    }
+                    KeyboardBar(true, true, false, false, false, true, {}, {}, {}, {}, {},
+                        draft::move, onKeyboard = null, composer = draft.takeIf { composing },
+                        enterAction = ToolbarEnterAction.SEND, onEnter = { inserted.add(draft.value.text); composing = false },
+                        onQuickActions = { if (composing) composing = false else open = true },
+                        onCompose = { composing = true })
+                }
+                if (open) QuickActionsDrawer(true, true, null, {}, {}, {},
+                    onCompose = { composing = true }, onClose = { open = false })
+            }
+        }
+        val text = "Review this\n  Indent it."
+        ui.onNodeWithContentDescription("Quick actions").performTouchInput {
+            swipe(center, center - Offset(0f, 48.dp.toPx()), durationMillis = 100)
+        }
+        ui.onNodeWithText("Quick actions").assertDoesNotExist()
+        ui.onNodeWithText("Insert").assertDoesNotExist()
+        ui.onNodeWithContentDescription("Send prompt").assertIsNotEnabled()
+        ui.onNode(hasSetTextAction()).performTextInput(text)
+        val panel = ui.onNodeWithTag("Prompt composer").fetchSemanticsNode().boundsInRoot
+        val pane = ui.onNodeWithTag("Pane").fetchSemanticsNode().boundsInRoot
+        val field = ui.onNode(hasSetTextAction()).fetchSemanticsNode().boundsInRoot
+        val plus = ui.onNodeWithContentDescription("Add to prompt").fetchSemanticsNode().boundsInRoot
+        val close = ui.onNodeWithContentDescription("Close composer").fetchSemanticsNode().boundsInRoot
+        assertTrue(field.bottom <= minOf(plus.top, close.top))
+        assertTrue(field.width > panel.width * .8f)
+        assertTrue(panel.left >= pane.left && panel.right <= pane.right && panel.bottom <= pane.bottom)
+        assertEquals(132f, with(ui.density) { panel.height.toDp().value }, 3f)
+        ui.onNodeWithContentDescription("Arrow keys").performTouchInput {
+            down(center)
+            moveTo(center + Offset(-24.dp.toPx(), 0f))
+            up()
+        }
+        ui.runOnIdle {
+            assertEquals(TextRange(text.length - 1), draft.value.selection)
+            draft.move("up")
+            assertTrue(draft.value.selection.end < text.indexOf('\n') + 1)
+            draft.move("down")
+            assertEquals(TextRange(text.length - 1), draft.value.selection)
+        }
+        ui.onNodeWithContentDescription("Save draft").performClick()
+        ui.onNodeWithTag("Prompt composer").assertDoesNotExist()
+        ui.onNodeWithContentDescription("Quick actions").performClick()
+        ui.onNodeWithText("Compose").performClick()
+        ui.onNodeWithText(text).assertIsDisplayed()
+        ui.onNodeWithContentDescription("Add to prompt").performClick()
+        ui.onNodeWithTag("Prompt actions").assertIsDisplayed()
+        ui.onNodeWithText("Choose photo").assertIsDisplayed()
+        ui.onNodeWithText("Attach file").assertIsDisplayed()
+        ui.onNodeWithText("Paste").assertIsDisplayed()
+        ui.onNodeWithContentDescription("Add to prompt").performClick()
+        ui.runOnIdle { draft.attachment = TestImageProvider.uri }
+        ui.onNodeWithContentDescription("Remove attachment").performClick()
+        ui.runOnIdle { assertNull(draft.attachment) }
+        ui.onNodeWithContentDescription("Close composer").assertIsDisplayed()
+        ui.onNodeWithContentDescription("Send prompt").performClick()
+        ui.runOnIdle { assertEquals(listOf(text), inserted) }
     }
     @Test fun complementaryActionReusesTheEnterSlot() {
         var action by mutableStateOf(ToolbarEnterAction.ENTER)

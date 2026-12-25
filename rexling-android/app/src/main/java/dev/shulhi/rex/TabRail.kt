@@ -112,9 +112,9 @@ internal const val MaxWideSidebarWidth=380
         verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
         ServerGlyph(server.icon,Modifier.size(18.dp),scheme.primary)
         Column(Modifier.weight(1f)) {
-            Text(session ?: "Sessions",style=SettingsType.paneTitle,fontWeight=FontWeight.Normal,letterSpacing=0.sp,
+            Text(session ?: "Sessions",style=ChromeType.section,fontWeight=FontWeight.Normal,letterSpacing=0.sp,
                 maxLines=1,overflow=TextOverflow.Ellipsis)
-            if(server!=ServerProfile.Empty) Text(server.label,style=SettingsType.paneDetail,letterSpacing=0.sp,
+            if(server!=ServerProfile.Empty) Text(server.label,style=ChromeType.detail,letterSpacing=0.sp,
                 color=scheme.onSurfaceVariant,maxLines=1,overflow=TextOverflow.Ellipsis)
         }
         ChromeSymbol(ChromeIcon.SWITCH_SESSIONS,Modifier.size(18.dp),scheme.onSurfaceVariant)
@@ -561,7 +561,8 @@ private fun Modifier.sidebarOverflowFade(list: LazyListState,hasPinnedAddButton:
     } else Modifier
     val glass=if(keepGlass && hazeState!=null) Modifier.collapsedChromeFrost(hazeState,scheme.surface) else Modifier
     val selectionBackdrop=drawerBackdrop ?: remember {HazeState()}
-    Box(Modifier.zIndex(1f).fillMaxHeight().width(drawerWidth ?: width)
+    val railWidth=drawerWidth ?: width
+    Box(Modifier.zIndex(1f).fillMaxHeight().width(railWidth)
         .then(if(darkRail && LocalGlassEffects.current && captureFilterBackdrop) Modifier.captureHaze(filterHaze) else Modifier)) {
     if(keepGlass && !swiping && hazeState!=null) {
         Box(Modifier.matchParentSize().captureHaze(hazeState).background(scheme.background))
@@ -789,7 +790,7 @@ private fun Modifier.sidebarOverflowFade(list: LazyListState,hasPinnedAddButton:
                                         alignStart=hierarchy!=null)
                                     if(hierarchy!=null) {
                                         SessionTabTitle(title,paneDirectory(w,pane),scheme.onSurface,Modifier.weight(1f))
-                                    } else if(titles) Text(title,Modifier.weight(1f),style=SettingsType.row,
+                                    } else if(titles) Text(title,Modifier.weight(1f),style=ChromeType.row,
                                         maxLines=2,overflow=TextOverflow.Ellipsis,color=if(active) scheme.onSurface else scheme.onSurfaceVariant)
                                 }
                             }
@@ -826,11 +827,11 @@ private fun Modifier.sidebarOverflowFade(list: LazyListState,hasPinnedAddButton:
                             hostFilter==SidebarHostFilter.CURRENT->"No current host"
                             else->"No hosts selected"
                         },Modifier.padding(horizontal=14.dp,vertical=8.dp),
-                            style=SettingsType.detail,color=scheme.onSurfaceVariant)
+                            style=ChromeType.detail,color=scheme.onSurfaceVariant)
                         if(hostFilter!=SidebarHostFilter.ALL) TextButton(
                             onClick={navigation.mode=SidebarHostFilter.ALL},
                             modifier=Modifier.padding(horizontal=6.dp),
-                        ) { Text("Show all hosts",style=SettingsType.paneDetail) }
+                        ) { Text("Show all hosts",style=SettingsType.row) }
                     }
                     sessionTree(groups,hierarchy.current,if(searching) emptyList() else collapsedSessions,
                         hierarchy.actions.copy(openTab={target,tab->
@@ -874,7 +875,7 @@ private fun Modifier.sidebarOverflowFade(list: LazyListState,hasPinnedAddButton:
                                         val wasRevealed=revealedTab==key
                                         revealedTab=null
                                         if(!wasRevealed) hierarchy.onSelect(target.key)
-                                    }).padding(vertical=6.dp),style=SettingsType.section,
+                                    }).padding(vertical=6.dp),style=ChromeType.section,
                                     color=scheme.onSurface,
                                     maxLines=1,overflow=TextOverflow.Ellipsis)
                                 hierarchy.actions.newTab?.let {newTab->
@@ -939,7 +940,7 @@ private fun Modifier.sidebarOverflowFade(list: LazyListState,hasPinnedAddButton:
             val actionsInset=if(titles) 6.dp else 0.dp
             val footerWidth=toggleInset+actionsInset+toggleWidth+activityButtonDiameter+
                 (if(onOpenPanes!=null) 84.dp else 116.dp)
-            val inlineSwitch=titles && switchButton!=null && (drawerWidth ?: width)>=footerWidth
+            val inlineSwitch=titles && switchButton!=null && railWidth>=footerWidth
             Column(Modifier.fillMaxWidth()
                 .padding(start=if(atStart) toggleInset else actionsInset,end=if(atStart) actionsInset else toggleInset),
                 horizontalAlignment=if(atStart) Alignment.Start else Alignment.End) {

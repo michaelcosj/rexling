@@ -32,7 +32,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 
-private val TopNoticeText=SettingsType.row.copy(lineHeight=15.sp)
+private val TopNoticeText=ChromeType.row.copy(lineHeight=15.sp)
 private val CompactNoticeHeight=30.dp
 
 internal enum class ConnectionNoticeKind(val title: String) {
@@ -111,14 +111,14 @@ internal fun connectionFeedback(
                 title=null,shape=NoticeCardShape) {
                 Column(Modifier.fillMaxWidth().padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
                     Column(verticalArrangement=Arrangement.spacedBy(3.dp)) {
-                        Text(kind.title,style=SettingsType.section)
-                        Text("Needed to reach hosts on your Wi-Fi.",style=SettingsType.detail,
+                        Text(kind.title,style=ChromeType.section)
+                        Text("Needed to reach hosts on your Wi-Fi.",style=ChromeType.detail,
                             color=permissionInk.copy(alpha=if(darkPill) .94f else .8f))
                     }
                     Button(onClick=onRetry,modifier=Modifier.fillMaxWidth(),
                         colors=if(darkPill) ButtonDefaults.buttonColors(containerColor=actionInk,contentColor=scheme.surface)
                         else ButtonDefaults.buttonColors()) {
-                        Text("Allow access",style=SettingsType.section)
+                        Text("Allow access",style=ChromeType.section)
                     }
                 }
             }
@@ -151,7 +151,7 @@ internal fun connectionFeedback(
                         verticalArrangement=Arrangement.spacedBy(2.dp)) {
                         Text(kind.title,style=TopNoticeText.copy(fontWeight=FontWeight.SemiBold))
                         if(statusDetail!=null) Text(statusDetail,
-                            style=SettingsType.detail.copy(lineHeight=TopNoticeText.lineHeight),color=detailInk)
+                            style=ChromeType.detail.copy(lineHeight=TopNoticeText.lineHeight),color=detailInk)
                     }
                 }
                 if(kind.failed) NoticePillAction("Retry",scheme.error,onRetry)
@@ -170,17 +170,17 @@ internal fun connectionFeedback(
                 if(kind.working) ConnectionLoadingCursor(ink)
                 Text(kind.title,style=UploadPillText,textAlign=TextAlign.Center)
             }
-            if(detail!=null) Text(detail,style=SettingsType.paneDetail,color=ink.copy(alpha=.8f),
+            if(detail!=null) Text(detail,style=ChromeType.detail,color=ink.copy(alpha=.8f),
                 textAlign=TextAlign.Center,maxLines=1,overflow=TextOverflow.Ellipsis)
             val hostInk=ink.copy(alpha=.68f)
             Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(5.dp)) {
                 ServerGlyph(host.icon,Modifier.size(13.dp),hostInk,offline=!kind.working)
-                Text(host.label,style=SettingsType.paneDetail,color=hostInk,maxLines=1,overflow=TextOverflow.Ellipsis)
+                Text(host.label,style=ChromeType.detail,color=hostInk,maxLines=1,overflow=TextOverflow.Ellipsis)
             }
             if(kind.failed || permissionRequired) {
                 OutlinedButton(onClick=onRetry,modifier=Modifier.fillMaxWidth(),
                     border=BorderStroke(1.dp,ink.copy(alpha=.55f)),colors=ButtonDefaults.outlinedButtonColors(contentColor=ink)) {
-                    Text(if(permissionRequired) "Allow access" else "Retry",style=SettingsType.section)
+                    Text(if(permissionRequired) "Allow access" else "Retry",style=ChromeType.section)
                 }
             }
         }
@@ -218,7 +218,7 @@ internal fun noticeActionInk(scheme: ColorScheme,dark: Boolean): Color =
 
 @Composable private fun NoticePillAction(label: String,color: Color,onClick: ()->Unit,compact: Boolean=false) {
     VerticalDivider(Modifier.height(18.dp),thickness=.5.dp,color=MaterialTheme.colorScheme.outlineVariant)
-    val textStyle=if(compact) SettingsType.detail else TopNoticeText
+    val textStyle=if(compact) ChromeType.detail else TopNoticeText
     Box(Modifier.heightIn(min=if(compact) CompactNoticeHeight else 32.dp).clickable(role=Role.Button,onClick=onClick)
         .padding(horizontal=6.dp,vertical=5.dp),contentAlignment=Alignment.Center) {
         Text(label,style=textStyle.copy(fontWeight=FontWeight.SemiBold),color=color,maxLines=1)
@@ -290,7 +290,7 @@ internal fun noticeActionInk(scheme: ColorScheme,dark: Boolean): Color =
             BlinkingLoadingCursor(MaterialTheme.colorScheme.primary, Modifier)
         }
         Text("Opening terminal…", fontFamily = if (mirrored) null else MonoUi,
-            style = if (mirrored) SettingsType.detail else SettingsType.row, color = color)
+            style = if (mirrored) ChromeType.detail else ChromeType.row, color = color)
     }
 }
 
@@ -309,7 +309,7 @@ internal fun BoxScope.otherOwnerNoticePosition(headerOverlap: ()->Int,cornerClea
     val colors=MaterialTheme.colorScheme
     val dark=LocalTerminalPalette.current.dark
     if(showing) TopNoticePill(modifier, hazeState, colors.onSurface,backdrop=backdrop) {
-        val textStyle=if(compact) SettingsType.detail else TopNoticeText
+        val textStyle=if(compact) ChromeType.detail else TopNoticeText
         Row(Modifier.heightIn(min=if(compact) CompactNoticeHeight else 32.dp).padding(start=13.dp,end=6.dp),
             verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(7.dp)) {
             Text(buildAnnotatedString {

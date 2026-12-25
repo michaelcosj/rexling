@@ -257,7 +257,7 @@ internal class PaneSwipeBackdrop(val side: TabBarPosition) {
                             else Box(Modifier.fillMaxSize(),contentAlignment=Alignment.Center) {
                                 val color=MaterialTheme.colorScheme.onSurfaceVariant
                                 if(center) OpeningTerminalLabel(color)
-                                else Text(block.label,fontFamily=MonoUi,style=SettingsType.row,color=color)
+                                else Text(block.label,fontFamily=MonoUi,style=ChromeType.row,color=color)
                             }
                         }
                     }
@@ -343,9 +343,9 @@ internal class PaneSwipeBackdrop(val side: TabBarPosition) {
         PaneProgramTile(program,Modifier.size(22.dp,18.dp),false,0f)
         Column(Modifier.weight(1f,fill=false)) {
             Text(title,color=colors.onSurface,
-                style=SettingsType.section.copy(platformStyle=androidx.compose.ui.text.PlatformTextStyle(includeFontPadding=false)),
+                style=ChromeType.section.copy(platformStyle=androidx.compose.ui.text.PlatformTextStyle(includeFontPadding=false)),
                 maxLines=1,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-            Text(directory,fontFamily=MonoUi,style=SettingsType.detail,maxLines=1,
+            Text(directory,fontFamily=MonoUi,style=ChromeType.detail,maxLines=1,
                 overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                 color=if(darkBadge) colors.onSurface else colors.onSurfaceVariant)
         }

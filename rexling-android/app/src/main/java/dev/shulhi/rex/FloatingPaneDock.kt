@@ -207,7 +207,7 @@ private data class FloatingFanClip(val clearance: Float,val above: Boolean): Sha
                             Modifier.weight(1f,fill=false).padding(start=12.dp,end=8.dp).graphicsLayer {
                                 alpha=((reveal.value-.22f)/.40f).coerceIn(0f,1f)
                             },
-                            style=SettingsType.row,maxLines=1,overflow=TextOverflow.Ellipsis,
+                            style=ChromeType.row,maxLines=1,overflow=TextOverflow.Ellipsis,
                             color=if(isActive) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface)
                         if(left==iconOnLeft) FloatingPaneMenuIcon(programs[pane.id] ?: ProgramIdentity.Loading,pane.id,(unread[pane.id] ?: 0)>0,Modifier.padding(end=8.dp))
                     }
@@ -262,7 +262,7 @@ private data class FloatingFanClip(val clearance: Float,val above: Boolean): Sha
                     }
                     if(grouped) Box(Modifier.size(countSize).background(scheme.surfaceVariant,CircleShape)
                         .clearAndSetSemantics {},contentAlignment=Alignment.Center) {
-                        Text(panes.size.toString(),style=SettingsType.detail,color=scheme.onSurfaceVariant)
+                        Text(panes.size.toString(),style=ChromeType.detail,color=scheme.onSurfaceVariant)
                     }
                 }
             }

@@ -20,6 +20,8 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.zIndex
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitTouchSlopOrCancellation
+import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -91,7 +93,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
-internal enum class ChromeIcon { SPLIT, SPLIT_RIGHT, SPLIT_BELOW, SINGLE_PANE_LAYOUT, MULTI_PANE_LAYOUT, SEARCH, ALL_HOSTS, ONLINE_HOSTS, CURRENT_HOST, CHEVRON, CHEVRONS_DOWN, SESSIONS, NEW_SESSION, SWITCH_SESSIONS, LAST_WORKSPACE, SCAN_QR, COPY, LINK, OPEN_EXTERNAL, MORE, ADD, ADD_CIRCLE, KEYBOARD, HIDE_KEYBOARD, LEFT, RIGHT, UP, DOWN, MOVE_TAB_UP, MOVE_TAB_DOWN, TAB, CLOSE, ESCAPE, CONTROL, ALT, SHIFT, POINTER, EYE, BACKSPACE, ARROWS, ENTER, SEND, SETTINGS, QUICK_ACTIONS, PASTE, IMAGE, FILE, SERVER, PORT_FORWARD, REFRESH, SUN, MOON, EDIT, UNPLUG, DELETE, FLOAT, MINIMIZE, RESIZE, CHECK, PLAY, STOP, ZOOM, UNZOOM, MOVE }
+internal enum class ChromeIcon { SPLIT, SPLIT_RIGHT, SPLIT_BELOW, SINGLE_PANE_LAYOUT, MULTI_PANE_LAYOUT, SEARCH, ALL_HOSTS, ONLINE_HOSTS, CURRENT_HOST, CHEVRON, CHEVRONS_DOWN, SESSIONS, NEW_SESSION, SWITCH_SESSIONS, LAST_WORKSPACE, SCAN_QR, COPY, LINK, OPEN_EXTERNAL, MORE, ADD, ADD_CIRCLE, KEYBOARD, HIDE_KEYBOARD, LEFT, RIGHT, UP, DOWN, MOVE_TAB_UP, MOVE_TAB_DOWN, TAB, CLOSE, ESCAPE, CONTROL, ALT, SHIFT, POINTER, EYE, BACKSPACE, ARROWS, ENTER, SEND, SETTINGS, QUICK_ACTIONS, PASTE, IMAGE, FILE, SERVER, PORT_FORWARD, REFRESH, SUN, MOON, EDIT, COMPOSE, UNPLUG, DELETE, FLOAT, MINIMIZE, RESIZE, CHECK, PLAY, STOP, ZOOM, UNZOOM, MOVE }
 
 @Composable internal fun ChromeSymbol(icon: ChromeIcon, modifier: Modifier = Modifier, color: Color = MaterialTheme.colorScheme.onSurface) {
     Canvas(modifier.size(19.dp)) {
@@ -219,6 +221,29 @@ internal enum class ChromeIcon { SPLIT, SPLIT_RIGHT, SPLIT_BELOW, SINGLE_PANE_LA
                 drawPath(upper,color,style=stroke)
             }
             ChromeIcon.PASTE -> {box(6f,5f,14f,16f);box(9f,3f,6f,4f,1f);line(10f,12f,16f,12f);line(10f,16f,15f,16f)}
+            ChromeIcon.COMPOSE -> {
+                val page=Path().apply {
+                    moveTo(12f*u,4f*u)
+                    lineTo(6f*u,4f*u)
+                    quadraticTo(3.5f*u,4f*u,3.5f*u,6.5f*u)
+                    lineTo(3.5f*u,18f*u)
+                    quadraticTo(3.5f*u,20.5f*u,6f*u,20.5f*u)
+                    lineTo(17.5f*u,20.5f*u)
+                    quadraticTo(20f*u,20.5f*u,20f*u,18f*u)
+                    lineTo(20f*u,12f*u)
+                }
+                val pen=Path().apply {
+                    moveTo(9f*u,15f*u)
+                    lineTo(10f*u,11f*u)
+                    lineTo(18f*u,3f*u)
+                    quadraticTo(21f*u,3f*u,21f*u,6f*u)
+                    lineTo(13f*u,14f*u)
+                    close()
+                }
+                val stroke=Stroke(width,cap=StrokeCap.Round,join=StrokeJoin.Round)
+                drawPath(page,color,style=stroke)
+                drawPath(pen,color,style=stroke)
+            }
             ChromeIcon.EDIT -> {
                 val pencil=Path().apply {moveTo(4f*u,16f*u);lineTo(16f*u,4f*u);lineTo(20f*u,8f*u);lineTo(8f*u,20f*u);lineTo(4f*u,20f*u);close()}
                 drawPath(pencil,color,style=Stroke(width));line(14f,6f,18f,10f)
@@ -456,13 +481,13 @@ internal enum class CompactHeaderMode(val label: String) {
     val scheme=MaterialTheme.colorScheme
     val connectionStatus=if(connected) "Connected" else "Disconnected"
     val connectionTint=if(connected) scheme.primary else scheme.outline
-    val titleHeight=with(LocalDensity.current) {SettingsType.section.lineHeight.toDp()}
-    val sessionHeight=maxOf(17.dp,with(LocalDensity.current) {SettingsType.detail.lineHeight.toDp()})
+    val titleHeight=with(LocalDensity.current) {ChromeType.section.lineHeight.toDp()}
+    val sessionHeight=maxOf(17.dp,with(LocalDensity.current) {ChromeType.detail.lineHeight.toDp()})
     val lineStyle=androidx.compose.ui.text.TextStyle(
         platformStyle=androidx.compose.ui.text.PlatformTextStyle(includeFontPadding=false),
         lineHeightStyle=LineHeightStyle(LineHeightStyle.Alignment.Center,LineHeightStyle.Trim.None))
-    val headingStyle=lineStyle.merge(SettingsType.section)
-    val contextStyle=lineStyle.merge(SettingsType.detail).copy(color=scheme.onSurfaceVariant)
+    val headingStyle=lineStyle.merge(ChromeType.section)
+    val contextStyle=lineStyle.merge(ChromeType.detail).copy(color=scheme.onSurfaceVariant)
     val titleBaseline=rememberTextMeasurer().measure("Ag",
         style=androidx.compose.material3.LocalTextStyle.current.merge(headingStyle),
         maxLines=1).firstBaseline.roundToInt()
@@ -566,7 +591,7 @@ internal enum class CompactHeaderMode(val label: String) {
                                 if(active || item==null) stateDescription=connectionStatus
                             },color=if(active || item==null) connectionTint else scheme.onSurfaceVariant,
                                 offline=(item?.id ?: selectedId) in offlineSessions)
-                            val style=if(expanded) lineStyle.merge(SettingsType.section).copy(color=scheme.onSurface) else contextStyle
+                            val style=if(expanded) lineStyle.merge(ChromeType.section).copy(color=scheme.onSurface) else contextStyle
                             HeaderContextLine(item?.label ?: if(connected) "Sessions" else "Connect",
                                 directory=directory.takeIf {active && !expanded}.orEmpty(),style=style,modifier=Modifier.weight(1f,fill=false))
                         }
@@ -721,7 +746,7 @@ private val workingPhase by lazy {
     val contentWidths=remember(labels,index,measurer,textDensity) {
         val chrome=with(textDensity) {36.dp.roundToPx()+2*6.dp.roundToPx()+2.dp.roundToPx()}
         labels.mapIndexed {i,title->
-            val style=(if(i==index) SettingsType.section else SettingsType.row).copy(
+            val style=(if(i==index) ChromeType.section else ChromeType.row).copy(
                 platformStyle=androidx.compose.ui.text.PlatformTextStyle(includeFontPadding=false))
             (chrome+measurer.measure(title,style,maxLines=1,softWrap=false).size.width)/textDensity.density
         }
@@ -837,7 +862,7 @@ private val workingPhase by lazy {
                                     unreadOutline=MaterialTheme.colorScheme.background)
                             }
                             if(showTitle) Text(title,Modifier.weight(1f,fill=false),
-                                style=(if(active) SettingsType.section else SettingsType.row)
+                                style=(if(active) ChromeType.section else ChromeType.row)
                                     .copy(platformStyle=androidx.compose.ui.text.PlatformTextStyle(includeFontPadding=false)),
                                 color=if(active) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines=1,overflow=TextOverflow.Ellipsis)
@@ -908,14 +933,17 @@ internal val activityButtonDiameter=41.dp
 
 @Composable internal fun KeyboardBar(controlled: Boolean,enabled: Boolean,control: Boolean,alt: Boolean,shift: Boolean,
     keyboardVisible: Boolean,onControl: ()->Unit,onAlt: ()->Unit,onShift: ()->Unit,onShiftPress: ()->Unit,onShiftRelease: (Boolean)->Unit,onKey: (String)->Unit,readable: Boolean=enabled,onControlShortcut: (String)->Unit={},inputKey: String="",shortcutGesture: ControlShortcutGesture=ControlShortcutGesture.HOLD,arrowJoystickEnabled: Boolean=true,onPaste: (() ->Unit)?=null,onPrompt: ((Int)->Unit)?=null,toolbarKeys: List<ToolbarKey> = ToolbarLayout.defaults,controlItems: List<ControlShortcut> = ControlShortcutConfig.defaults,showTopDivider: Boolean=true,
-    enterAction: ToolbarEnterAction=ToolbarEnterAction.ENTER,onEnter: (ToolbarEnterAction)->Unit={onKey("enter")},onQuickActions: (() -> Unit)?=null,onKeyboard: (() ->Unit)?) {
-    val configuredKeys=ToolbarLayout.normalize(toolbarKeys)
+    enterAction: ToolbarEnterAction=ToolbarEnterAction.ENTER,onEnter: (ToolbarEnterAction)->Unit={onKey("enter")},onQuickActions: (() -> Unit)?=null,onKeyboard: (() ->Unit)?,
+    composer: PromptDraft?=null,onCompose: (() -> Unit)?=null) {
+    val configuredKeys=if(composer==null) ToolbarLayout.normalize(toolbarKeys)
+        else (toolbarKeys+listOf(ToolbarKey.ARROWS,ToolbarKey.ENTER)).distinct()
+    val terminalKeys=controlled && composer==null
     val toolbar=when {
-        !keyboardVisible || onQuickActions==null -> configuredKeys.filterNot {it==ToolbarKey.QUICK_ACTIONS}
+        (!keyboardVisible && composer==null) || onQuickActions==null -> configuredKeys.filterNot {it==ToolbarKey.QUICK_ACTIONS}
         ToolbarKey.QUICK_ACTIONS !in configuredKeys -> listOf(ToolbarKey.QUICK_ACTIONS)+configuredKeys
         else -> configuredKeys
     }
-    var expanded by remember {mutableStateOf(false)}
+    var expanded by remember(composer) {mutableStateOf(false)}
     // The extra-key trigger starts outside the initial viewport.
     val keyScroll=rememberScrollState(initial=Int.MAX_VALUE)
     LaunchedEffect(keyboardVisible) {if(!keyboardVisible) {expanded=false;keyScroll.scrollTo(keyScroll.maxValue)}}
@@ -925,7 +953,7 @@ internal val activityButtonDiameter=41.dp
             Modifier.background(MaterialTheme.colorScheme.outline.copy(alpha=.4f)) else Modifier))
         Row(Modifier.fillMaxWidth().height(45.dp).padding(horizontal=8.dp,vertical=4.dp),horizontalArrangement=Arrangement.spacedBy(4.dp),verticalAlignment=Alignment.CenterVertically) {
             if(toolbar.isEmpty()) Box(Modifier.weight(1f).fillMaxHeight(),contentAlignment=Alignment.CenterStart) {
-                ChromeButton(ChromeIcon.CHEVRON,if(expanded) "Hide extra keys" else "Show extra keys",enabled) {expanded=!expanded}
+                ChromeButton(ChromeIcon.CHEVRON,if(expanded) "Hide extra keys" else "Show extra keys",enabled && composer==null) {expanded=!expanded}
             } else BoxWithConstraints(Modifier.weight(1f).fillMaxHeight()) {
                 val visibleWidth=maxWidth
                 val keyWidth=(visibleWidth-4.dp*(toolbar.size-1).coerceAtLeast(0))/toolbar.size.coerceAtLeast(1)
@@ -933,7 +961,7 @@ internal val activityButtonDiameter=41.dp
                     .semantics {contentDescription="Terminal keys"},horizontalArrangement=Arrangement.spacedBy(4.dp),verticalAlignment=Alignment.CenterVertically) {
                     Box(Modifier.width(keyWidth).fillMaxHeight().clip(RoundedCornerShape(11.dp)).background(MaterialTheme.colorScheme.surfaceVariant)
                         .semantics {contentDescription=if(expanded) "Hide extra keys" else "Show extra keys";stateDescription=if(expanded) "Expanded" else "Collapsed"}
-                        .clickable(enabled=enabled,role=Role.Button) {expanded=!expanded},contentAlignment=Alignment.Center) {
+                        .clickable(enabled=enabled && composer==null,role=Role.Button) {expanded=!expanded},contentAlignment=Alignment.Center) {
                         ChromeSymbol(ChromeIcon.CHEVRON,Modifier.size(16.dp).graphicsLayer {rotationZ=if(expanded) 180f else 0f})
                     }
                     // Give the visible group an exact viewport width so pixel rounding
@@ -941,17 +969,21 @@ internal val activityButtonDiameter=41.dp
                     Row(Modifier.width(visibleWidth).fillMaxHeight(),horizontalArrangement=Arrangement.spacedBy(4.dp),verticalAlignment=Alignment.CenterVertically) {
                         toolbar.forEach {item->key(item.id) {
                             when(item) {
-                                ToolbarKey.CONTROL->ControlDockKey(controlled,control,readable,Modifier.weight(1f),onControl,onControlShortcut,shortcutGesture,controlItems,inputKey)
-                                ToolbarKey.ALT->DockKey("alt",controlled,alt,description="Alt",modifier=Modifier.weight(1f),icon=ChromeIcon.ALT,readable=readable,onClick=onAlt)
-                                ToolbarKey.SHIFT->ShiftDockKey(controlled,shift,Modifier.weight(1f),onShift,onShiftPress,onShiftRelease,readable=readable)
+                                ToolbarKey.CONTROL->ControlDockKey(terminalKeys,control,readable,Modifier.weight(1f),onControl,onControlShortcut,shortcutGesture,controlItems,inputKey)
+                                ToolbarKey.ALT->DockKey("alt",terminalKeys,alt,description="Alt",modifier=Modifier.weight(1f),icon=ChromeIcon.ALT,readable=readable,onClick=onAlt)
+                                ToolbarKey.SHIFT->ShiftDockKey(terminalKeys,shift,Modifier.weight(1f),onShift,onShiftPress,onShiftRelease,readable=readable)
                                 ToolbarKey.ARROWS->ArrowJoystickDockKey(controlled,Modifier.weight(1f),onKey,readable,inputKey,keyboardVisible,arrowJoystickEnabled,onPrompt)
-                                ToolbarKey.QUICK_ACTIONS->DockKey(item.label,enabled && onQuickActions!=null,modifier=Modifier.weight(1f),
+                                ToolbarKey.QUICK_ACTIONS->DockKey(if(composer!=null) "Save draft" else item.label,
+                                    enabled && onQuickActions!=null,active=composer!=null,
+                                    modifier=Modifier.weight(1f).then(if(enabled && terminalKeys && onCompose!=null)
+                                        Modifier.composeFlick(inputKey,onCompose) else Modifier),
                                     icon=item.icon,readable=readable) {onQuickActions?.invoke()}
                                 ToolbarKey.PASTE->DockKey("paste",controlled && onPaste!=null,description="Paste",modifier=Modifier.weight(1f),icon=ChromeIcon.PASTE,readable=readable) {onPaste?.invoke()}
-                                ToolbarKey.ENTER->DockKey(enterAction.label,controlled,modifier=Modifier.weight(1f),icon=enterAction.icon,readable=readable) {
+                                ToolbarKey.ENTER->DockKey(enterAction.label,controlled && (composer==null || composer.hasContent),modifier=Modifier.weight(1f),icon=enterAction.icon,readable=readable) {
                                     onEnter(enterAction)
                                 }
-                                else->DockKey(item.label,controlled,description=if(item==ToolbarKey.TAB) "Tab key" else item.label,
+                                else->DockKey(item.label,terminalKeys || (controlled && item in listOf(
+                                    ToolbarKey.ESCAPE,ToolbarKey.UP,ToolbarKey.DOWN,ToolbarKey.LEFT,ToolbarKey.RIGHT)),description=if(item==ToolbarKey.TAB) "Tab key" else item.label,
                                     modifier=Modifier.weight(1f),icon=item.icon,readable=readable,
                                     repeat=item in listOf(ToolbarKey.BACKSPACE,ToolbarKey.DELETE,ToolbarKey.UP,ToolbarKey.DOWN,ToolbarKey.LEFT,ToolbarKey.RIGHT),inputKey=inputKey) {
                                     if(item.controlLetter.isNotBlank()) onControlShortcut(item.controlLetter) else onKey(item.terminal)
@@ -963,13 +995,34 @@ internal val activityButtonDiameter=41.dp
             }
             if(onKeyboard!=null) TerminalKeyboardButton(controlled,enabled,keyboardVisible,readable,inputKey,onPaste,onKeyboard)
         }
-        if(expanded) {
+        if(expanded && composer==null) {
             val escape=if(ToolbarKey.ESCAPE in toolbar) emptyList() else listOf("Escape" to "esc")
             val extra=listOf(escape+(1..6).map {"F$it" to "f$it"},(7..12).map {"F$it" to "f$it"},
                 listOf("Home" to "home","PgUp" to "pageup","PgDn" to "pagedown","End" to "end","Ins" to "insert","Del" to "delete","Backspace" to "backspace"))
             for(row in extra) Row(Modifier.fillMaxWidth().height(43.dp).padding(horizontal=8.dp).padding(bottom=6.dp),horizontalArrangement=Arrangement.spacedBy(3.dp)) {
                 for((label,key) in row) DockKey(label,controlled,description=if(key.startsWith("f")) "Function key $label" else label,modifier=Modifier.weight(1f),readable=readable,icon=if(key=="backspace") ChromeIcon.BACKSPACE else null,repeat=key in listOf("delete","backspace"),inputKey=inputKey) {onKey(key)}
             }
+        }
+    }
+}
+
+@Composable private fun Modifier.composeFlick(inputKey: String,onCompose: ()->Unit): Modifier {
+    val latest by rememberUpdatedState(onCompose)
+    return semantics {
+        customActions=listOf(CustomAccessibilityAction("Compose") {latest();true})
+    }.pointerInput(inputKey) {
+        awaitEachGesture {
+            val down=awaitFirstDown(requireUnconsumed=false)
+            val start=awaitTouchSlopOrCancellation(down.id) {change,delta->
+                if(delta.y < -abs(delta.x)) change.consume()
+            } ?: return@awaitEachGesture
+            var end=start.position
+            val released=drag(start.id) {change->
+                end=change.position
+                change.consume()
+            }
+            val delta=end-down.position
+            if(released && -delta.y>=18.dp.toPx() && -delta.y>=abs(delta.x)*1.3f) latest()
         }
     }
 }
@@ -981,7 +1034,7 @@ internal val activityButtonDiameter=41.dp
         .then(if(repeat) Modifier.repeatKey(enabled,inputKey,onKey=onClick) else Modifier.clickable(enabled=enabled,role=Role.Button,onClick=onClick)),contentAlignment=Alignment.Center) {
         val color=(if(active) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface).copy(alpha=if(readable) 1f else .38f)
         if(icon!=null) ChromeSymbol(icon,Modifier.size(20.dp),color)
-        else Text(label,fontFamily=MonoUi,style=SettingsType.detail,fontWeight=if(active) FontWeight.SemiBold else FontWeight.Normal,color=color)
+        else Text(label,fontFamily=MonoUi,style=ChromeType.detail,fontWeight=if(active) FontWeight.SemiBold else FontWeight.Normal,color=color)
     }
 }
 

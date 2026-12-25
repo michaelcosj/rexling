@@ -131,6 +131,7 @@ internal fun MultiPaneLayout(
     floatingMotion: FloatingPaneMotion?=null,
     tabOutlineOpacity: ()->Float={1f},typography: TerminalTypography=TerminalTypography(),
     overlayLayer: LayerBackdrop?=null,
+    composer: (@Composable BoxScope.() -> Unit)?=null,
 ) {
     val palette=LocalTerminalPalette.current
     val scheme=MaterialTheme.colorScheme
@@ -407,7 +408,7 @@ internal fun MultiPaneLayout(
                     if(paneWaiting) {
                         val label=Modifier.align(Alignment.Center).background(scheme.surface).padding(6.dp)
                         if(paneFrame==null) OpeningTerminalLabel(scheme.onSurfaceVariant,label,mirrored=true)
-                        else Text("Reconnecting…",label,color=scheme.onSurfaceVariant,style=SettingsType.detail)
+                        else Text("Reconnecting…",label,color=scheme.onSurfaceVariant,style=ChromeType.detail)
                     } else if(showScrollToLatest) {
                         ScrollToLatestButton(paneHaze,Modifier.align(Alignment.BottomEnd).padding(8.dp),
                             backdrop=controlBackdrop,
@@ -502,6 +503,7 @@ internal fun MultiPaneLayout(
                                 indication=null,role=Role.Button) {menuFor=pane.id})
                     }
                 }
+                if(live) composer?.invoke(this)
             }
         }
         val resizePane=selectedFloat?.takeIf {canAdjustFloat && it.id==menuFor}

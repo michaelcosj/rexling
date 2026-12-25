@@ -3,8 +3,6 @@ package dev.shulhi.rex
 import com.kyant.backdrop.backdrops.layerBackdrop
 import dev.chrisbanes.haze.HazeState
 
-import android.content.ClipData
-import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -479,6 +477,7 @@ private val settingsSections=SettingsCategory.entries.map {category->
     var sidebarOpen by rememberSaveable(tabWidth.first,tabLayout.position,tabLayout.style) {
         mutableStateOf(compactSidebar && tabLayout.style==TabRailStyle.TITLES)
     }
+    var openComposer by remember(client) {mutableStateOf<String?>(null)}
     fun openQuickActions() {
         sidebarOpen=false
         pushDrawer(WorkspaceDrawer.QUICK_ACTIONS)
@@ -549,15 +548,46 @@ private val settingsSections=SettingsCategory.entries.map {category->
     }
     var dockFloatingPane by remember(displayedSession,window?.id) {mutableStateOf<String?>(null)}
     val controlled=state.controlled && ready && client.hasScreen
-    fun showKeyboard() {if(!controlled) client.takeControl() else terminalView?.keyboard()}
+    val promptTarget=client.imageInputTarget()
+    val promptPane=PromptPane(model.activeServerId,displayedSession,chosen)
+    val composer=if(openComposer==promptTarget && controlled && chosen==state.selectedBlock)
+        model.promptDrafts[promptPane] else null
+    val keyboard=androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+    val canCompose=controlled && chosen==state.selectedBlock && model.promptDrafts[promptPane]?.sending!=true
+    fun openPrompt() {
+        if(!canCompose || promptTarget!=client.imageInputTarget()) return
+        sidebarOpen=false
+        model.promptDrafts.getOrPut(promptPane) {PromptDraft(promptPane)}
+        terminalView?.flushComposingText()
+        client.cancelKeyRepeats()
+        openComposer=promptTarget
+    }
+    fun closeComposer() {
+        if(composer?.hasContent==false) model.promptDrafts.remove(promptPane)
+        openComposer=null
+        if(keyboardVisible) terminalView?.keyboard() else terminalView?.requestFocus()
+    }
+    LaunchedEffect(composer,openComposer) {
+        if(composer==null) openComposer=null
+    }
+    BackHandler(enabled=composer!=null && drawer==null) {closeComposer()}
+    fun sendPrompt() {
+        val draft=composer ?: return
+        if(model.insertDraft(draft,promptTarget)) closeComposer()
+        else draft.error="Could not insert the prompt. Try again."
+    }
+    fun showKeyboard() {
+        if(composer!=null) keyboard?.show() else if(!controlled) client.takeControl() else terminalView?.keyboard()
+    }
     fun toggleKeyboard() {
         sidebarOpen=false
-        if(controlled && keyboardVisible) terminalView?.hideKeyboard() else showKeyboard()
+        if(composer!=null && keyboardVisible) keyboard?.hide()
+        else if(controlled && keyboardVisible) terminalView?.hideKeyboard() else showKeyboard()
     }
     val keyboardAction: (@Composable ()->Unit)?=when {
         tabLayout.side -> ({
             TerminalKeyboardButton(controlled,ready,keyboardVisible,readable=state.connected,inputKey=keyTarget,
-                onPaste={pasteClipboard()},onClick=::toggleKeyboard)
+                onPaste={if(composer==null) pasteClipboard() else composer.pasteClipboard(context)},onClick=::toggleKeyboard)
         })
         toolbarHidden -> ({
             ChromeButton(ChromeIcon.KEYBOARD,if(controlled) "Show keyboard" else "Take control and show keyboard",
@@ -687,7 +717,7 @@ private val settingsSections=SettingsCategory.entries.map {category->
     }
     LaunchedEffect(ready,chosen,client.hasScreen) {if(ready) client.claimActivePane()}
     LaunchedEffect(controlled,terminalView) {
-        if(controlled) {
+        if(controlled && composer==null) {
             terminalView?.requestFocus()
             client.applySize()
         }
@@ -696,7 +726,7 @@ private val settingsSections=SettingsCategory.entries.map {category->
     val windowFocused=LocalWindowInfo.current.isWindowFocused
     LaunchedEffect(controlled,client.keyboardRequest,terminalView,displayedBlock,drawer,windowFocused) {
         val view=terminalView
-        if(windowFocused && drawer==null && controlled && view!=null && client.keyboardRequest.isNotEmpty() && client.keyboardRequest==displayedBlock) {
+        if(windowFocused && drawer==null && composer==null && controlled && view!=null && client.keyboardRequest.isNotEmpty() && client.keyboardRequest==displayedBlock) {
             view.keyboard()
             client.keyboardShown()
         }
@@ -805,8 +835,11 @@ private val settingsSections=SettingsCategory.entries.map {category->
     val showNeovimShortcuts=model.neovimShortcutsEnabled && ready && chosen==liveBlock &&
         chosen !in state.cachedPrograms && state.programs[chosen]?.kind==ProgramKind.NEOVIM && model.neovimShortcuts.isNotEmpty()
     val liquidOverlayBackdrop=rememberPaneControlBackdrop(carouselBlocks.isNotEmpty() &&
-        (trackNoticeObstacles || undoClose!=null || showConnectionNotice || ownerBackdrop ||
+        (composer!=null || trackNoticeObstacles || undoClose!=null || showConnectionNotice || ownerBackdrop ||
             showSinglePaneActions || floating.isNotEmpty() || showNeovimShortcuts),Color(palette.background))
+    val promptOverlay: (@Composable BoxScope.() -> Unit)?=if(composer!=null) ({
+        PromptComposer(composer,terminalHaze,liquidOverlayBackdrop,::closeComposer)
+    }) else null
     CompositionLocalProvider(
         LocalWorkspaceNoticeObstacles provides noticeObstacles.takeIf {trackNoticeObstacles},
         LocalKeyboardPopupBackdrop provides keyboardPopupBackdrop,
@@ -918,7 +951,7 @@ private val settingsSections=SettingsCategory.entries.map {category->
                                     ?: PortForwards.tapRoute(linkServer.endpoint,link))
                             }
                         }
-                        val captureTerminal=floating.isNotEmpty() || wheelBackdrop || ownerBackdrop || showConnectionNotice ||
+                        val captureTerminal=composer!=null || floating.isNotEmpty() || wheelBackdrop || ownerBackdrop || showConnectionNotice ||
                             model.images.state!=null || PortForwards.linkNotice!=null || undoClose!=null || showSinglePaneActions
                         if(carouselBlocks.isEmpty()) Box(Modifier.fillMaxSize(),contentAlignment=Alignment.Center) {
                             Text("Floating panes minimized",style=SettingsType.detail,color=MaterialTheme.colorScheme.onSurfaceVariant)
@@ -937,7 +970,7 @@ private val settingsSections=SettingsCategory.entries.map {category->
                             onMinimizeFloating=::minimizeFloating,onDockFloating={dockFloatingPane=it},
                             onClosePane={id->blocks.firstOrNull {it.id==id}?.let {closeTarget=closePaneTarget(it)}},
                             floatingMotion=floatingMotion,tabOutlineOpacity={tabFade.value},typography=model.terminalTypography,
-                            overlayLayer=liquidOverlayBackdrop,
+                            overlayLayer=liquidOverlayBackdrop,composer=promptOverlay,
                         )
                         else LiveTerminal(client,carouselBlocks,chosen,liveBlock,state.programs,controlled,fontSize,
                             client::type,client::scroll,client::wheel,client::takeControl,client::scrollToBottom,client::resize,::openPane,{pushDrawer(WorkspaceDrawer.PANES)},onView,
@@ -985,6 +1018,7 @@ private val settingsSections=SettingsCategory.entries.map {category->
                             ::restoreFloating,{activeFloating?.let {minimizeFloating(it.id)}},Modifier.matchParentSize().padding(bottom=bottomOverlayInset),
                             directories=state.directories,hazeState=terminalHaze,onDockBounds={floatingMotion.dockBounds=it},
                             position=model.floatingDockPosition,onMove=model::moveFloatingDock,unread=activityBadges.panes,topOcclusion=workspaceHeaderOverlap)
+                        if(tiles==null) promptOverlay?.invoke(this)
                         }
                         if(tabLayout.position==TabBarPosition.RIGHT) tabRail(null,null)
                     } else Box(Modifier.weight(1f).fillMaxWidth().padding(24.dp),contentAlignment=Alignment.Center) {
@@ -1024,7 +1058,8 @@ private val settingsSections=SettingsCategory.entries.map {category->
                     tabLayout.side,extendUnderNav,changingSession,!workspaceBackdrop,activityBadges.tabs,
                     controlled,ready,keyboardVisible,keyTarget,toolbarHeight,
                     onCloseTab={closeTarget=closeTabTarget(it)},onPaste=::pasteClipboard,onKeyboard=::toggleKeyboard,
-                    onQuickActions=::openQuickActions,
+                    onQuickActions={if(composer!=null) closeComposer() else openQuickActions()},
+                    composer=composer,onSendPrompt=::sendPrompt,onCompose=if(canCompose) ::openPrompt else null,
                     onSwitchWorkspace=switchWorkspace,
                     actions={tabActions(false,false)})
             }
@@ -1132,7 +1167,7 @@ private val settingsSections=SettingsCategory.entries.map {category->
                     subtitle=listOfNotNull(sessionLabel,model.activeServer.label.takeIf {model.servers.isNotEmpty()}).joinToString(" · "),
                     buttons=buildList {
                         add(TerminalDrawerAction("Settings",ChromeIcon.SETTINGS,opensDrawer=true,run=::openSettings))
-                        add(TerminalDrawerAction("Port forwarding",ChromeIcon.PORT_FORWARD,opensDrawer=true) {pushDrawer(WorkspaceDrawer.FORWARDS)})
+                        add(TerminalDrawerAction("Port forwards",ChromeIcon.PORT_FORWARD,opensDrawer=true) {pushDrawer(WorkspaceDrawer.FORWARDS)})
                         add(TerminalDrawerAction("Remote hosts",ChromeIcon.SERVER,opensDrawer=true,onlineHostCount=model.connectedCount) {
                             pushDrawer(WorkspaceDrawer.SERVERS)
                         })
@@ -1224,14 +1259,11 @@ private val settingsSections=SettingsCategory.entries.map {category->
                         })
                     }
                 }
-                val visibleScreen=if(chosen==liveBlock) client.terminal.value else client.paneFrames[chosen]
                 val canPaste=controlled && chosen==liveBlock
-                QuickActionsDrawer(canPaste,canPaste && model.images.state==null,visibleScreen!=null,workspaceHaze,
-                    onPaste={pasteClipboard()},onPhoto=::chooseImage,onFile=::chooseFile,onCopy={
-                        visibleScreen?.let {screen->
-                            (getClipboard(context) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("Rex terminal",screen.plainText()))
-                        }
-                    },onClose=::popDrawer,onRunAction=::closeDrawers,paneActions=paneActions)
+                QuickActionsDrawer(canPaste,canPaste && model.images.state==null,workspaceHaze,
+                    onPaste={pasteClipboard()},onPhoto=::chooseImage,onFile=::chooseFile,
+                    canCompose=canCompose,onCompose=::openPrompt,
+                    onClose=::popDrawer,onRunAction=::closeDrawers,paneActions=paneActions)
             }
             if(drawer==WorkspaceDrawer.SERVERS) ServersSheet(model,requestLocalNetwork,hazeState=workspaceHaze){popDrawer()}
             if(drawer==WorkspaceDrawer.ADD_SERVER || drawer==WorkspaceDrawer.SCAN_SERVER)
@@ -1339,10 +1371,12 @@ private val settingsSections=SettingsCategory.entries.map {category->
     controlled: Boolean,ready: Boolean,keyboardVisible: Boolean,keyTarget: String,toolbarHeight: IntArray,
     onCloseTab: (WindowItem)->Unit,onPaste: ()->Boolean,onKeyboard: ()->Unit,onQuickActions: ()->Unit,
     onSwitchWorkspace: (()->Unit)?,actions: @Composable ()->Unit,
+    composer: PromptDraft?,onSendPrompt: ()->Unit,onCompose: (() -> Unit)?,
 ) {
+    val context=LocalContext.current
     val navigation=WindowInsets.navigationBars.only(WindowInsetsSides.Bottom)
     val toolbarCoversNavigation=!model.toolbarWithKeyboardOnly && !extendUnderNav
-    val enterAction = ToolbarEnterAction.resolve(
+    val enterAction = if(composer!=null) ToolbarEnterAction.SEND else ToolbarEnterAction.resolve(
         model.separateSendAndNewline && !client.controlModifier && !client.altModifier && !client.shiftModifier,
         model.enterSubmits,
         state.programs[state.selectedBlock].takeUnless { state.selectedBlock in state.cachedPrograms },
@@ -1361,16 +1395,21 @@ private val settingsSections=SettingsCategory.entries.map {category->
                 val block=window.blocks.getOrNull(client.tabPaneIndex(window))
                 block!=null && state.programs[block.id]?.pending==false
             },onNewTab=client::createTab,onSwitchWorkspace=onSwitchWorkspace,actions=actions)
-        Box(Modifier.fillMaxWidth().then(if(model.toolbarWithKeyboardOnly)
+        Box(Modifier.fillMaxWidth().then(if(model.toolbarWithKeyboardOnly && composer==null)
             Modifier.keyboardRevealed(WindowInsets.ime,WindowInsets.navigationBars) {toolbarHeight[0]=it} else Modifier)) {
             KeyboardToolbarTheme(model.toolbarSystemColors,coverNavigation=toolbarCoversNavigation) {
                 KeyboardBar(controlled,ready,client.controlModifier,client.altModifier,client.shiftModifier,keyboardVisible,
                     client::toggleControl,client::toggleAlt,client::toggleShift,client::pressShift,client::releaseShift,
-                    {client.keyForTarget(it,keyTarget)},readable=state.connected,onControlShortcut={client.controlShortcut(it,keyTarget)},
-                    inputKey=keyTarget,shortcutGesture=model.shortcutGesture,arrowJoystickEnabled=model.arrowJoystickEnabled,onPaste={onPaste()},
-                    onPrompt=if(client.hasSemanticPrompts && !changingSession) client::scrollPrompt else null,
+                    {key->if(composer==null) client.keyForTarget(key,keyTarget)
+                        else if(key=="esc") onQuickActions() else composer.move(key)},
+                    readable=state.connected,onControlShortcut={client.controlShortcut(it,keyTarget)},
+                    inputKey=if(composer==null) keyTarget else "compose:$keyTarget",
+                    shortcutGesture=model.shortcutGesture,arrowJoystickEnabled=model.arrowJoystickEnabled,
+                    onPaste={if(composer!=null) composer.pasteClipboard(context) else onPaste()},
+                    onPrompt=if(composer==null && client.hasSemanticPrompts && !changingSession) client::scrollPrompt else null,
                     toolbarKeys=model.toolbarKeys,controlItems=model.controlItems,showTopDivider=sideTabs && !keyboardVisible,
-                    enterAction=enterAction,onEnter={client.toolbarEnter(it,keyTarget)},onQuickActions=onQuickActions,
+                    enterAction=enterAction,onEnter={if(composer==null) client.toolbarEnter(it,keyTarget) else onSendPrompt()},
+                    composer=composer,onQuickActions=onQuickActions,onCompose=onCompose,
                     onKeyboard=onKeyboard.takeUnless {sideTabs})
             }
         }
@@ -1467,7 +1506,6 @@ private val settingsSections=SettingsCategory.entries.map {category->
     }
 }
 
-private fun getClipboard(context: Context)=context.getSystemService(Context.CLIPBOARD_SERVICE)
 
 @Composable private fun LiveTerminal(client: RexConnection,blocks: List<BlockItem>,chosen: String,liveBlock: String,
     programs: Map<String,ProgramIdentity>,controlled: Boolean,fontSize: Float,

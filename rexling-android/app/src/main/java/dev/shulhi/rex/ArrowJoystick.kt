@@ -143,7 +143,7 @@ private val arrowIcons=mapOf("left" to ChromeIcon.LEFT,"down" to ChromeIcon.DOWN
                         listOf(-1 to "Prev command",1 to "Next command").forEach {(direction,label)->
                             Box(Modifier.weight(1f).height(32.dp).clip(RoundedCornerShape(8.dp))
                                 .clickable(role=Role.Button) {onPrompt(direction)},contentAlignment=Alignment.Center) {
-                                Text(label,style=SettingsType.detail,color=MaterialTheme.colorScheme.onSurface)
+                                Text(label,style=ChromeType.detail,color=MaterialTheme.colorScheme.onSurface)
                             }
                         }
                     }

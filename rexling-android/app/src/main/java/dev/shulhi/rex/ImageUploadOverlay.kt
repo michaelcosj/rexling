@@ -27,7 +27,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.roundToInt
 
-internal val UploadPillText=SettingsType.section
+internal val UploadPillText=ChromeType.section
 internal val NoticeCardShape=RoundedCornerShape(20.dp)
 
 @Composable internal fun ImageUploadOverlay(status: ImageUploadStatus,onRetry: ()->Unit,onCancel: ()->Unit,modifier: Modifier=Modifier,retryable: Boolean=true,hazeState: dev.chrisbanes.haze.HazeState?=null) {
@@ -87,8 +87,8 @@ internal val NoticeCardShape=RoundedCornerShape(20.dp)
             horizontalArrangement=Arrangement.spacedBy(10.dp)) {
             ChromeSymbol(icon,Modifier.padding(top=6.dp).size(18.dp),iconColor)
             Column(Modifier.weight(1f).padding(top=5.dp),verticalArrangement=Arrangement.spacedBy(3.dp)) {
-                Text(title,style=SettingsType.section,color=ink)
-                if(detail.isNotBlank()) Text(detail,style=SettingsType.detail,color=ink.copy(alpha=.75f))
+                Text(title,style=ChromeType.section,color=ink)
+                if(detail.isNotBlank()) Text(detail,style=ChromeType.detail,color=ink.copy(alpha=.75f))
             }
             IconButton(onClick=onDismiss,modifier=Modifier.size(32.dp).semantics {
                 contentDescription=dismissLabel
@@ -96,7 +96,7 @@ internal val NoticeCardShape=RoundedCornerShape(20.dp)
         }
         if(retry!=null) TextButton(onClick=retry,modifier=Modifier.align(Alignment.End).padding(end=4.dp),
             colors=ButtonDefaults.textButtonColors(contentColor=actionColor)) {
-            Text("Retry",style=SettingsType.section)
+            Text("Retry",style=ChromeType.section)
         }
     }
 }

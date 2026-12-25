@@ -715,7 +715,23 @@ internal class RexConnection(application: Application, private val scope: Corout
             "navigationId" to current.navigationId,"connectionEpoch" to current.connectionEpoch,
             "lines" to lines,"bottom" to bottom)
     }
-    fun paste(text: String) { if (visible && state.value.controlled && !navigationRequest.pending) {flushImeComposition();command("paste", "text" to text,"session" to state.value.selectedSession,"block" to state.value.selectedBlock,"navigationId" to state.value.navigationId,"connectionEpoch" to state.value.connectionEpoch)} }
+    fun paste(text: String) {
+        if(visible && state.value.controlled && !navigationRequest.pending) pasteIntoPane(text)
+    }
+
+    internal fun insertPrompt(target: String,text: String): Boolean {
+        val current=state.value
+        if(target!=imageInputTarget() || !foreground || !visible || !current.connected || !current.controlled ||
+            current.creating || navigationRequest.pending || text.isBlank()) return false
+        return pasteIntoPane(text)
+    }
+
+    private fun pasteIntoPane(text: String): Boolean {
+        flushImeComposition()
+        val current=state.value
+        return command("paste","text" to text,"session" to current.selectedSession,"block" to current.selectedBlock,
+            "navigationId" to current.navigationId,"connectionEpoch" to current.connectionEpoch)
+    }
     fun resize(columns: Int, rows: Int) {
         val size = columns.coerceIn(1, 512) to rows.coerceIn(1, 256)
         lastSize = size

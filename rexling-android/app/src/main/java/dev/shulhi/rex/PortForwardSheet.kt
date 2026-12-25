@@ -35,9 +35,9 @@ import dev.chrisbanes.haze.HazeState
     val listState=rememberLazyListState()
     val canAdd=servers.any {it.connected && it.session.isNotBlank()} && PortForwards.items.size<64
     val subtitle="All servers · ${PortForwards.items.count {it.running}} running"
-    if(!editing) SettingsDrawer("Port forwarding","Close port forwarding",onClose,hazeState,subtitle=subtitle,
+    if(!editing) SettingsDrawer("Port forwards","Close port forwards",onClose,hazeState,subtitle=subtitle,
         scrollUnderHeader=PortForwards.notice==null && PortForwards.items.isNotEmpty(),headerActions={
-        ChromeButton(ChromeIcon.ADD,"Add port forward",enabled=canAdd) {editing=true}
+        ChromeButton(ChromeIcon.ADD,"Forward port",enabled=canAdd) {editing=true}
     }) {
         PortForwards.notice?.let {notice->
             Text(notice,Modifier.padding(horizontal=16.dp,vertical=8.dp),style=SettingsType.detail,color=MaterialTheme.colorScheme.error)
@@ -45,7 +45,7 @@ import dev.chrisbanes.haze.HazeState
         }
         if(PortForwards.items.isEmpty()) {
             Text("Tap a localhost link, long-press a web link and choose Forward via Rex, or add a forward.",Modifier.padding(16.dp),style=SettingsType.detail)
-            TextButton(onClick={editing=true},enabled=canAdd,modifier=Modifier.padding(horizontal=8.dp)) {Text("Add port forward")}
+            TextButton(onClick={editing=true},enabled=canAdd,modifier=Modifier.padding(horizontal=8.dp)) {Text("Forward port",style=SettingsType.section)}
         }
         LazyColumn(Modifier.fillMaxWidth().heightIn(max=440.dp),state=listState,contentPadding=PaddingValues(start=16.dp,end=16.dp,top=LocalSettingsHeaderInset.current+8.dp,bottom=28.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {
             PortForwards.items.groupBy {it.serverId.ifBlank {it.endpoint}}.forEach {(serverId,entries)->
@@ -131,12 +131,12 @@ import dev.chrisbanes.haze.HazeState
         else onSave(server,name,remote,localPort)
     }
 
-    SettingsDrawer("Add port forward","Close port forward editor",onClose,
-        onBack=onClose,backDescription="Back to port forwarding",surfaceColor=colors.surface,showClose=false,
+    SettingsDrawer("Forward port","Close port forward editor",onClose,
+        onBack=onClose,backDescription="Back to port forwards",surfaceColor=colors.surface,showClose=false,
         headerActions={
             Button(::forward,modifier=Modifier.padding(end=8.dp),
                 contentPadding=PaddingValues(horizontal=16.dp,vertical=6.dp)) {
-                Text("Forward",style=SettingsType.row)
+                Text("Forward",style=SettingsType.section)
             }
         }) {
         HorizontalDivider(color=colors.outlineVariant.copy(alpha=.55f))
@@ -163,7 +163,7 @@ import dev.chrisbanes.haze.HazeState
                 ExposedDropdownMenu(serverMenu,{serverMenu=false}) {
                     servers.forEach {target->
                         val available=target.connected && target.session.isNotBlank()
-                        DropdownMenuItem(text={Text(target.profile.label+if(available) "" else " · connect first",style=SettingsType.row)},
+                        DropdownMenuItem(text={Text(target.profile.label+if(available) "" else " · connect first",style=SettingsType.section)},
                             leadingIcon={ServerGlyph(target.profile.icon,Modifier.size(19.dp),offline=!target.connected)},enabled=available,
                             onClick={serverId=target.profile.id;serverMenu=false;error=null})
                     }

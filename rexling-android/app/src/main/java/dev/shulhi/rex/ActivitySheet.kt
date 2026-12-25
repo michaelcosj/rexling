@@ -42,7 +42,7 @@ import androidx.compose.ui.unit.dp
         Column(Modifier.fillMaxWidth().height(panelHeight).padding(bottom=4.dp).semantics {paneTitle="Activity"}) {
             Row(Modifier.fillMaxWidth().heightIn(min=48.dp).padding(start=16.dp,end=4.dp),verticalAlignment=Alignment.CenterVertically) {
                 Text("Activity",Modifier.weight(1f),style=SettingsType.title)
-                TextButton(onClick=onMarkAll,contentPadding=PaddingValues(horizontal=8.dp),enabled=sources.any {source->source.connected && source.items.any {it.notifiable && it.key !in source.seen}}) {Text("Mark seen",style=SettingsType.paneDetail)}
+                TextButton(onClick=onMarkAll,contentPadding=PaddingValues(horizontal=8.dp),enabled=sources.any {source->source.connected && source.items.any {it.notifiable && it.key !in source.seen}}) {Text("Mark seen",style=SettingsType.row)}
                 ChromeButton(ChromeIcon.REFRESH,"Refresh activity",sources.any {it.connected},onClick=onRefresh)
                 ChromeButton(ChromeIcon.CLOSE,"Close activity",onClick=dismiss)
             }
@@ -87,7 +87,7 @@ import androidx.compose.ui.unit.dp
                                         modifier=Modifier.height(36.dp).semantics {contentDescription="Mark ${record.label} seen"},
                                         shape=RoundedCornerShape(8.dp),contentPadding=PaddingValues(0.dp),
                                         colors=ButtonDefaults.textButtonColors(contentColor=scheme.onSurfaceVariant)
-                                    ) {Text("Mark seen",style=SettingsType.paneDetail)}
+                                    ) {Text("Mark seen",style=SettingsType.row)}
                                 }
                             }
                         }

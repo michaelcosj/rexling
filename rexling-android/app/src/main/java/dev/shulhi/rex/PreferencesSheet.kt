@@ -174,7 +174,7 @@ import androidx.compose.ui.unit.dp
                 SettingsRow("Background alerts","Task completions and attention alerts",SettingsGlyph.ALERTS,onAlerts)
             }
             if(section==SettingsCategory.CONNECTIONS) SettingsSection("Port forwarding",compact=true) {
-                SettingsRow("Manage port forwards","View, start, and add forwards",SettingsGlyph.PORT_FORWARD,onPortForwards)
+                SettingsRow("Port forwards","View, start, and add forwards",SettingsGlyph.PORT_FORWARD,onPortForwards)
                 SettingsDivider()
                 Column(Modifier.fillMaxWidth().padding(horizontal=16.dp,vertical=12.dp)) {
                     Text("When the phone port is in use",style=SettingsType.row)

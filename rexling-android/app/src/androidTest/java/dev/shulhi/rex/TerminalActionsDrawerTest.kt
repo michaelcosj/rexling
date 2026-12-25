@@ -1,7 +1,11 @@
 package dev.shulhi.rex
 
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
@@ -12,6 +16,10 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.sp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -22,6 +30,27 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class TerminalActionsDrawerTest {
     @get:Rule val ui = createComposeRule()
+
+    @Test fun quickActionsFitOnTheFoldCoverScreen() {
+        ui.setContent {
+            val density = Density(LocalWindowInfo.current.containerSize.width / 554f)
+            CompositionLocalProvider(LocalDensity provides density) {
+                RexTheme(false, ThemeCatalog.defaults[0]) {
+                    QuickActionsDrawer(true, true, null, {}, {}, {}, {}, {})
+                }
+            }
+        }
+        ui.onNodeWithText("Quick actions").assertDrawerTitleTypography()
+        for (label in listOf("Choose photo", "Compose")) {
+            val layouts = mutableListOf<TextLayoutResult>()
+            ui.onNodeWithText(label, useUnmergedTree = true)
+                .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+            val layout = layouts.single()
+            assertEquals(14.sp, layout.layoutInput.style.fontSize)
+            assertEquals(label, 1, layout.lineCount)
+            assertTrue("$label should fit inside the button", !layout.hasVisualOverflow)
+        }
+    }
 
     @Test fun actionsScrollWhileHeaderStaysVisible() {
         val open = mutableStateOf(true)
@@ -34,7 +63,7 @@ class TerminalActionsDrawerTest {
                     subtitle = "Work · Shipyard",
                     buttons = listOf(
                         TerminalDrawerAction("Settings", ChromeIcon.SETTINGS, opensDrawer = true) { events += "settings" },
-                        TerminalDrawerAction("Port forwarding", ChromeIcon.PORT_FORWARD, opensDrawer = true) {},
+                        TerminalDrawerAction("Port forwards", ChromeIcon.PORT_FORWARD, opensDrawer = true) {},
                         TerminalDrawerAction("Remote hosts", ChromeIcon.SERVER, opensDrawer = true,
                             onlineHostCount = connectedHosts.value) {},
                         TerminalDrawerAction("Light theme", ChromeIcon.SUN) { events += "theme" },
@@ -54,7 +83,7 @@ class TerminalActionsDrawerTest {
         ui.onNodeWithText("Quick actions").assertDoesNotExist()
         ui.onNodeWithText("Release control").assertDoesNotExist()
         ui.onNodeWithText("Close pane").assertDoesNotExist()
-        val buttons = listOf("Settings", "Port forwarding", "Remote hosts", "Light theme")
+        val buttons = listOf("Settings", "Port forwards", "Remote hosts", "Light theme")
         val bounds = buttons.map { ui.onNodeWithText(it).assertIsDisplayed().assertHasClickAction().fetchSemanticsNode().boundsInRoot }
         val remoteHosts = ui.onNodeWithText("Remote hosts")
         remoteHosts.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "2 online hosts"))

@@ -84,9 +84,36 @@ class RexModel @JvmOverloads constructor(application: Application, preferenceNam
     }
     private val preferences=application.getSharedPreferences(preferenceName,0)
     private var serverSwitchSerial=0L
+    internal val promptDrafts=mutableMapOf<PromptPane,PromptDraft>()
     internal var pendingImageTarget: ImageTarget?=null
     internal val images=ImageUploads(application,viewModelScope)
     internal val downloads=FileDownloads(application,viewModelScope)
+    internal fun insertDraft(draft: PromptDraft, target: String): Boolean {
+        val client=activeClient
+        val destination=imageTarget() ?: return false
+        if(draft.sending || target!=client.imageInputTarget() || draft.pane!=PromptPane(
+                destination.server,destination.session,destination.block)) return false
+        val attachment=draft.attachment
+        val text=draft.value.text
+        if(attachment==null) {
+            if(!client.insertPrompt(target,text)) return false
+            promptDrafts.remove(draft.pane)
+            return true
+        }
+        // Rex inserts the uploaded path itself. Only append the text after it confirms the upload.
+        draft.sending=true
+        val started=images.start(attachment,destination,onInserted={
+            draft.sending=false
+            draft.attachment=null
+            if(text.isBlank() || activeClient===client && client.insertPrompt(target," $text")) {
+                promptDrafts.remove(draft.pane)
+            } else {
+                images.notice="File inserted. Reopen Compose in the original pane to insert the saved text."
+            }
+        },onCancelled={draft.sending=false})
+        if(!started) draft.sending=false
+        return started
+    }
     internal fun imageTarget(): ImageTarget? {
         val client=activeClient;val state=client.state.value
         if(!foreground || !state.connected || !state.controlled || state.creating || client.navigationRequest.pending || state.selectedBlock.isBlank()) return null
@@ -97,7 +124,7 @@ class RexModel @JvmOverloads constructor(application: Application, preferenceNam
         if(target==null) {onCopied();images.notice="Take control of a pane before attaching a file.";return false}
         val profile=servers.firstOrNull {it.id==target.server && it.endpoint==target.endpoint}
         if(profile==null) {onCopied();images.notice="The original Rex server is no longer available.";return false}
-        return images.start(uri,target,onCopied)
+        return images.start(uri,target,onCopied=onCopied)
     }
     internal var experimentalCodexAttention by mutableStateOf(CodexAttentionPolicy.enabled(preferences))
         private set
@@ -849,6 +876,7 @@ class RexModel @JvmOverloads constructor(application: Application, preferenceNam
         PortForwards.forgetServer(getApplication(),id)
         servers.firstOrNull {it.id==id}?.let {profile->NetworkSettings.forget(profile.endpoint,servers.filter {it.id!=id}.map {it.endpoint})}
         images.forget(id)
+        promptDrafts.keys.removeAll {it.server==id}
         if(activeServerId==id) serverSwitchSerial++
         disconnectServer(id)
         observers.remove(id)?.cancel();connections.remove(id)?.close()

@@ -172,7 +172,7 @@ import kotlin.math.roundToInt
                 Box(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(11.dp)).clickable(role=Role.Button,onClick=onCustomize),contentAlignment=Alignment.CenterStart) {
                     Text("Customize shortcuts",Modifier.padding(horizontal=8.dp),style=SettingsType.row,color=MaterialTheme.colorScheme.primary)
                 }
-                if(pages>1) Text("${pager.currentPage%pages+1}/$pages",Modifier.padding(horizontal=8.dp),fontFamily=MonoUi,style=SettingsType.detail,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                if(pages>1) Text("${pager.currentPage%pages+1}/$pages",Modifier.padding(horizontal=8.dp),fontFamily=MonoUi,style=SettingsType.row,color=MaterialTheme.colorScheme.onSurfaceVariant)
                 ChromeButton(ChromeIcon.CLOSE,"Close Neovim shortcuts",modifier=Modifier.size(28.dp),onClick=onDismiss)
             }
         }

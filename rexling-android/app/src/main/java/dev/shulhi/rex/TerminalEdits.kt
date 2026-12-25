@@ -73,10 +73,10 @@ private fun editableTerminalLabel(label: String)=label.takeUnless {
                     }
                     if(showPicker) Box {
                         OutlinedButton(onClick={picker=true},enabled=enabled && anchors.isNotEmpty()) {
-                            Text(selected?.let(::title) ?: "No docked pane in this tab",style=SettingsType.detail,maxLines=1,overflow=TextOverflow.Ellipsis)
+                            Text(selected?.let(::title) ?: "No docked pane in this tab",style=SettingsType.row,maxLines=1,overflow=TextOverflow.Ellipsis)
                         }
                         DropdownMenu(picker,{picker=false}) {
-                            anchors.forEach {block->DropdownMenuItem(text={Text(title(block),style=SettingsType.detail)},onClick={choose(block.id)})}
+                            anchors.forEach {block->DropdownMenuItem(text={Text(title(block),style=SettingsType.section)},onClick={choose(block.id)})}
                         }
                     } else if(selected!=null) {
                         Text("Dock next to ${title(selected)}",style=SettingsType.detail,maxLines=1,overflow=TextOverflow.Ellipsis,

@@ -137,13 +137,13 @@ class ManagePanesDrawerTest {
 }
 
 internal fun SemanticsNodeInteraction.assertPaneTitleTypography() =
-    assertDrawerTypography(13.sp,16.sp,FontWeight.SemiBold)
+    assertDrawerTypography(14.sp,18.sp,FontWeight.SemiBold)
 
 internal fun SemanticsNodeInteraction.assertDrawerTitleTypography() =
-    assertDrawerTypography(14.sp,16.sp,FontWeight.SemiBold)
+    assertDrawerTypography(15.sp,18.sp,FontWeight.SemiBold)
 
 internal fun SemanticsNodeInteraction.assertPaneDetailTypography() =
-    assertDrawerTypography(12.sp,14.sp,FontWeight.Normal)
+    assertDrawerTypography(13.sp,16.sp,FontWeight.Normal)
 
 private fun SemanticsNodeInteraction.assertDrawerTypography(
     size: androidx.compose.ui.unit.TextUnit,lineHeight: androidx.compose.ui.unit.TextUnit,weight: FontWeight,

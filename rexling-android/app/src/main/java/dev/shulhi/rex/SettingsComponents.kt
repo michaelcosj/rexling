@@ -25,10 +25,16 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-internal object SettingsType {
-    val title=TextStyle(fontSize=14.sp,lineHeight=16.sp,fontWeight=FontWeight.SemiBold,letterSpacing=0.sp)
+internal object ChromeType {
     val row=TextStyle(fontSize=13.sp,lineHeight=16.sp,fontWeight=FontWeight.Normal,letterSpacing=0.sp)
     val detail=TextStyle(fontSize=12.sp,lineHeight=14.sp,fontWeight=FontWeight.Normal,letterSpacing=0.sp)
+    val section=row.copy(fontWeight=FontWeight.SemiBold)
+}
+
+internal object SettingsType {
+    val title=ChromeType.section.copy(fontSize=15.sp,lineHeight=18.sp)
+    val row=ChromeType.row.copy(fontSize=14.sp,lineHeight=18.sp)
+    val detail=ChromeType.row
     val section=row.copy(fontWeight=FontWeight.SemiBold)
     val body=row
     val paneTitle=section

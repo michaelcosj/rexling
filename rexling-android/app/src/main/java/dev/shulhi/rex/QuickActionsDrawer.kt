@@ -21,9 +21,11 @@ import androidx.compose.ui.unit.dp
 import dev.chrisbanes.haze.HazeState
 
 @Composable internal fun QuickActionsDrawer(
-    canPaste: Boolean, canAttach: Boolean, canCopy: Boolean, hazeState: HazeState?,
-    onPaste: () -> Unit, onPhoto: () -> Unit, onFile: () -> Unit, onCopy: () -> Unit, onClose: () -> Unit,
+    canPaste: Boolean, canAttach: Boolean, hazeState: HazeState?,
+    onPaste: () -> Unit, onPhoto: () -> Unit, onFile: () -> Unit,
+    onCompose: () -> Unit, onClose: () -> Unit,
     onRunAction: () -> Unit = onClose, paneActions: List<TerminalDrawerAction> = emptyList(),
+    canCompose: Boolean = canPaste,
 ) {
     val context=LocalContext.current
     val clipboard=remember(context) {context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager}
@@ -44,7 +46,7 @@ import dev.chrisbanes.haze.HazeState
         TerminalDrawerAction(pasteLabel,ChromeIcon.PASTE,enabled=canPaste && description!=null,run=onPaste),
         TerminalDrawerAction("Choose photo",ChromeIcon.IMAGE,enabled=canAttach,run=onPhoto),
         TerminalDrawerAction("Attach file",ChromeIcon.FILE,enabled=canAttach,run=onFile),
-        TerminalDrawerAction("Copy viewport",ChromeIcon.COPY,enabled=canCopy,run=onCopy),
+        TerminalDrawerAction("Compose",ChromeIcon.COMPOSE,enabled=canCompose,run=onCompose),
     )
     SettingsDrawer("Quick actions","Close quick actions",onClose,hazeState) {
         Column(

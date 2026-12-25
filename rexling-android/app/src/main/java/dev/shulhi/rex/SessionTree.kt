@@ -67,11 +67,11 @@ internal fun LazyListScope.sessionTree(
                 ServerGlyph(group.server.icon, Modifier.offset(x=sidebarHostGlyphOffset).size(sidebarHostIconSize), ink,
                     offline=group.server.id in offlineHosts)
                 Column(Modifier.weight(1f)) {
-                    Text(group.server.label, style = SettingsType.section,
+                    Text(group.server.label, style = ChromeType.section,
                         color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     if (group.sessions.isEmpty()) {
                         Text(if (group.server.id in onlineHosts) "No sessions" else "Offline",
-                            style = SettingsType.detail, color = ink)
+                            style = ChromeType.detail, color = ink)
                     }
                 }
                 actions.newSession?.let { create ->
@@ -94,10 +94,10 @@ internal fun LazyListScope.sessionTree(
                     }
                     if(tabs.isNullOrEmpty()) item(key="empty-tabs:${target.key}") {
                         if(tabs==null) TextButton(onClick={actions.refreshTabs(target)},modifier=Modifier.padding(start=sidebarLeadingInset)) {
-                            Text("Load tabs",style=SettingsType.paneDetail)
+                            Text("Load tabs",style=SettingsType.row)
                         }
                         else Text("No tabs yet",Modifier.padding(start=sidebarLeadingInset,top=6.dp,bottom=6.dp),
-                            style=SettingsType.paneDetail,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                            style=ChromeType.detail,color=MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     else itemsIndexed(tabs,key={_,tab->sidebarTabKey(target,tab)}) {index,tab->
                         val status=activity[target.server]?.get(target.session.id to tab.id)
@@ -170,10 +170,10 @@ internal fun sessionTabShape(index: Int,count: Int): RoundedCornerShape {
     val muted=MaterialTheme.colorScheme.onSurfaceVariant
     Text(buildAnnotatedString {
         append(title)
-        if(directory.isNotBlank()) withStyle(SpanStyle(color=muted,fontSize=SettingsType.detail.fontSize)) {
+        if(directory.isNotBlank()) withStyle(SpanStyle(color=muted,fontSize=ChromeType.detail.fontSize)) {
             append("  ");append(directory)
         }
-    },modifier,style=SettingsType.row,color=color,maxLines=1,overflow=TextOverflow.Ellipsis)
+    },modifier,style=ChromeType.row,color=color,maxLines=1,overflow=TextOverflow.Ellipsis)
 }
 
 @Composable internal fun SidebarTabIcon(id: String,programs: List<ProgramIdentity>,focus: Int,unread: Int,background: Color,

@@ -211,7 +211,7 @@ import java.net.URI
                     Text(feedback.detail.orEmpty(),Modifier.weight(1f),style=SettingsType.paneDetail,
                         color=colors.error,maxLines=2,overflow=TextOverflow.Ellipsis)
                     OutlinedButton(onClick=onRetry,contentPadding=PaddingValues(horizontal=12.dp)) {
-                        Text("Retry",style=SettingsType.paneDetail)
+                        Text("Retry",style=SettingsType.row)
                     }
                 }
             } else feedback?.detail?.let {detail->
