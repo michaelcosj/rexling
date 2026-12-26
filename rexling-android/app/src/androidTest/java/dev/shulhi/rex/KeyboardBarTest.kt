@@ -246,7 +246,7 @@ class KeyboardBarTest {
         for(x in 0 until seamless.width) assertEquals(seamless[0,seamless.height/2],seamless[x,0])
     }
 
-    @Test fun expressiveControlRowsShareTheSystemKeyboardSurface() {
+    @Test fun expressiveKeyRowAloneUsesTheSystemKeyboardSurface() {
         assumeTrue(Build.VERSION.SDK_INT>=31)
         val context=InstrumentationRegistry.getInstrumentation().targetContext
         var dark by mutableStateOf(false)
@@ -257,9 +257,9 @@ class KeyboardBarTest {
             }
             CompositionLocalProvider(LocalMaterial3Expressive provides true, LocalConfiguration provides configuration) {
                 val open=WindowInsets(bottom=320)
-                KeyboardToolbarTheme(true,ime=open,source=open,target=open,navigation=WindowInsets(bottom=24)) {
-                    Column(Modifier.width(320.dp).testTag("Typing rows")) {
-                        TypingControls(false,{}, {},true,null)
+                Column(Modifier.width(320.dp).background(Color.Magenta).testTag("Typing rows")) {
+                    TypingControls(false,{}, {},true,null)
+                    KeyboardToolbarTheme(true,ime=open,source=open,target=open,navigation=WindowInsets(bottom=24)) {
                         KeyboardBar(true,true,false,false,false,true,{},{},{},{},{},{},onKeyboard=null)
                     }
                 }
@@ -270,7 +270,7 @@ class KeyboardBarTest {
             val expected=(if(night) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)).surfaceContainer
             val pixels=ui.onNodeWithTag("Typing rows").captureToImage().toPixelMap()
             val inset=with(ui.density) {12.dp.roundToPx()}
-            assertEquals(expected,pixels[0,inset])
+            assertEquals(Color.Magenta,pixels[0,inset])
             assertEquals(expected,pixels[0,pixels.height-inset])
         }
     }

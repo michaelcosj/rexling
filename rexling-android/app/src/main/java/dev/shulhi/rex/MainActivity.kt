@@ -934,10 +934,7 @@ private val settingsSections=SettingsCategory.entries.map {category->
                 }
             } }
             val workspaceControls: @Composable () -> Unit = {
-                if (expressive) ExpressiveKeyboardTransition(keyboardShown || composer != null) { typing ->
-                    if (typing) KeyboardToolbarTheme(model.toolbarSystemColors) { controlRow(true) }
-                    else controlRow(false)
-                }
+                if (expressive) ExpressiveKeyboardTransition(keyboardShown || composer != null, controlRow)
                 else controlRow(true)
             }
         if(model.servers.isEmpty()) {
@@ -1153,8 +1150,8 @@ private val settingsSections=SettingsCategory.entries.map {category->
                     modifier = Modifier.align(Alignment.TopEnd)
                         .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))
                         .padding(top = 4.dp, end = 12.dp)
-                        .size(48.dp).shadow(3.dp, CircleShape),
-                    shape = CircleShape, fill = MaterialTheme.colorScheme.surfaceContainerLowest,
+                        .size(44.dp).shadow(3.dp, CircleShape),
+                    shape = CircleShape, fill = MaterialTheme.colorScheme.surfaceContainerLowest, iconSize = 22.dp,
                 )
                 Box(Modifier.align(Alignment.BottomCenter)) { workspaceControls() }
             }
@@ -1540,8 +1537,7 @@ private val settingsSections=SettingsCategory.entries.map {category->
                     composer=composer,onQuickActions=onQuickActions,onCompose=onCompose,
                     onKeyboard=onKeyboard.takeUnless {sideTabs || LocalMaterial3Expressive.current})
             }
-            if(expressive) keys()
-            else KeyboardToolbarTheme(model.toolbarSystemColors,coverNavigation=toolbarCoversNavigation,content=keys)
+            KeyboardToolbarTheme(model.toolbarSystemColors,coverNavigation=!expressive && toolbarCoversNavigation,content=keys)
         }
     }
 }
