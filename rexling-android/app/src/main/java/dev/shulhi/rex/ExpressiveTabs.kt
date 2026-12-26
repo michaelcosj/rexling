@@ -22,7 +22,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 @Composable internal fun FannedPrograms(programs: List<ProgramIdentity>, focus: Int, backing: Color,
-    working: Boolean=false, selected: Boolean=false) {
+    working: Boolean=false, selected: Boolean=false, useProgramColors: Boolean=false) {
     val colors=MaterialTheme.colorScheme
     val shape=RoundedCornerShape(14.dp)
     val fan=programs.size>1 && !working
@@ -32,7 +32,14 @@ import androidx.compose.ui.unit.dp
             if(working) WorkingTile(Modifier.fillMaxSize(),if(selected) colors.surfaceContainerHigh else colors.surfaceContainerHighest, glyphScale = 1.38f)
             else Spacer(Modifier.fillMaxSize().background(if(selected) colors.surfaceContainerHigh else colors.surfaceVariant,shape)
                 .then(if(fan) Modifier.border(2.dp,backing,shape) else Modifier))
-            ProgramIcon(programs.getOrNull(focus) ?: ProgramIdentity.Terminal,Modifier.size(if (working) 16.dp else 21.dp),colors.onSurface)
+            val program = programs.getOrNull(focus) ?: ProgramIdentity.Terminal
+            val tint = when {
+                !useProgramColors -> colors.onSurface
+                program.kind == ProgramKind.CODEX || program.kind == ProgramKind.TERMINAL ->
+                    if (LocalTerminalPalette.current.dark) colors.secondaryContainer else colors.onSecondaryContainer
+                else -> null
+            }
+            ProgramIcon(program, Modifier.size(if (working) 16.dp else 21.dp), tint)
         }
     }
 }
@@ -123,7 +130,7 @@ internal fun WindowItem.expressiveTabTitle(focus: Int, number: Int, state: AppSt
                     {onSelect(w.id);onDismiss()},listOf(
                         SwitcherRowAction("Rename tab",ChromeIcon.EDIT){onRename(w)},
                         SwitcherRowAction("Close tab",ChromeIcon.CLOSE,destructive=true){onClose(w)}
-                    ),icon={bg->FannedPrograms(programs,focus,bg,w.blocks.any {it.id in state.workingBlocks},w.id==selected)},
+                    ),icon={bg->FannedPrograms(programs,focus,bg,w.blocks.any {it.id in state.workingBlocks},w.id==selected,useProgramColors=true)},
                     options=reorderRowActions(windows.map {it.id},w.id,onMove))
             }
         }
