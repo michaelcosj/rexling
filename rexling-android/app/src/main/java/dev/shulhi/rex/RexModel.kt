@@ -126,6 +126,13 @@ class RexModel @JvmOverloads constructor(application: Application, preferenceNam
         if(profile==null) {onCopied();images.notice="The original Rex server is no longer available.";return false}
         return images.start(uri,target,onCopied=onCopied)
     }
+    internal var material3Expressive by mutableStateOf(preferences.getBoolean("experimental_material3_expressive", false))
+        private set
+    internal fun changeMaterial3Expressive(enabled: Boolean) {
+        preferences.edit { putBoolean("experimental_material3_expressive", enabled) }
+        material3Expressive = enabled
+    }
+
     internal var experimentalCodexAttention by mutableStateOf(CodexAttentionPolicy.enabled(preferences))
         private set
     internal fun changeCodexAttention(enabled: Boolean) {

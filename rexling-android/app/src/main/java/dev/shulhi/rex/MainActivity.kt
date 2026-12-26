@@ -162,6 +162,7 @@ class MainActivity : ComponentActivity() {
             val immersive=model.immersiveStatusBar
             LaunchedEffect(immersive) {window.applyImmersiveStatusBar(immersive)}
             CompositionLocalProvider(
+                LocalMaterial3Expressive provides model.material3Expressive,
                 LocalImmersiveStatusBar provides immersive,
                 LocalLaunchCursorVisible provides launchCursorVisible,
                 LocalLaunchLoadingPosition provides recordLaunchLoadingPosition,
@@ -217,7 +218,7 @@ private val LocalDeviceDark=compositionLocalOf<Boolean?> {null}
     // Haze reads Compose's night mode, including when Appearance previews the other theme.
     CompositionLocalProvider(LocalTerminalPalette provides theme.terminal,LocalConfiguration provides themedConfiguration,
         LocalDeviceDark provides deviceDark) {
-        MaterialTheme(colorScheme=rexColorScheme(dark,theme.ui),typography=SettingsType.material,content=content)
+        RexMaterialTheme(dark,rexColorScheme(dark,theme.ui),content)
     }
 }
 
@@ -253,7 +254,7 @@ private val LocalDeviceDark=compositionLocalOf<Boolean?> {null}
     CompositionLocalProvider(
         LocalThemeTransition provides detachGlass,
         LocalOverlayGlassLevel provides overlayGlassLevel,
-        LocalGlassEffects provides (glassEffects && !detachGlass),
+        LocalGlassEffects provides (glassEffects && !detachGlass && !LocalMaterial3Expressive.current),
     ) {
         RexTheme(displayed.first,displayed.second) {
             Box(modifier) {
@@ -1112,6 +1113,7 @@ private val settingsSections=SettingsCategory.entries.map {category->
                     tabLayouts=model.tabLayouts,tabWidth=tabWidth,onTabLayout=model::changeTabLayout,
                     paneLayouts=model.paneLayouts,paneOrientation=paneOrientation,onPaneLayout=model::changePaneLayout,
                     paneIndicatorStyle=model.paneIndicatorStyle,onPaneIndicatorStyle=model::changePaneIndicatorStyle,
+                    material3Expressive=model.material3Expressive,onMaterial3Expressive=model::changeMaterial3Expressive,
                     codexTitleAttention=model.experimentalCodexAttention,onCodexTitleAttention=model::changeCodexAttention,
                     minimizeFloatingPanes=model.minimizeFloatingPanes,onMinimizeFloatingPanes=model::changeMinimizeFloatingPanes,
                     keepScreenAwake=model.keepScreenAwake,onKeepScreenAwake=model::changeKeepScreenAwake,onToolbar={pushDrawer(WorkspaceDrawer.KEYBOARD)},onControlItems={pushDrawer(WorkspaceDrawer.CONTROL)})

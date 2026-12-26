@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.dp
     toolbarSystemColors: Boolean=false,onToolbarSystemColors: (Boolean)->Unit={},
     hideKeyboardAfterSending: Boolean=false,onHideKeyboardAfterSending: (Boolean)->Unit={},
     separateSendAndNewline: Boolean=false,onSeparateSendAndNewline: (Boolean)->Unit={},
+    material3Expressive: Boolean=false,onMaterial3Expressive: (Boolean)->Unit={},
 ) {
     val scroll=rememberScrollState()
     SettingsPage(section.title,onBack=onClose,scrollUnderHeader=true) {
@@ -188,6 +189,12 @@ import androidx.compose.ui.unit.dp
                 }
             }
             if(section==SettingsCategory.ADVANCED) SettingsSection("Experimental",compact=true) {
+                Row(Modifier.fillMaxWidth().toggleable(value=material3Expressive,role=androidx.compose.ui.semantics.Role.Switch,onValueChange=onMaterial3Expressive)
+                    .padding(horizontal=16.dp,vertical=10.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+                    Text("Material 3 Expressive",Modifier.weight(1f),style=SettingsType.row)
+                    Switch(checked=material3Expressive,onCheckedChange=null)
+                }
+                SettingsDivider()
                 Row(Modifier.fillMaxWidth().toggleable(value=codexTitleAttention,role=androidx.compose.ui.semantics.Role.Switch,onValueChange=onCodexTitleAttention)
                     .padding(horizontal=16.dp,vertical=10.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
                     Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)) {

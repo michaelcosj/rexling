@@ -145,7 +145,7 @@ import dev.chrisbanes.haze.HazeState
             verticalArrangement=Arrangement.spacedBy(10.dp)) {
             ExposedDropdownMenuBox(serverMenu,{serverMenu=it}) {
                 Row(
-                    Modifier.fillMaxWidth().heightIn(min=56.dp).menuAnchor(MenuAnchorType.PrimaryNotEditable)
+                    Modifier.fillMaxWidth().heightIn(min=56.dp).menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
                         .clip(shape).border(1.dp,if(serverMenu) colors.primary else colors.outline,shape)
                         .padding(horizontal=14.dp,vertical=8.dp),
                     verticalAlignment=Alignment.CenterVertically,
