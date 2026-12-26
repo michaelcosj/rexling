@@ -31,6 +31,27 @@ import org.junit.runner.RunWith
 class TerminalActionsDrawerTest {
     @get:Rule val ui = createComposeRule()
 
+    private fun expressiveSettings(dark: Boolean) {
+        var size=13f
+        var theme=dark
+        ui.setContent {
+            CompositionLocalProvider(LocalMaterial3Expressive provides true) {
+                RexTheme(dark,ThemeCatalog.defaults[if(dark) 0 else 1]) {
+                    ExpressiveSettingsSheet(size,{size=it},dark,{theme=it},
+                        listOf(TerminalDrawerAction("All settings",ChromeIcon.SETTINGS,opensDrawer=true){}),
+                        emptyList(),false,null,{})
+                }
+            }
+        }
+        ui.onNodeWithText("Settings").assertIsDisplayed()
+        captureExpressiveScreen("settings-$dark")
+        ui.onNodeWithContentDescription("Text size").performSemanticsAction(SemanticsActions.SetProgress){it(15.5f)}
+        ui.onNodeWithText(if(dark) "Light" else "Dark").performClick()
+        ui.runOnIdle {assertEquals(!dark,theme);assertEquals(15.5f,size)}
+    }
+    @Test fun expressiveLight()=expressiveSettings(false)
+    @Test fun expressiveDark()=expressiveSettings(true)
+
     @Test fun quickActionsFitOnTheFoldCoverScreen() {
         ui.setContent {
             val density = Density(LocalWindowInfo.current.containerSize.width / 554f)

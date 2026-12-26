@@ -58,7 +58,7 @@ internal data class TerminalDrawerAction(
     sessionActions: List<TerminalDrawerAction>,
     onDismiss: () -> Unit,
     hazeState: HazeState? = null,
-    onKeyboard: (() -> Unit)? = null,
+    fontSize: Float=14f, onFontSize: (Float)->Unit={}, dark: Boolean=false, onTheme: (Boolean)->Unit={},
     showProgramResume: Boolean = false,
     programResume: ProgramResumeStatus? = null,
 ) {
@@ -73,15 +73,8 @@ internal data class TerminalDrawerAction(
             TerminalActionRows(sessionActions, onRunAction = onDismiss)
         }
     }
-    if(LocalMaterial3Expressive.current && onKeyboard!=null) {
-        val colors=MaterialTheme.colorScheme
-        ExpressivePanel(onDismiss,bar={
-            Column(Modifier.padding(horizontal=10.dp)) {
-                Text("Settings",style=WorkspaceType.heading)
-                Text(subtitle,style=SettingsType.detail,maxLines=1,overflow=TextOverflow.Ellipsis)
-            }
-        },end={ExpressiveIcon(ChromeIcon.KEYBOARD,"Show keyboard",{onDismiss();onKeyboard()},
-            Modifier.size(64.dp),colors.primary,colors.onPrimary,22)},content=rows)
+    if(LocalMaterial3Expressive.current) {
+        ExpressiveSettingsSheet(fontSize,onFontSize,dark,onTheme,buttons,sessionActions,showProgramResume,programResume,onDismiss)
     } else SettingsDrawer(title,"Close terminal menu",onDismiss,hazeState,subtitle=subtitle.ifBlank {null},content=rows)
 
 }
@@ -154,7 +147,7 @@ internal data class TerminalDrawerAction(
     }
 }
 
-@Composable private fun ProgramResumeRow(status: ProgramResumeStatus?) {
+@Composable internal fun ProgramResumeRow(status: ProgramResumeStatus?) {
     val colors = MaterialTheme.colorScheme
     val text = when (status?.state) {
         "ready" -> "Ready to resume"

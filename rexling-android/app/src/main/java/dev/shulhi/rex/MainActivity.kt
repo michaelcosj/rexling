@@ -1297,7 +1297,8 @@ private val settingsSections=SettingsCategory.entries.map {category->
                             closeSessionTarget=currentSession
                         },
                     ),
-                    onKeyboard=::toggleKeyboard,showProgramResume=showProgramResume,
+                    fontSize=fontSize,onFontSize={model.changeFontSize(tabWidth.first,it)},dark=palette.dark,
+                    onTheme={model.changeAppearance(if(it) Appearance.DARK else Appearance.LIGHT)},showProgramResume=showProgramResume,
                     programResume=state.programResume,
                     onDismiss=::popDrawer,
                     hazeState=workspaceHaze,
