@@ -328,16 +328,22 @@ class PaneChromeTest {
             val dx=terminal.width * -.6f * step
             ui.runOnIdle {terminal.onPaneDrag?.invoke(dx,true)}
             ui.mainClock.advanceTimeByFrame()
-            badge().assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription,ids[index]))
-            ui.onNodeWithContentDescription("Pane switch caption",useUnmergedTree=true).assertExists()
-            if(count==2) ui.onNodeWithContentDescription("Pane switch layout").assertExists()
+            ui.onNodeWithContentDescription("Pane switch caption",useUnmergedTree=true).assertDoesNotExist()
+            val map=ui.onNodeWithContentDescription("Pane switch layout")
+            if(count==2) {
+                map.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription,ids[index]))
+                val bounds=map.getUnclippedBoundsInRoot()
+                val viewport=ui.onNodeWithTag("Terminal carousel").getUnclippedBoundsInRoot()
+                assertTrue(bounds.left-viewport.left in 11.dp..13.dp)
+                assertTrue(bounds.top > (viewport.top+viewport.bottom)/2 && bounds.bottom < viewport.bottom)
+            } else map.assertDoesNotExist()
             ui.runOnIdle {terminal.onPaneDragEnd?.invoke(dx,0f)}
             ui.mainClock.advanceTimeBy(650)
         }
         ui.runOnIdle {assertEquals(expected,selected)}
     }
-    @Test fun expressiveTwoPanesWrapWithCaptionAndMap()=expressiveWrap(2)
-    @Test fun expressiveFourPanesWrapWithCaption()=expressiveWrap(4)
+    @Test fun expressiveTwoPanesWrapWithLowerLeftMap()=expressiveWrap(2)
+    @Test fun expressiveFourPanesWrapWithIncompleteMapGeometry()=expressiveWrap(4)
     @Test fun firstAndLastPanesWrapWithoutReversingTheAnimationTarget() {
         carousel();swipe(-1,"c");swipe(1,"a")
         ui.runOnIdle {assertEquals(listOf("c","a"),selected)}

@@ -327,15 +327,18 @@ internal class PaneSwipeBackdrop(val side: TabBarPosition) {
         }
         if(showSwitch) {
             val block=blocks[candidate]
-            val program=programs[block.id] ?: ProgramIdentity.Loading
-            val clearance=if(expressive) maxOf(chromeClearance,bottomControlsInset)+4.dp else 34.dp+bottomOverlayInset+programIndicatorLift
-            Column(Modifier.align(Alignment.BottomCenter).padding(bottom=clearance)
+            if(expressive) {
+                if(hasMinimap) PaneSwitchMinimap(switchLayout,block.id,
+                    Modifier.align(Alignment.BottomStart).padding(start=12.dp,bottom=maxOf(chromeClearance,bottomControlsInset)+4.dp)
+                        .size(74.dp,48.dp),hazeState=haze,backdrop=controlBackdrop)
+            } else Column(Modifier.align(Alignment.BottomCenter).padding(bottom=34.dp+bottomOverlayInset+programIndicatorLift)
                 .widthIn(max=(maxWidth-32.dp).coerceIn(80.dp,240.dp))
                 .semantics {contentDescription="Pane switch indicator";stateDescription=block.id},
                 horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(4.dp)) {
                 if(hasMinimap) PaneSwitchMinimap(switchLayout,block.id,Modifier.size(74.dp,48.dp),hazeState=haze,backdrop=controlBackdrop)
+                val program=programs[block.id] ?: ProgramIdentity.Loading
                 val title=program.paneTitle(block.label,titles[block.id].orEmpty())
-                PaneSwitchCaption(haze,program,if(expressive) program.displayNameForTitle(title) else title,
+                PaneSwitchCaption(haze,program,title,
                     directories[block.id].orEmpty(),backdrop=controlBackdrop)
             }
         }
