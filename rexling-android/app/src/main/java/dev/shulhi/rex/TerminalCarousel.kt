@@ -57,7 +57,7 @@ internal class PaneSwipeBackdrop(val side: TabBarPosition) {
     onMouseClick: (Int,Int,Int,Int)->Unit={_,_,_,_->},mouseTarget: ()->String={""},onImage: (android.net.Uri,()->Unit)->Boolean={_,release->release();false},onPaste: ()->Boolean={false},imageTarget: ()->String=mouseTarget,bottomControlsInset: androidx.compose.ui.unit.Dp=0.dp,paneLayout: List<PanePlacement> = emptyList(),titles: Map<String,String> = emptyMap(),directories: Map<String,String> = emptyMap(),hazeState: HazeState?=null,captureBackdrop: Boolean=false,imeEnterSubmits: Boolean=false,keyboardChrome: ()->Int={0},squareCorners: Boolean=false,extendsUnderNavigation: Boolean=false,
     navigationClearance: Dp=0.dp,bottomOverlayInset: Dp=0.dp,headerHeightSaved: ()->Int={0},headerOverlap: ()->Int={0},floatingMotion: FloatingPaneMotion?=null,swipeBackdrop: PaneSwipeBackdrop?=null,
     paneIndicatorStyle: PaneIndicatorStyle=PaneIndicatorStyle.DOTS,scrollbackHeaderPx: Int=0,drawUnderHeader: Boolean=false,fitToKeyboard: Boolean=false,
-    onHorizontalWheel: ((Int, Int, Int, Int, Int) -> Unit)? = null,typography: TerminalTypography=TerminalTypography()) {
+    groupedLatestPane: String?=null,onHorizontalWheel: ((Int, Int, Int, Int, Int) -> Unit)? = null,typography: TerminalTypography=TerminalTypography()) {
     val switchLayout=remember(paneLayout,blocks) {paneLayout.filter {p->blocks.any {it.id==p.id}}.sortedBy {it.layer}}
     val hasMinimap=blocks.all {b->switchLayout.any {it.id==b.id}}
     val localHaze=remember {HazeState()}
@@ -163,7 +163,7 @@ internal class PaneSwipeBackdrop(val side: TabBarPosition) {
             minimizing?.carouselPane?.let {it to 0},
         )
         val motion=dragging || settling
-        val showLatestButton=showScrollToLatest && !motion && minimizing==null
+        val showLatestButton=visualId!=groupedLatestPane && showScrollToLatest && !motion && minimizing==null
         val controlBackdrop=rememberPaneControlBackdrop(showProgramIndicator || showLatestButton || showSwitch,Color(palette.background))
         val railExtension=if(motion && swipeBackdrop!=null) Modifier.layout {measurable,constraints->
             // Give the haze source room behind the rail and report the original viewport width.

@@ -39,6 +39,7 @@ class ExpressiveSidebarTest {
         ui.onNodeWithText("Laptop").performClick()
         ui.onNodeWithText("Laptop").assertIsSelected()
         ui.onAllNodesWithText("Workstation").onLast().assertIsSelected()
+        captureExpressiveScreen("host-filter-$dark")
         val firstBounds=ui.onAllNodesWithText("Workstation").onLast().getUnclippedBoundsInRoot()
         val nextBounds=ui.onNodeWithText("Laptop").getUnclippedBoundsInRoot()
         org.junit.Assert.assertTrue(nextBounds.top-firstBounds.bottom >= 3.5.dp)

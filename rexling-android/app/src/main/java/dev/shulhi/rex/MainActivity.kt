@@ -890,6 +890,8 @@ private val settingsSections=SettingsCategory.entries.map {category->
     val liquidSource=if(captureLiquidBackdrop && LocalGlassEffects.current && !LocalThemeTransition.current)
         windowLiquidBackdrop?.source() ?: Modifier else Modifier
     val floatingControls = expressive && panelShown
+    val groupedLatestPane = chosen.takeIf { floatingControls && ready && chosen==liveBlock && headerScrollback }
+    val groupedLatest = if(groupedLatestPane!=null) client::scrollToBottom else null
     val dockHaze = if (floatingControls && model.glassEffects) remember { HazeState() } else null
     val wideSidebar=expressive && unfoldedFullScreen
     BackHandler(enabled=wideSidebar && sidebarOpen) {sidebarOpen=false}
@@ -901,6 +903,8 @@ private val settingsSections=SettingsCategory.entries.map {category->
         color=MaterialTheme.colorScheme.background) {
         // The workspace leaves the navigation inset to the lowest element. imePadding consumes
         // the keyboard first so that element's navigation padding shrinks when the keyboard opens.
+            val tabTitle = if (expressive) window?.expressiveTabTitle(client.tabPaneIndex(window),
+                windows.indexOfFirst { it.id == activeWindowId } + 1, state).orEmpty() else ""
             val paneIndicators: @Composable () -> Unit = {
                 ExpressivePanePill(blocks,chosen,state.programs,state.workingBlocks,::openPane,
                     {pushDrawer(WorkspaceDrawer.PANES)},activityBadges.panes)
@@ -908,17 +912,17 @@ private val settingsSections=SettingsCategory.entries.map {category->
             val controlRow: @Composable (Boolean) -> Unit = { showKeys -> Box(Modifier.fillMaxWidth()) {
                 Column {
                     if(!showKeys) {
-                        val tabTitle = window?.expressiveTabTitle(client.tabPaneIndex(window),
-                            windows.indexOfFirst { it.id == activeWindowId } + 1, state).orEmpty()
                         ExpressiveDock(tabTitle,sessionLabel ?: displayedSession,windows.size,
                             outsideTabActivity,
                             expressiveTabs,windows.any { it.id!=activeWindowId && it.blocks.any { block->block.id in state.workingBlocks } },
                             onTabs={expressiveTabs=!expressiveTabs},onSessions={expressiveTabs=false;sidebarOpen=true},
-                            onPrevious=switchWorkspace,onActivity={model.showActivity(true)},onKeyboard=::toggleKeyboard,wide=unfoldedFullScreen,haze=dockHaze,panes=paneIndicators)
+                            onPrevious=switchWorkspace,onActivity={model.showActivity(true)},onKeyboard=::toggleKeyboard,wide=unfoldedFullScreen,haze=dockHaze,onLatest=groupedLatest,panes=paneIndicators)
                     } else {
                         if(expressive) {
                             TypingControls(outsideTabActivity>0,{model.showActivity(true)},::toggleKeyboard,ready,
-                                onPaste=if(controlled) ({pasteClipboard()}) else null) {
+                                onPaste=if(controlled) ({pasteClipboard()}) else null, tabTitle=tabTitle,
+                                program=state.programs[chosen] ?: ProgramIdentity.Terminal,
+                                onTabs={keyboard?.hide();expressiveTabs=true},onLatest=groupedLatest) {
                                     if(blocks.any {it.id in activityBadges.panes}) paneIndicators()
                                 }
                         }
@@ -1044,7 +1048,7 @@ private val settingsSections=SettingsCategory.entries.map {category->
                             fontSize,onFocus={id,grid->client.selectBlock(id,grid,keepTiled=true)},
                             onView=onView,onImage=imageCommit,onPaste=::pasteClipboard,imeEnterSubmits=model.enterSubmits,
                             keyboardChrome={if(!expressive && model.toolbarWithKeyboardOnly) toolbarHeight[0] else 0},
-                            headerHeightSaved=currentHeaderSavings,fitToKeyboard=fitKeyboardViewport,
+                            headerHeightSaved=currentHeaderSavings,fitToKeyboard=fitKeyboardViewport,groupedLatestPane=groupedLatestPane,
                             extendsUnderNavigation=extendUnderNav,hazeState=terminalHaze,captureBackdrop=captureTerminal,
                             bottomPaddingDp=if(floating.isNotEmpty()) 28 else 6,navigationClearance=tiledNavigationClearance,
                             splits=window.splits,zoomed=window.zoomed,paneActionsEnabled=ready,
@@ -1062,7 +1066,7 @@ private val settingsSections=SettingsCategory.entries.map {category->
                             floatingDock=floating.isNotEmpty(),paneLayout=window?.layout.orEmpty(),titles=state.titles,directories=state.directories,
                             hazeState=terminalHaze,captureBackdrop=captureTerminal,onImage=imageCommit,onPaste=::pasteClipboard,imeEnterSubmits=model.enterSubmits,
                             keyboardChrome={if(!expressive && model.toolbarWithKeyboardOnly) toolbarHeight[0] else 0},
-                            headerHeightSaved=currentHeaderSavings,fitToKeyboard=fitKeyboardViewport,
+                            headerHeightSaved=currentHeaderSavings,fitToKeyboard=fitKeyboardViewport,groupedLatestPane=groupedLatestPane,
                             squareCorners=squarePaneCorners || floatingControls,extendsUnderNavigation=extendUnderNav,
                             navigationClearance=singlePaneNavigationClearance,bottomOverlayInset=bottomOverlayInset,floatingMotion=floatingMotion,swipeBackdrop=swipeBackdrop,
                             paneIndicatorStyle=model.paneIndicatorStyle,scrollbackHeaderPx=if(floatingControls) WindowInsets.statusBars.getTop(keyboardDensity) else scrollbackHeaderPx,typography=model.terminalTypography)
@@ -1633,14 +1637,14 @@ private val settingsSections=SettingsCategory.entries.map {category->
     floatingDock: Boolean=false,paneLayout: List<PanePlacement> = emptyList(),titles: Map<String,String> = emptyMap(),directories: Map<String,String> = emptyMap(),hazeState: HazeState?=null,captureBackdrop: Boolean=false,onImage: (android.net.Uri,()->Unit)->Boolean={_,release->release();false},onPaste: ()->Boolean={false},imeEnterSubmits: Boolean=false,keyboardChrome: ()->Int={0},squareCorners: Boolean=false,extendsUnderNavigation: Boolean=false,
     navigationClearance: Dp=0.dp,bottomOverlayInset: Dp=0.dp,headerHeightSaved: ()->Int={0},floatingMotion: FloatingPaneMotion?=null,swipeBackdrop: PaneSwipeBackdrop?=null,
     paneIndicatorStyle: PaneIndicatorStyle=PaneIndicatorStyle.DOTS,scrollbackHeaderPx: Int=0,fitToKeyboard: Boolean=false,
-    typography: TerminalTypography=TerminalTypography()) {
+    groupedLatestPane: String?=null, typography: TerminalTypography=TerminalTypography()) {
     val layout by client.displayLayout.collectAsState()
     val screen=client.screenForLayout(layout)
     TerminalCarousel(blocks,chosen,liveBlock,screen,{client.paneFrames[it]},programs,controlled,fontSize,
         onInput,onScroll,onWheel,onActivate,onBottom,onDimensions,onSelect,onPanes,onView,modifier,client::bindTerminalView,onMouseClick=client::click,mouseTarget=client::keyTarget,onImage=onImage,onPaste=onPaste,imageTarget=client::imageInputTarget,bottomControlsInset=if(floatingDock) 56.dp else 0.dp,paneLayout=paneLayout,titles=titles,directories=directories,hazeState=hazeState,captureBackdrop=captureBackdrop,imeEnterSubmits=imeEnterSubmits,keyboardChrome=keyboardChrome,squareCorners=squareCorners,extendsUnderNavigation=extendsUnderNavigation,
         navigationClearance=navigationClearance,bottomOverlayInset=bottomOverlayInset,headerHeightSaved=headerHeightSaved,floatingMotion=floatingMotion,swipeBackdrop=swipeBackdrop,
         paneIndicatorStyle=paneIndicatorStyle,scrollbackHeaderPx=scrollbackHeaderPx,drawUnderHeader=scrollbackHeaderPx>0,fitToKeyboard=fitToKeyboard,onHorizontalWheel=client::wheelHorizontal,
-        typography=typography)
+        groupedLatestPane=groupedLatestPane,typography=typography)
 }
 
 @Composable private fun BackgroundAlertsDialog(model: RexModel,hazeState: HazeState?=null,onClose: ()->Unit) {

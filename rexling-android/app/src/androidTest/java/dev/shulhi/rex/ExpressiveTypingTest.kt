@@ -27,7 +27,7 @@ class ExpressiveTypingTest {
                     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),contentAlignment=Alignment.BottomCenter) {
                         Column(Modifier.width(360.dp).navigationBarsPadding()) {
                             Box {
-                                TypingControls(ActivityBadgePolicy.route(listOf(source.value),host,"other session",emptyList()).outsideTab("current")>0,{last="activity"},{last="keyboard"},true,null)
+                                TypingControls(ActivityBadgePolicy.route(listOf(source.value),host,"other session",emptyList()).outsideTab("current")>0,{last="activity"},{last="keyboard"},true,null,tabTitle="Rexling client | rexling",onTabs={last="tabs"},onLatest={last="latest"})
                             }
                             KeyboardBar(true,true,false,false,false,true,{},{},{},{},{},{last=it},
                                 onQuickActions={last="actions"},onKeyboard=null)
@@ -42,6 +42,14 @@ class ExpressiveTypingTest {
         ui.runOnIdle {source.value=source.value.copy(items=listOf(record.copy(state=ActivityState.WORKING)),seen=emptySet())}
         ui.onNodeWithContentDescription("Activity").assertDoesNotExist()
         ui.runOnIdle {source.value=source.value.copy(items=listOf(record.copy(state=ActivityState.BLOCKED)))}
+        ui.onNodeWithText("Rexling client | rexling").assertIsDisplayed().performClick()
+        ui.runOnIdle {assertEquals("tabs",last)}
+        val latest=ui.onNodeWithContentDescription("Scroll to latest")
+        val keyboard=ui.onNodeWithContentDescription("Hide keyboard")
+        val gap=keyboard.getUnclippedBoundsInRoot().left-latest.getUnclippedBoundsInRoot().right
+        org.junit.Assert.assertTrue(gap in 1.dp..3.dp)
+        latest.performClick()
+        ui.runOnIdle {assertEquals("latest",last)}
         captureExpressiveScreen("typing-$dark")
         ui.onNodeWithContentDescription("Activity").assertIsDisplayed().performClick()
         ui.runOnIdle { assertEquals("activity",last) }

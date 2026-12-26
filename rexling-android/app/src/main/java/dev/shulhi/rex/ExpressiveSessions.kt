@@ -71,7 +71,7 @@ import androidx.compose.ui.unit.dp
                     Column(Modifier.padding(horizontal=6.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {
                         for(h in listOf<ServerProfile?>(null)+hosts) {
                             val active=if(h==null) selectedHosts.isEmpty() else h in selectedHosts
-                            Row(Modifier.fillMaxWidth().height(52.dp).clip(RoundedCornerShape(22.dp)).background(if(active) colors.surfaceVariant else colors.surface)
+                            Row(Modifier.fillMaxWidth().height(52.dp).clip(RoundedCornerShape(22.dp))
                                 .selectable(selected=active,role=Role.Checkbox) {
                                     if(h==null) {
                                         filters.expressiveHosts=emptySet()
@@ -82,8 +82,11 @@ import androidx.compose.ui.unit.dp
                                 }
                                 .padding(horizontal=12.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
                                 if(h==null) ChromeSymbol(ChromeIcon.WINDOW_STACK,Modifier.size(21.dp),colors.onSurface)
-                                Text(h?.label ?: "All sessions",Modifier.weight(1f),color=colors.onSurface,style=if(active) ExpressiveType.selected else ExpressiveType.row)
-                                if(active && h!=null) ChromeSymbol(ChromeIcon.CHECK,Modifier.size(18.dp),colors.onSurface)
+                                else ServerGlyph(h.icon,Modifier.size(21.dp),colors.onSurface)
+                                Text(h?.label ?: "All sessions",Modifier.weight(1f),color=colors.onSurface,style=ExpressiveType.row)
+                                if(active) Box(Modifier.size(26.dp).background(colors.surfaceVariant,CircleShape),contentAlignment=Alignment.Center) {
+                                    ChromeSymbol(ChromeIcon.CHECK,Modifier.size(16.dp),colors.onSurface)
+                                }
                             }
                         }
 

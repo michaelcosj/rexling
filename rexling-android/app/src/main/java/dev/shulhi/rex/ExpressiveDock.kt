@@ -95,7 +95,7 @@ private val ColorScheme.dockHighlight: Color
 
 @Composable internal fun ExpressiveDock(tabTitle: String, session: String, tabs: Int, attention: Int, menuOpen: Boolean,
     anotherTabWorking: Boolean, onTabs: ()->Unit, onSessions: ()->Unit, onPrevious: (()->Unit)?,
-    onActivity: ()->Unit, onKeyboard: ()->Unit, wide: Boolean=false, haze: HazeState?=null, panes: @Composable ()->Unit) {
+    onActivity: ()->Unit, onKeyboard: ()->Unit, wide: Boolean=false, haze: HazeState?=null, onLatest: (() -> Unit)?=null, panes: @Composable ()->Unit) {
     val colors=MaterialTheme.colorScheme
     Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(start=12.dp,end=12.dp,bottom=8.dp),
         verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
@@ -139,23 +139,46 @@ private val ColorScheme.dockHighlight: Color
             }
         }
         if(wide) Spacer(Modifier.weight(1f))
-        ExpressiveIcon(ChromeIcon.KEYBOARD,"Show keyboard",onKeyboard,Modifier.size(56.dp,52.dp),
-            colors.primary,colors.onPrimary,18)
+        Row(horizontalArrangement=Arrangement.spacedBy(2.dp)) {
+            if(onLatest!=null) ExpressiveIcon(ChromeIcon.CHEVRONS_DOWN,"Scroll to latest",onLatest,Modifier.size(48.dp,52.dp),
+                shape=RoundedCornerShape(26.dp,7.dp,7.dp,26.dp))
+            ExpressiveIcon(ChromeIcon.KEYBOARD,"Show keyboard",onKeyboard,Modifier.size(56.dp,52.dp),
+                colors.primary,colors.onPrimary,shape=if(onLatest==null) RoundedCornerShape(18.dp) else RoundedCornerShape(7.dp,26.dp,26.dp,7.dp))
+        }
     }
 }
 
 @Composable internal fun TypingControls(showActivityEye: Boolean, onActivity: ()->Unit,
-    onKeyboard: ()->Unit, ready: Boolean, onPaste: (() -> Unit)?, panes: @Composable () -> Unit = {}) {
+    onKeyboard: ()->Unit, ready: Boolean, onPaste: (() -> Unit)?, tabTitle: String="",
+    program: ProgramIdentity=ProgramIdentity.Terminal, onTabs: ()->Unit={}, onLatest: (() -> Unit)?=null, panes: @Composable () -> Unit = {}) {
     val colors=MaterialTheme.colorScheme
-    Row(Modifier.fillMaxWidth().padding(end=12.dp,bottom=8.dp),horizontalArrangement=Arrangement.End) {
-        Box(Modifier.weight(1f), contentAlignment=Alignment.CenterEnd) { panes() }
+    Row(Modifier.fillMaxWidth().padding(horizontal=12.dp).padding(bottom=8.dp),
+        verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.End) {
+        Row(Modifier.weight(1f).padding(end=6.dp),verticalAlignment=Alignment.CenterVertically) {
+            if(tabTitle.isNotBlank()) Box(Modifier.weight(1f),contentAlignment=Alignment.CenterStart) {
+                Row(Modifier.shadow(2.dp,CircleShape).background(colors.surfaceVariant,CircleShape)
+                    .clip(CircleShape).clickable(role=Role.Button,onClickLabel="Open tabs",onClick=onTabs)
+                    .heightIn(min=28.dp).padding(horizontal=10.dp),verticalAlignment=Alignment.CenterVertically,
+                    horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                    ProgramIcon(program,Modifier.size(14.dp),colors.onSurface)
+                    Text(tabTitle,style=ExpressiveType.detail.copy(fontWeight=FontWeight.SemiBold),
+                        color=colors.onSurface,maxLines=1,overflow=TextOverflow.Ellipsis)
+                }
+            }
+            Box(Modifier.widthIn(max=132.dp)) { panes() }
+        }
         if(showActivityEye) {
             ExpressiveIcon(ChromeIcon.EYE,"Activity",onActivity,Modifier.size(50.dp,44.dp),
                 colors.secondaryContainer,colors.onSecondaryContainer,shape=RoundedCornerShape(22.dp,7.dp,7.dp,22.dp))
             Spacer(Modifier.width(2.dp))
         }
+        if(onLatest!=null) {
+            ExpressiveIcon(ChromeIcon.CHEVRONS_DOWN,"Scroll to latest",onLatest,Modifier.size(50.dp,44.dp),
+                fill=colors.surfaceContainer,shape=if(showActivityEye) RoundedCornerShape(7.dp) else RoundedCornerShape(22.dp,7.dp,7.dp,22.dp))
+            Spacer(Modifier.width(2.dp))
+        }
         ExpressiveIcon(ChromeIcon.HIDE_KEYBOARD,"Hide keyboard",onKeyboard,Modifier.size(50.dp,44.dp),
             fill=colors.surfaceContainer,enabled=ready,onHold=onPaste,
-            shape=if(showActivityEye) RoundedCornerShape(7.dp,22.dp,22.dp,7.dp) else CircleShape)
+            shape=if(showActivityEye || onLatest!=null) RoundedCornerShape(7.dp,22.dp,22.dp,7.dp) else CircleShape)
     }
 }

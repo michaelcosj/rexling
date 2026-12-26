@@ -979,6 +979,10 @@ internal val activityButtonDiameter=41.dp
             }
         }}
     }
+    if(LocalMaterial3Expressive.current) {
+        Row(Modifier.fillMaxWidth().height(44.dp),verticalAlignment=Alignment.CenterVertically,content=keys)
+        return
+    }
     Column(Modifier.fillMaxWidth()) {
         Spacer(Modifier.fillMaxWidth().height(1.dp).then(if(showTopDivider)
             Modifier.background(MaterialTheme.colorScheme.outline.copy(alpha=.4f)) else Modifier))
@@ -1037,7 +1041,7 @@ internal val activityButtonDiameter=41.dp
 
 @Composable private fun DockKey(label: String,enabled: Boolean,active: Boolean=false,description: String=label,modifier: Modifier=Modifier.width(if(label=="ctrl") 47.dp else 40.dp),icon: ChromeIcon?=null,readable: Boolean=enabled,repeat: Boolean=false,inputKey: String="",onClick: ()->Unit) {
     Box(modifier.fillMaxHeight().clip(RoundedCornerShape(11.dp))
-        .background(if(active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant)
+        .background(if(active) MaterialTheme.colorScheme.primary else if(LocalMaterial3Expressive.current) androidx.compose.ui.graphics.Color.Transparent else MaterialTheme.colorScheme.surfaceVariant)
         .semantics(mergeDescendants=true) {contentDescription=description;selected=active}
         .then(if(repeat) Modifier.repeatKey(enabled,inputKey,onKey=onClick) else Modifier.clickable(enabled=enabled,role=Role.Button,onClick=onClick)),contentAlignment=Alignment.Center) {
         val color=(if(active) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface).copy(alpha=if(readable) 1f else .38f)
@@ -1052,7 +1056,7 @@ internal val activityButtonDiameter=41.dp
     val press by rememberUpdatedState(onPress)
     val release by rememberUpdatedState(onRelease)
     Box(modifier.fillMaxHeight().clip(RoundedCornerShape(11.dp))
-        .background(if(active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant)
+        .background(if(active) MaterialTheme.colorScheme.primary else if(LocalMaterial3Expressive.current) androidx.compose.ui.graphics.Color.Transparent else MaterialTheme.colorScheme.surfaceVariant)
         .semantics {
             contentDescription="Shift";selected=active;role=Role.Button
             stateDescription=if(active) "On" else "Off"

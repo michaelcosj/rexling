@@ -115,6 +115,7 @@ internal fun MultiPaneLayout(
     splits: List<PaneSplitLine> = emptyList(), zoomed: String = "",
     ime: WindowInsets = WindowInsets.ime, navigation: WindowInsets = WindowInsets.navigationBars,
     headerHeightSaved: () -> Int = {0},headerOverlap: () -> Int = {0},fitToKeyboard: Boolean=false,
+    groupedLatestPane: String? = null,
     paneActionsEnabled: Boolean = true,
     otherOwnedBlocks: Set<String> = emptySet(),
     onTakePane: (String,Pair<Int,Int>?)->Unit = client::takePaneControl,
@@ -314,7 +315,7 @@ internal fun MultiPaneLayout(
                 }
                 val display=if(active) client.displayLayout.collectAsState().value else null
                 val paneWaiting=pane.id in waiting || paneFrame==null && pane.id!=liveBlock
-                val showScrollToLatest=!retiring && if(active) live && display?.below==true
+                val showScrollToLatest=pane.id!=groupedLatestPane && !retiring && if(active) live && display?.below==true
                     else !paneWaiting && (paneFrame?.scroll?.below ?: 0)>0
                 val paneHaze=remember {HazeState()}
                 val isZoomed=pane.id==zoomed
