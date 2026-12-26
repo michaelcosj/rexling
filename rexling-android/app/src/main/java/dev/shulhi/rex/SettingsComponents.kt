@@ -50,10 +50,17 @@ internal object SettingsType {
     )
 }
 
+internal object WorkspaceType {
+    val heading @Composable get()=if(LocalMaterial3Expressive.current) SettingsType.title.copy(fontSize=18.sp,lineHeight=23.sp) else SettingsType.title
+    val row @Composable get()=if(LocalMaterial3Expressive.current) SettingsType.row.copy(fontSize=15.sp,lineHeight=19.sp) else SettingsType.row
+    val menu @Composable get()=if(LocalMaterial3Expressive.current) SettingsType.menuLabel.copy(fontSize=15.sp,lineHeight=19.sp) else SettingsType.menuLabel
+    val pane @Composable get()=if(LocalMaterial3Expressive.current) SettingsType.paneTitle.copy(fontSize=15.sp,lineHeight=19.sp) else SettingsType.paneTitle
+}
+
 @Composable internal fun SettingsHeader(title: String,closeDescription: String,onClose: ()->Unit,subtitle: String?=null) {
     Row(Modifier.fillMaxWidth().padding(bottom=8.dp),verticalAlignment=Alignment.CenterVertically) {
         Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)) {
-            Text(title,style=SettingsType.title)
+            Text(title,style=WorkspaceType.heading)
             subtitle?.let {Text(it,style=SettingsType.detail,color=MaterialTheme.colorScheme.onSurfaceVariant)}
         }
         IconButton(onClick=onClose,modifier=Modifier.semantics {contentDescription=closeDescription}) {ChromeSymbol(ChromeIcon.CLOSE,Modifier.size(20.dp))}
@@ -107,7 +114,7 @@ internal object SettingsType {
             contentAlignment=Alignment.Center) {
             ChromeSymbol(icon,Modifier.size(18.dp),tint)
         }
-        Text(label,Modifier.weight(1f),style=SettingsType.row,color=tint)
+        Text(label,Modifier.weight(1f),style=WorkspaceType.row,color=tint)
         trailing?.let {Text(it,style=SettingsType.detail,color=colors.onSurfaceVariant)}
     }
 }
@@ -120,7 +127,7 @@ internal enum class SettingsGlyph { APPEARANCE,FONT,ALERTS,UPLOAD,INFO,SERVER,CO
         verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
         SettingsIcon(glyph)
         Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)) {
-            Text(title,style=SettingsType.row)
+            Text(title,style=WorkspaceType.row)
             Text(subtitle,style=SettingsType.detail,color=MaterialTheme.colorScheme.onSurfaceVariant,maxLines=3,overflow=TextOverflow.Ellipsis)
         }
         badge?.let {Text(it,style=SettingsType.section,color=MaterialTheme.colorScheme.onSurfaceVariant)}
@@ -137,7 +144,7 @@ internal enum class SettingsGlyph { APPEARANCE,FONT,ALERTS,UPLOAD,INFO,SERVER,CO
     val color=MaterialTheme.colorScheme.primary
     Surface(shape=RoundedCornerShape(11.dp),color=color.copy(alpha=.09f)) {
         Box(Modifier.size(36.dp),contentAlignment=Alignment.Center) {
-            if(glyph==SettingsGlyph.FONT) Text("Aa",style=SettingsType.row,color=color)
+            if(glyph==SettingsGlyph.FONT) Text("Aa",style=WorkspaceType.row,color=color)
             else if(glyph==SettingsGlyph.WORKSPACE) ChromeSymbol(ChromeIcon.SPLIT,Modifier.size(20.dp),color)
             else if(glyph==SettingsGlyph.ADVANCED) ChromeSymbol(ChromeIcon.SETTINGS,Modifier.size(20.dp),color)
             else if(glyph==SettingsGlyph.PORT_FORWARD) ChromeSymbol(ChromeIcon.PORT_FORWARD,Modifier.size(20.dp),color)

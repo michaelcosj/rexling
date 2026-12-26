@@ -77,7 +77,7 @@ internal data class TerminalDrawerAction(
         val colors=MaterialTheme.colorScheme
         ExpressivePanel(onDismiss,bar={
             Column(Modifier.padding(horizontal=10.dp)) {
-                Text("Settings",style=SettingsType.title)
+                Text("Settings",style=WorkspaceType.heading)
                 Text(subtitle,style=SettingsType.detail,maxLines=1,overflow=TextOverflow.Ellipsis)
             }
         },end={ExpressiveIcon(ChromeIcon.KEYBOARD,"Show keyboard",{onDismiss();onKeyboard()},
@@ -185,7 +185,7 @@ internal data class TerminalDrawerAction(
         ChromeSymbol(if (ready) ChromeIcon.CHECK else ChromeIcon.REFRESH, Modifier.size(20.dp),
             if (ready) colors.primary else colors.onSurfaceVariant)
         Column(Modifier.weight(1f)) {
-            Text("Program resume", style = SettingsType.menuLabel)
+            Text("Program resume", style = WorkspaceType.menu)
             Text(detail, style = SettingsType.detail, color = colors.onSurfaceVariant)
         }
     }
@@ -205,7 +205,7 @@ internal data class TerminalDrawerAction(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         ChromeSymbol(action.icon, Modifier.size(20.dp), if (action.destructive || !action.enabled) tint else colors.onSurfaceVariant)
-        Text(action.label, Modifier.weight(1f), style = SettingsType.menuLabel, color = tint)
+        Text(action.label, Modifier.weight(1f), style = WorkspaceType.menu, color = tint)
         if (action.opensDrawer) ChromeSymbol(ChromeIcon.CHEVRON, Modifier.size(16.dp).rotate(-90f), colors.onSurfaceVariant)
     }
 }

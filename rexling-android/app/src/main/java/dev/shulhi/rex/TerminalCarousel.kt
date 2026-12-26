@@ -135,7 +135,8 @@ internal class PaneSwipeBackdrop(val side: TabBarPosition) {
         // each real pane keeps one AndroidView and one stable key.
         val offsets=when(blocks.size) {0->emptyList();1->listOf(0);2->listOf(0,if(drag>0) -1 else 1);else->listOf(-1,0,1)}
         val showSwitch=(dragging || settling || toast) && blocks.size>1 && blocks.getOrNull(candidate)!=null
-        val showProgramIndicator=blocks.size>1 && paneIndicatorStyle==PaneIndicatorStyle.PROGRAM_ICONS
+        val expressive=LocalMaterial3Expressive.current
+        val showProgramIndicator=!expressive && blocks.size>1 && paneIndicatorStyle==PaneIndicatorStyle.PROGRAM_ICONS
         val programIndicatorLift=if(showProgramIndicator) 4.dp else 0.dp
         val showScrollToLatest by remember(visualId,liveBlock,liveScreen,previewFrame) {
             derivedStateOf {
@@ -217,7 +218,7 @@ internal class PaneSwipeBackdrop(val side: TabBarPosition) {
                                         if(view.keyboardPan==null) keyboardPan.followCursor()
                                     }
                                     view.onDimensions=if(center && block.id==liveBlock) onDimensions else {_,_->}
-                                    val bottomPadding=if(bottomControlsInset>0.dp || blocks.size>1) 28 else 6
+                                    val bottomPadding=if(bottomControlsInset>0.dp || (!expressive && blocks.size>1)) 28 else 6
                                     val bottomClearance=if(fitToKeyboard) 0 else navigationClearance.value.roundToInt()
                                     view.setTerminalPaddingDp(12,8,bottomPadding+bottomClearance,headerGutter=scrollbackHeaderPx)
                                     view.drawUnderHeader=drawUnderHeader && center

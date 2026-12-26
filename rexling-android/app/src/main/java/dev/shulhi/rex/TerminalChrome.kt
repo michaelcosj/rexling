@@ -949,35 +949,40 @@ internal val activityButtonDiameter=41.dp
     LaunchedEffect(keyboardVisible) {if(!keyboardVisible) {expanded=false;keyScroll.scrollTo(keyScroll.maxValue)}}
     LaunchedEffect(expanded,toolbar) {if(!expanded) keyScroll.scrollTo(keyScroll.maxValue)}
     val keys: @Composable RowScope.()->Unit={
-                        toolbar.forEach {item->key(item.id) {
-                            when(item) {
-                                ToolbarKey.CONTROL->ControlDockKey(terminalKeys,control,readable,Modifier.weight(1f),onControl,onControlShortcut,shortcutGesture,controlItems,inputKey)
-                                ToolbarKey.ALT->DockKey("alt",terminalKeys,alt,description="Alt",modifier=Modifier.weight(1f),icon=ChromeIcon.ALT,readable=readable,onClick=onAlt)
-                                ToolbarKey.SHIFT->ShiftDockKey(terminalKeys,shift,Modifier.weight(1f),onShift,onShiftPress,onShiftRelease,readable=readable)
-                                ToolbarKey.ARROWS->ArrowJoystickDockKey(controlled,Modifier.weight(1f),onKey,readable,inputKey,keyboardVisible,arrowJoystickEnabled,onPrompt)
-                                ToolbarKey.QUICK_ACTIONS->DockKey(if(composer!=null) "Save draft" else item.label,
-                                    enabled && onQuickActions!=null,active=composer!=null,
-                                    modifier=Modifier.weight(1f).then(if(enabled && terminalKeys && onCompose!=null)
-                                        Modifier.upwardFlick(inputKey,"Compose",onCompose) else Modifier),
-                                    icon=item.icon,readable=readable) {onQuickActions?.invoke()}
-                                ToolbarKey.PASTE->DockKey("paste",controlled && onPaste!=null,description="Paste",modifier=Modifier.weight(1f),icon=ChromeIcon.PASTE,readable=readable) {onPaste?.invoke()}
-                                ToolbarKey.ENTER->DockKey(enterAction.label,controlled && (composer==null || composer.hasContent),modifier=Modifier.weight(1f),icon=enterAction.icon,readable=readable) {
-                                    onEnter(enterAction)
-                                }
-                                else->DockKey(item.label,terminalKeys || (controlled && item in listOf(
-                                    ToolbarKey.ESCAPE,ToolbarKey.UP,ToolbarKey.DOWN,ToolbarKey.LEFT,ToolbarKey.RIGHT)),description=if(item==ToolbarKey.TAB) "Tab key" else item.label,
-                                    modifier=Modifier.weight(1f),icon=item.icon,readable=readable,
-                                    repeat=item in listOf(ToolbarKey.BACKSPACE,ToolbarKey.DELETE,ToolbarKey.UP,ToolbarKey.DOWN,ToolbarKey.LEFT,ToolbarKey.RIGHT),inputKey=inputKey) {
-                                    if(item.controlLetter.isNotBlank()) onControlShortcut(item.controlLetter) else onKey(item.terminal)
-                                }
-                            }
-                        }}
+        toolbar.forEach {item->key(item.id) {
+            when(item) {
+                ToolbarKey.CONTROL->ControlDockKey(terminalKeys,control,readable,Modifier.weight(1f),onControl,onControlShortcut,shortcutGesture,controlItems,inputKey)
+                ToolbarKey.ALT->DockKey("alt",terminalKeys,alt,description="Alt",modifier=Modifier.weight(1f),icon=ChromeIcon.ALT,readable=readable,onClick=onAlt)
+                ToolbarKey.SHIFT->ShiftDockKey(terminalKeys,shift,Modifier.weight(1f),onShift,onShiftPress,onShiftRelease,readable=readable)
+                ToolbarKey.ARROWS->ArrowJoystickDockKey(controlled,Modifier.weight(1f),onKey,readable,inputKey,keyboardVisible,arrowJoystickEnabled,onPrompt)
+                ToolbarKey.QUICK_ACTIONS->DockKey(if(composer!=null) "Save draft" else item.label,
+                    enabled && onQuickActions!=null,active=composer!=null,
+                    modifier=Modifier.weight(1f).then(if(enabled && terminalKeys && onCompose!=null)
+                        Modifier.upwardFlick(inputKey,"Compose",onCompose) else Modifier),
+                    icon=item.icon,readable=readable) {onQuickActions?.invoke()}
+                ToolbarKey.PASTE->DockKey("paste",controlled && onPaste!=null,description="Paste",modifier=Modifier.weight(1f),icon=ChromeIcon.PASTE,readable=readable) {onPaste?.invoke()}
+                ToolbarKey.ENTER->DockKey(enterAction.label,controlled && (composer==null || composer.hasContent),modifier=Modifier.weight(1f),icon=enterAction.icon,readable=readable) {
+                    onEnter(enterAction)
+                }
+                else->DockKey(item.label,terminalKeys || (controlled && item in listOf(
+                    ToolbarKey.ESCAPE,ToolbarKey.UP,ToolbarKey.DOWN,ToolbarKey.LEFT,ToolbarKey.RIGHT)),description=if(item==ToolbarKey.TAB) "Tab key" else item.label,
+                    modifier=Modifier.weight(1f),icon=item.icon,readable=readable,
+                    repeat=item in listOf(ToolbarKey.BACKSPACE,ToolbarKey.DELETE,ToolbarKey.UP,ToolbarKey.DOWN,ToolbarKey.LEFT,ToolbarKey.RIGHT),inputKey=inputKey) {
+                    if(item.controlLetter.isNotBlank()) onControlShortcut(item.controlLetter) else onKey(item.terminal)
+                }
+            }
+        }}
     }
     if(LocalMaterial3Expressive.current) {
-        BoxWithConstraints(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainer),contentAlignment=Alignment.Center) {
+        val colors=MaterialTheme.colorScheme
+        BoxWithConstraints(Modifier.fillMaxWidth()
+            .background(androidx.compose.ui.graphics.Color(LocalTerminalPalette.current.background))
+            .background(colors.background,RoundedCornerShape(topStart=28.dp,topEnd=28.dp))
+            .padding(start=6.dp,end=6.dp,top=6.dp,bottom=4.dp),contentAlignment=Alignment.Center) {
             val width=maxOf(minOf(maxWidth,540.dp),48.dp*toolbar.size)
-            Box(if(width>maxWidth) Modifier.horizontalScroll(rememberScrollState()) else Modifier) {
-                Row(Modifier.width(width).height(48.dp),verticalAlignment=Alignment.CenterVertically,content=keys)
+            Box(Modifier.widthIn(max=540.dp).clip(RoundedCornerShape(21.dp)).background(colors.surfaceContainer)
+                .then(if(width>maxWidth) Modifier.horizontalScroll(rememberScrollState()) else Modifier)) {
+                Row(Modifier.width(width).height(42.dp),verticalAlignment=Alignment.CenterVertically,content=keys)
             }
         }
         return
@@ -1039,7 +1044,7 @@ internal val activityButtonDiameter=41.dp
 }
 
 @Composable private fun DockKey(label: String,enabled: Boolean,active: Boolean=false,description: String=label,modifier: Modifier=Modifier.width(if(label=="ctrl") 47.dp else 40.dp),icon: ChromeIcon?=null,readable: Boolean=enabled,repeat: Boolean=false,inputKey: String="",onClick: ()->Unit) {
-    Box(modifier.fillMaxHeight().clip(RoundedCornerShape(11.dp))
+    Box(modifier.fillMaxHeight().clip(RoundedCornerShape(if(LocalMaterial3Expressive.current) 21.dp else 11.dp))
         .background(if(active) MaterialTheme.colorScheme.primary else if(LocalMaterial3Expressive.current) androidx.compose.ui.graphics.Color.Transparent else MaterialTheme.colorScheme.surfaceVariant)
         .semantics(mergeDescendants=true) {contentDescription=description;selected=active}
         .then(if(repeat) Modifier.repeatKey(enabled,inputKey,onKey=onClick) else Modifier.clickable(enabled=enabled,role=Role.Button,onClick=onClick)),contentAlignment=Alignment.Center) {
@@ -1054,7 +1059,7 @@ internal val activityButtonDiameter=41.dp
     onToggle: ()->Unit,onPress: ()->Unit,onRelease: (Boolean)->Unit,readable: Boolean=enabled) {
     val press by rememberUpdatedState(onPress)
     val release by rememberUpdatedState(onRelease)
-    Box(modifier.fillMaxHeight().clip(RoundedCornerShape(11.dp))
+    Box(modifier.fillMaxHeight().clip(RoundedCornerShape(if(LocalMaterial3Expressive.current) 21.dp else 11.dp))
         .background(if(active) MaterialTheme.colorScheme.primary else if(LocalMaterial3Expressive.current) androidx.compose.ui.graphics.Color.Transparent else MaterialTheme.colorScheme.surfaceVariant)
         .semantics {
             contentDescription="Shift";selected=active;role=Role.Button

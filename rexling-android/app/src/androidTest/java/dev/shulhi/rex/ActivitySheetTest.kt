@@ -166,10 +166,12 @@ class ActivitySheetTest {
             val color=MaterialTheme.colorScheme.primary
             androidx.compose.foundation.layout.Row {
                 androidx.compose.foundation.Canvas(androidx.compose.ui.Modifier.testTag("horizontal marker").size(39.dp,3.dp)) {
-                    drawTabMarker(color,androidx.compose.ui.geometry.Offset.Zero,size,percent=35,brightness=1f)
+                    drawRect(androidx.compose.ui.graphics.Color.Black)
+                    drawTabMarker(color,androidx.compose.ui.geometry.Offset.Zero,size,percent=35,brightness=1f,rimFrame=null)
                 }
                 androidx.compose.foundation.Canvas(androidx.compose.ui.Modifier.testTag("vertical marker").size(3.dp,39.dp)) {
-                    drawTabMarker(color,androidx.compose.ui.geometry.Offset.Zero,size,percent=35,brightness=1f,vertical=true)
+                    drawRect(androidx.compose.ui.graphics.Color.Black)
+                    drawTabMarker(color,androidx.compose.ui.geometry.Offset.Zero,size,percent=35,brightness=1f,rimFrame=null,vertical=true)
                 }
             }
         }}
@@ -178,7 +180,12 @@ class ActivitySheetTest {
         val filled=horizontal.getPixel(horizontal.width/5,horizontal.height/2)
         val track=horizontal.getPixel(horizontal.width*3/5,horizontal.height/2)
         assertNotEquals(filled,track)
-        assertEquals(filled,vertical.getPixel(vertical.width/2,vertical.height*4/5))
+        // The vertical gradient varies along screen Y. Compare the fill with its own
+        // track, then check both tracks agree to verify the origin of each fill.
+        val verticalFill=vertical.getPixel(vertical.width/2,vertical.height*4/5)
+        val verticalTrack=vertical.getPixel(vertical.width/2,vertical.height*2/5)
+        assertTrue(android.graphics.Color.blue(filled)>android.graphics.Color.blue(track))
+        assertTrue(android.graphics.Color.blue(verticalFill)>android.graphics.Color.blue(verticalTrack))
         assertEquals(track,vertical.getPixel(vertical.width/2,vertical.height*2/5))
     }
     @Test fun backgroundMetadataRefreshDoesNotDrawASecondIndicatorOrMoveRows() {

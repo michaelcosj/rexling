@@ -37,7 +37,7 @@ import androidx.compose.ui.unit.dp
         }
     },end={ExpressiveIcon(ChromeIcon.CHECK,"Mark all seen",onMarkAll,Modifier.size(64.dp),colors.primary,colors.onPrimary,32)}) {
         Row(verticalAlignment=Alignment.CenterVertically) {
-            Text("Activity",Modifier.weight(1f).padding(start=8.dp),style=MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.Bold)
+            Text("Activity",Modifier.weight(1f).padding(start=8.dp),style=WorkspaceType.heading,fontWeight=FontWeight.Bold)
             ChromeButton(ChromeIcon.REFRESH,"Refresh activity",onClick=onRefresh)
         }
         LazyColumn(verticalArrangement=Arrangement.spacedBy(4.dp)) {
@@ -59,14 +59,14 @@ import androidx.compose.ui.unit.dp
                         }.padding(horizontal=12.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                         ProgramIcon(record.program,Modifier.size(36.dp))
                         Column(Modifier.weight(1f)) {
-                            Text(record.label,fontWeight=if(unread) FontWeight.Bold else FontWeight.Medium,maxLines=1,overflow=TextOverflow.Ellipsis)
+                            Text(record.label,style=WorkspaceType.row,fontWeight=if(unread) FontWeight.Bold else FontWeight.Medium,maxLines=1,overflow=TextOverflow.Ellipsis)
                             Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp)) {
                                 ServerGlyph(source.server.icon,Modifier.size(14.dp),offline=!source.connected)
                                 Text(listOf(source.server.label,record.sessionLabel,record.windowLabel.takeUnless {it==record.label}.orEmpty())
                                     .filter {it.isNotBlank()}.joinToString(" · "),style=MaterialTheme.typography.bodySmall,maxLines=1,overflow=TextOverflow.Ellipsis)
                             }
                         }
-                        if(group==ActivityFilter.WORKING) LinearWavyProgressIndicator(Modifier.size(32.dp,8.dp))
+                        if(group==ActivityFilter.WORKING) WorkingWave(Modifier.size(32.dp,8.dp))
                         else if(unread) Box(Modifier.size(8.dp).background(colors.primary,CircleShape))
                     }
                 }

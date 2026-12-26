@@ -38,6 +38,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
@@ -146,16 +147,6 @@ internal enum class TabWidthClass(val title: String,val range: String,val key: S
 /** Compact windows put the expanded rail over a visually receding, full-size workspace. */
 @Composable internal fun SidebarWorkspace(side: TabBarPosition,open: Boolean,onClose: ()->Unit,
     drawer: @Composable (Dp,HazeState)->Unit,backdropSource: Modifier=Modifier,content: @Composable ()->Unit) {
-    if(LocalMaterial3Expressive.current && isUnfoldedFullScreen()) {
-        BackHandler(enabled=open,onBack=onClose)
-        val backdrop=remember {HazeState()}
-        Row(Modifier.fillMaxSize()) {
-            if(open) Box(Modifier.width(368.dp).fillMaxHeight().background(MaterialTheme.colorScheme.background)
-                .navigationBarsPadding()) {drawer(368.dp,backdrop)}
-            Box(Modifier.weight(1f).fillMaxHeight()) {content()}
-        }
-        return
-    }
     val transition=updateTransition(open,label="Sidebar drawer")
     val progress=transition.animateFloat(transitionSpec={tween(260)},label="Sidebar reveal") {if(it) 1f else 0f}
     val moving=transition.currentState!=open || transition.isRunning
@@ -184,15 +175,16 @@ internal enum class TabWidthClass(val title: String,val range: String,val key: S
             Box(Modifier.matchParentSize().drawBehind {drawRect(scheme.scrim.copy(alpha=.30f*progress.value))}
                 .clickable(interactionSource=interaction,indication=null,onClick=onClose)
                 .semantics {contentDescription="Dismiss sidebar"})
-            val width=if(LocalMaterial3Expressive.current) minOf(maxWidth,368.dp) else (maxWidth*.68f).coerceAtMost(360.dp)
-            val shape=if(atStart) RoundedCornerShape(topEnd=22.dp,bottomEnd=22.dp)
-                else RoundedCornerShape(topStart=22.dp,bottomStart=22.dp)
+            val width=if(LocalMaterial3Expressive.current) minOf(maxWidth*.84f,480.dp) else (maxWidth*.68f).coerceAtMost(360.dp)
+            val corner=if(LocalMaterial3Expressive.current) 36.dp else 22.dp
+            val shape=if(atStart) RoundedCornerShape(topEnd=corner,bottomEnd=corner)
+                else RoundedCornerShape(topStart=corner,bottomStart=corner)
             Box(Modifier.align(if(atStart) Alignment.CenterStart else Alignment.CenterEnd).width(width).fillMaxHeight()
                 .graphicsLayer {translationX=-direction*size.width*(1f-progress.value)}
                 .clip(shape)
                 .pointerInput(Unit) {awaitEachGesture {awaitFirstDown(requireUnconsumed=false)}}) {
                 Box(Modifier.matchParentSize()
-                    .background(scheme.surface))
+                    .background(if(LocalMaterial3Expressive.current) scheme.background else scheme.surface))
                 Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(
                     WindowInsetsSides.Bottom+
                         if(atStart) WindowInsetsSides.Start else WindowInsetsSides.End)).imePadding()) {
@@ -437,12 +429,12 @@ private fun Modifier.sidebarOverflowFade(list: LazyListState,hasPinnedAddButton:
     val underStatusBar=drawerWidth!=null && drawerHeader==null
     val statusBarInsets=WindowInsets.safeDrawing.only(WindowInsetsSides.Top)
     val statusBarInset=if(underStatusBar) with(density) {statusBarInsets.getTop(this).toDp()} else 0.dp
-    val statusBarChrome=Modifier.background(scheme.surface).pointerInput(Unit) {detectTapGestures(onTap={})}
+    val statusBarChrome=Modifier.background(if(expressive) scheme.background else scheme.surface).pointerInput(Unit) {detectTapGestures(onTap={})}
     val railWidth=drawerWidth ?: width
     Box(Modifier.zIndex(1f).fillMaxHeight().width(railWidth)
         .then(if(LocalGlassEffects.current && captureFilterBackdrop) Modifier.captureHaze(filterHaze) else Modifier)) {
     if(drawerWidth==null) Box(Modifier.matchParentSize().background(scheme.surface))
-    Column(Modifier.fillMaxSize()
+    Column(Modifier.fillMaxSize().then(if(expressive) Modifier.background(scheme.background) else Modifier)
         .onSizeChanged {swipeBackdrop?.railWidth=it.width}
         .drawWithContent {
             drawContent()
@@ -554,16 +546,17 @@ private fun Modifier.sidebarOverflowFade(list: LazyListState,hasPinnedAddButton:
                         val placement=tabPlacement(w.id)
                         DisposableEffect(markerWarp,w.id) {onDispose {markerWarp.forget(w.id)}}
                         val shape=sessionTabShape(row,visible.size)
+                        val lastHostRow=row==visible.lastIndex && groups.any {it.sessions.lastOrNull()?.key==currentTarget?.key}
                         val key="current:${w.id}"
                         val actions=if(currentTarget!=null) currentTabMetadata[w.id]?.let {
                             hierarchy.actions.tabActions(SidebarTabTarget(currentTarget,it))
                         }.orEmpty() else emptyList()
                         val tabContent: @Composable ()->Unit={
-                            Box(Modifier.fillMaxWidth().height(if(expressive) 48.dp else if(hierarchy!=null) 38.dp else if(titles) 44.dp else 48.dp)) {
+                            Box(Modifier.fillMaxWidth().height(if(expressive) (LocalExpressiveSpacing.current ?: ExpressiveSpacing.Comfortable).tabRow else if(hierarchy!=null) 38.dp else if(titles) 44.dp else 48.dp)) {
                                 if(active && !collapsed) {
                                     val pillStart=if(hierarchy==null) 2.dp else 3.dp
                                     Box(Modifier.matchParentSize()
-                                        .padding(start=pillStart,end=4.dp,top=2.dp,bottom=2.dp)
+                                        .then(if(expressive) Modifier else Modifier.padding(start=pillStart,end=4.dp,top=2.dp,bottom=2.dp))
                                         .background(if(expressive) scheme.primary else sidebarSelectionColor(),if(expressive) CircleShape else sidebarSelectionShape))
                                 }
                                 Row(Modifier.fillMaxSize()
@@ -600,7 +593,7 @@ private fun Modifier.sidebarOverflowFade(list: LazyListState,hasPinnedAddButton:
                                     .padding(start=if(hierarchy!=null) sidebarLeadingInset-sidebarTabRowInset else sidebarTabIconInset,
                                         end=if(titles) 8.dp else 0.dp),
                                     verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(sidebarTitleGap)) {
-                                    SidebarTabIcon(w.id,programs,pane,unread,if(active) scheme.surfaceVariant else scheme.surface,
+                                    SidebarTabIcon(w.id,programs,pane,unread,if(expressive && active) scheme.primary else if(active) scheme.surfaceVariant else scheme.surface,
                                         frontOutline=scheme.onSurface.copy(alpha=.42f).takeIf {active && scheme.surface.luminance()>=.45f},
                                         alignStart=hierarchy!=null)
                                     if(hierarchy!=null) {
@@ -620,9 +613,9 @@ private fun Modifier.sidebarOverflowFade(list: LazyListState,hasPinnedAddButton:
                             }
                         }
                         if(hierarchy!=null && actions.isNotEmpty()) SwitcherSwipeRow(revealedTab==key,{revealTab(key,it)},
-                            actions,enabled,placement.sessionTabBackground(shape),shape=shape,actionHeight=34.dp,transparentAtRest=true,
+                            actions,enabled,placement.sessionTabBackground(shape,lastHostRow),shape=shape,actionHeight=34.dp,transparentAtRest=true,
                             clipAtRest=!active,sidebarActions=true,content=tabContent)
-                        else Box(placement.then(if(hierarchy!=null) Modifier.sessionTabBackground(shape)
+                        else Box(placement.then(if(hierarchy!=null) Modifier.sessionTabBackground(shape,lastHostRow)
                             .then(if(active) Modifier else Modifier.clip(shape)) else Modifier)) {
                             tabContent()
                         }
@@ -654,7 +647,7 @@ private fun Modifier.sidebarOverflowFade(list: LazyListState,hasPinnedAddButton:
                             hierarchy.actions.openTab(target,tab)
                         }),
                         hierarchy.activity,animateWorking,hierarchy.onlineHosts,hierarchy.offlineHosts,revealedTab,::revealTab,drag,tabPlacement,canDrag,
-                    sessionRow={target->
+                    expressive=expressive,sessionRow={target->
                         val expanded=searching || target.key !in collapsedSessions
                         val key="session:${target.key}"
                         val actions=buildList {
@@ -666,19 +659,23 @@ private fun Modifier.sidebarOverflowFade(list: LazyListState,hasPinnedAddButton:
                             }
                         }
                         val header: @Composable ()->Unit={
-                            Row(Modifier.fillMaxWidth().then(if(expressive) Modifier.padding(horizontal=8.dp).background(scheme.surface,RoundedCornerShape(22.dp)) else Modifier)
-                                .padding(start=sidebarLeadingInset+sidebarHostIconSize-sidebarActionSize,end=sidebarActionEndInset)
+                            Row(Modifier.fillMaxWidth().then(if(expressive) Modifier.heightIn(min=44.dp) else Modifier)
+                                .padding(start=if(expressive) 14.dp else sidebarLeadingInset+sidebarHostIconSize-sidebarActionSize,end=sidebarActionEndInset)
                                 .heightIn(min=sidebarActionSize),verticalAlignment=Alignment.CenterVertically,
                                 horizontalArrangement=Arrangement.spacedBy(sidebarActionSpacing)) {
-                                if(!searching) SessionExpandButton(target,expanded) {
+                                val toggleSession={
                                     revealTab(key,false)
                                     collapsedSessions=if(expanded) collapsedSessions+target.key else collapsedSessions-target.key
                                     if(!expanded && target.key!=hierarchy.current) hierarchy.actions.refreshTabs(target)
-                                } else {
-                                    Spacer(Modifier.width(sidebarActionSize))
+                                    Unit
+                                }
+                                if(!expressive) {
+                                    if(!searching) SessionExpandButton(target,expanded,toggleSession)
+                                    else Spacer(Modifier.width(sidebarActionSize))
                                 }
                                 val active=target.key==hierarchy.current
-                                Text(target.session.label,Modifier.weight(1f).semantics {
+                                Row(Modifier.weight(1f),verticalAlignment=Alignment.CenterVertically) {
+                                Text(target.session.label,Modifier.weight(1f,fill=!expressive).semantics {
                                     selected=active
                                     customActions=actions.map {action->CustomAccessibilityAction(action.label) {
                                         revealTab(key,false);action.run();true
@@ -690,9 +687,13 @@ private fun Modifier.sidebarOverflowFade(list: LazyListState,hasPinnedAddButton:
                                         val wasRevealed=revealedTab==key
                                         revealedTab=null
                                         if(!wasRevealed) hierarchy.onSelect(target.key)
-                                    }).padding(vertical=6.dp),style=if(expressive) MaterialTheme.typography.titleMedium.copy(fontWeight=androidx.compose.ui.text.font.FontWeight.Bold,fontSize=androidx.compose.ui.unit.TextUnit(18f,androidx.compose.ui.unit.TextUnitType.Sp)) else ChromeType.section,
+                                    }).padding(vertical=6.dp),style=if(expressive) MaterialTheme.typography.titleMedium.copy(fontWeight=androidx.compose.ui.text.font.FontWeight.Bold,fontSize=15.sp,lineHeight=20.sp) else ChromeType.section,
                                     color=scheme.onSurface,
                                     maxLines=1,overflow=TextOverflow.Ellipsis)
+                                if(expressive) {
+                                    if(!searching) SessionExpandButton(target,expanded,toggleSession)
+                                }
+                                }
                                 hierarchy.actions.newTab?.let {newTab->
                                     SessionAddButton(target,enabled || !active) {newTab(target)}
                                 }
@@ -713,13 +714,20 @@ private fun Modifier.sidebarOverflowFade(list: LazyListState,hasPinnedAddButton:
                 val next=if(id in shownHosts) shownHosts-id else shownHosts+id
                 navigation.hosts=next
                 navigation.mode=if(next.size==hostIds.size) SidebarHostFilter.ALL else SidebarHostFilter.CUSTOM
-            },modifier=Modifier.zIndex(1f).onSizeChanged {filterBarHeight=it.height}
+            },modifier=if(expressive) Modifier else Modifier.zIndex(1f).onSizeChanged {filterBarHeight=it.height}
                 .padding(horizontal=8.dp).padding(top=4.dp,bottom=2.dp)
                 .background(scheme.surfaceVariant,CircleShape)
                 .pointerInput(Unit) {detectTapGestures(onTap={})})
             }
-            if(expressive) Row(Modifier.fillMaxWidth().padding(horizontal=8.dp),verticalAlignment=Alignment.CenterVertically) {
-                ExpressiveIcon(ChromeIcon.CLOSE,"Close sidebar",{onStyle(TabRailStyle.ICONS)},fill=scheme.primary,ink=scheme.onPrimary,radius=26)
+            if(expressive) Row(Modifier.fillMaxWidth().onSizeChanged {filterBarHeight=it.height}
+                .padding(horizontal=12.dp,vertical=4.dp).height(64.dp)
+                .shadow(5.dp,CircleShape).background(scheme.surfaceContainer,CircleShape).padding(6.dp),
+                horizontalArrangement=Arrangement.spacedBy(4.dp),verticalAlignment=Alignment.CenterVertically) {
+                Box(Modifier.size(52.dp).clip(CircleShape).background(scheme.primary)
+                    .clickable(role=Role.Button) {onStyle(TabRailStyle.ICONS)}
+                    .semantics {contentDescription="Close sidebar"},contentAlignment=Alignment.Center) {
+                    ChromeSymbol(ChromeIcon.CHEVRON,Modifier.size(26.dp).graphicsLayer {rotationZ=90f},scheme.onPrimary)
+                }
                 Box(Modifier.weight(1f)) {filters()}
             } else filters()
         }

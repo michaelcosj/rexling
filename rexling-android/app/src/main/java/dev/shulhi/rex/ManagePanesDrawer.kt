@@ -95,7 +95,7 @@ import androidx.compose.ui.unit.dp
                         showLayout=!showLayout
                         if(showLayout) list.requestScrollToItem(0)
                     },
-                    label={Text(if(showLayout) "Hide map" else "Show map",style=SettingsType.row)},
+                    label={Text(if(showLayout) "Hide map" else "Show map",style=WorkspaceType.row)},
                     leadingIcon={ChromeSymbol(ChromeIcon.SPLIT,Modifier.size(15.dp),LocalContentColor.current)},
                     shape=RoundedCornerShape(percent=50),
                     modifier=Modifier.align(Alignment.End).padding(horizontal=16.dp),
@@ -144,7 +144,7 @@ import androidx.compose.ui.unit.dp
                                 add(SwitcherRowAction("Close pane",ChromeIcon.CLOSE,destructive=true) {onClosePane(block)})
                             },
                             trailing={
-                                if(expressive && block.id in working) LinearWavyProgressIndicator(Modifier.size(28.dp,8.dp))
+                                if(expressive && block.id in working) WorkingWave(Modifier.size(28.dp,8.dp))
                                 if(placement!=null) PanePositionMap(
                                     window?.layout.orEmpty(),block.id,
                                     (if(expressive) Modifier.size(44.dp,32.dp) else Modifier.size(34.dp,22.dp)).testTag("Pane position: ${block.id}"),
@@ -158,7 +158,7 @@ import androidx.compose.ui.unit.dp
     }
     if(dock==null && expressive) ExpressivePanel(onClose,bar={
         Column(Modifier.weight(1f).padding(horizontal=8.dp)) {
-            Text("${panes.size} panes",style=SettingsType.title)
+            Text("${panes.size} panes",style=WorkspaceType.pane)
             Text(sessionLabel,style=SettingsType.detail,maxLines=1,overflow=TextOverflow.Ellipsis)
         }
         if(onAllPanes!=null) TextButton(onClick=onAllPanes) {Text("All panes")}
@@ -168,7 +168,7 @@ import androidx.compose.ui.unit.dp
     },content=paneRows)
     else if(dock==null) SettingsDrawer("Pane list","Close pane list",onClose,hazeState,
         onBack=onClose,backDescription="Back from pane list",showClose=false,headerActions={
-        if(onAllPanes!=null) TextButton(onClick=onAllPanes) {Text("All panes",style=SettingsType.row)}
+        if(onAllPanes!=null) TextButton(onClick=onAllPanes) {Text("All panes",style=WorkspaceType.row)}
     }) {paneRows()
     }
     rename?.let {target->
@@ -183,7 +183,7 @@ import androidx.compose.ui.unit.dp
 
 @Composable private fun SwitcherEmpty(title: String,description: String) {
     Column(Modifier.fillMaxWidth().padding(vertical=24.dp),verticalArrangement=Arrangement.spacedBy(6.dp)) {
-        Text(title,style=SettingsType.paneTitle)
+        Text(title,style=WorkspaceType.pane)
         Text(description,style=SettingsType.paneDetail,color=MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
@@ -209,7 +209,7 @@ import androidx.compose.ui.unit.dp
             if(!expressive) Box(Modifier.width(3.dp).height(22.dp).then(if(active) Modifier.background(scheme.primary,RoundedCornerShape(2.dp)) else Modifier))
             Box(Modifier.width(36.dp),contentAlignment=Alignment.Center) {ProgramStack(programs,focus,fixedSlot=true)}
             Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(1.dp)) {
-                Text(title,style=SettingsType.paneTitle,color=if(active && expressive) scheme.onPrimary else if(active) scheme.primary else scheme.onSurface,maxLines=1,overflow=TextOverflow.Ellipsis)
+                Text(title,style=WorkspaceType.pane,color=if(active && expressive) scheme.onPrimary else if(active) scheme.primary else scheme.onSurface,maxLines=1,overflow=TextOverflow.Ellipsis)
                 Text(subtitle,style=SettingsType.paneDetail,color=if(active && expressive) scheme.onPrimary else scheme.onSurfaceVariant,maxLines=1,overflow=TextOverflow.Ellipsis)
             }
             trailing()

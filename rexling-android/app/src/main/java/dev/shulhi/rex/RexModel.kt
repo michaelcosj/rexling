@@ -133,6 +133,16 @@ class RexModel @JvmOverloads constructor(application: Application, preferenceNam
         material3Expressive = enabled
     }
 
+    internal var expressiveSpacing by mutableStateOf(ExpressiveSpacing.entries.firstOrNull {
+        it.name==preferences.getString("experimental_m3_spacing",null)
+    })
+        private set
+
+    internal fun changeExpressiveSpacing(value: ExpressiveSpacing?) {
+        expressiveSpacing=value
+        preferences.edit {putString("experimental_m3_spacing",value?.name)}
+    }
+
     internal var experimentalCodexAttention by mutableStateOf(CodexAttentionPolicy.enabled(preferences))
         private set
     internal fun changeCodexAttention(enabled: Boolean) {
@@ -375,6 +385,10 @@ class RexModel @JvmOverloads constructor(application: Application, preferenceNam
         preferences.getBoolean(orientation.preferenceKey,preferences.getBoolean("multi_pane_unfolded",orientation==PaneOrientation.LANDSCAPE))
     })
         private set
+    internal fun expressiveMultiplePanes(orientation: PaneOrientation): Boolean =
+        if(preferences.contains(orientation.preferenceKey) || preferences.contains("multi_pane_unfolded"))
+            paneLayouts[orientation]==true else true
+
     internal fun changePaneLayout(orientation: PaneOrientation,multiple: Boolean) {
         paneLayouts=paneLayouts+(orientation to multiple)
         preferences.edit {putBoolean(orientation.preferenceKey,multiple)}

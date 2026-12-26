@@ -104,7 +104,7 @@ import dev.chrisbanes.haze.HazeState
             Box {
                 TextButton(onClick={groupMenu=true}) {Text("Group: ${group.ifBlank {"Ungrouped"}}",style=SettingsType.row);Spacer(Modifier.width(6.dp));ChromeSymbol(ChromeIcon.CHEVRON,Modifier.size(16.dp),MaterialTheme.colorScheme.primary)}
                 DropdownMenu(groupMenu,{groupMenu=false}) {
-                    (listOf("")+groups).forEach {choice->DropdownMenuItem(text={Text(choice.ifBlank {"Ungrouped"},style=SettingsType.menuLabel)},onClick={group=choice;groupMenu=false})}
+                    (listOf("")+groups).forEach {choice->DropdownMenuItem(text={Text(choice.ifBlank {"Ungrouped"},style=WorkspaceType.menu)},onClick={group=choice;groupMenu=false})}
                 }
             }
             error?.let {Text(it,style=SettingsType.detail,color=MaterialTheme.colorScheme.error)}

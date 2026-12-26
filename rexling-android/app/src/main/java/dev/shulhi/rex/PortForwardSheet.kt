@@ -163,7 +163,7 @@ import dev.chrisbanes.haze.HazeState
                 ExposedDropdownMenu(serverMenu,{serverMenu=false}) {
                     servers.forEach {target->
                         val available=target.connected && target.session.isNotBlank()
-                        DropdownMenuItem(text={Text(target.profile.label+if(available) "" else " · connect first",style=SettingsType.menuLabel)},
+                        DropdownMenuItem(text={Text(target.profile.label+if(available) "" else " · connect first",style=WorkspaceType.menu)},
                             leadingIcon={ServerGlyph(target.profile.icon,Modifier.size(19.dp),offline=!target.connected)},enabled=available,
                             onClick={serverId=target.profile.id;serverMenu=false;error=null})
                     }

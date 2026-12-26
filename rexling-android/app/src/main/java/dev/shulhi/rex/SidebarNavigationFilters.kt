@@ -1,5 +1,6 @@
 package dev.shulhi.rex
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -58,9 +59,10 @@ internal enum class SidebarHostFilter { ALL, ONLINE, CURRENT, CUSTOM }
     val scheme=MaterialTheme.colorScheme
     val menuLabel=SettingsType.menuLabel
     val focus=LocalFocusManager.current
+    val expressive=LocalMaterial3Expressive.current
     val filterButton: @Composable ()->Unit = {
         val filtered=filter!=SidebarHostFilter.ALL
-        Box(Modifier.size(sidebarActionSize).clip(CircleShape)
+        Box(Modifier.size(if(expressive) 52.dp else sidebarActionSize).clip(CircleShape)
             .clickable(role=Role.Button) {focus.clearFocus();onMenuOpen(true)}
             .semantics {
                 contentDescription="Filter hosts"
@@ -76,9 +78,9 @@ internal enum class SidebarHostFilter { ALL, ONLINE, CURRENT, CUSTOM }
                 val stroke=1.35.dp.toPx()
                 val radius=(size.minDimension-stroke)/2
                 if(filtered) drawCircle(scheme.primary,radius)
-                else drawCircle(ink,radius,style=Stroke(stroke))
+                else if(!expressive) drawCircle(ink,radius,style=Stroke(stroke))
                 fun line(y: Float,length: Float) {
-                    val halfWidth=size.width*length/2
+                    val halfWidth=size.width*length*(if(expressive) .9f else .5f)
                     val centerY=size.height*y
                     drawLine(ink,Offset(center.x-halfWidth,centerY),Offset(center.x+halfWidth,centerY),
                         strokeWidth=stroke,cap=StrokeCap.Round)
@@ -91,12 +93,13 @@ internal enum class SidebarHostFilter { ALL, ONLINE, CURRENT, CUSTOM }
     }
     Row(modifier.fillMaxWidth().padding(start=2.dp),
         verticalAlignment=Alignment.CenterVertically) {
-        filterButton()
-        SwitcherSearchField(query,onQuery,"Search",Modifier.weight(1f).onFocusChanged {onSearchFocus(it.isFocused)},
+        if(!expressive) filterButton()
+        SwitcherSearchField(query,onQuery,"Search",Modifier.weight(1f).then(if(expressive) Modifier.height(52.dp).clip(CircleShape).background(scheme.surfaceContainerLowest) else Modifier).onFocusChanged {onSearchFocus(it.isFocused)},
             keyboardOptions=KeyboardOptions(imeAction=ImeAction.Done),
             keyboardActions=KeyboardActions(onDone={focus.clearFocus()}),containerColor=Color.Transparent) {
             if(query.isNotEmpty()) ChromeButton(ChromeIcon.CLOSE,"Clear sidebar search",modifier=Modifier.size(22.dp)) {onQuery("")}
         }
+        if(expressive) filterButton()
     }
     if (menuOpen) SettingsDrawer("Filter hosts", "Close host filter", { onMenuOpen(false) }, hazeState) {
         val dismiss = LocalDrawerDismiss.current ?: { onMenuOpen(false) }

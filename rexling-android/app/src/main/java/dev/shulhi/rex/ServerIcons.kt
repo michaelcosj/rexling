@@ -95,7 +95,7 @@ import androidx.compose.ui.unit.dp
         }
         DropdownMenu(open,{open=false},containerColor=MaterialTheme.colorScheme.surface,tonalElevation=0.dp) {
             ServerIcon.entries.forEach {icon->
-                DropdownMenuItem(text={Text(icon.label,style=SettingsType.menuLabel)},
+                DropdownMenuItem(text={Text(icon.label,style=WorkspaceType.menu)},
                     leadingIcon={ServerGlyph(icon)},trailingIcon={if(selected==icon) Text("✓",color=MaterialTheme.colorScheme.primary)},
                     onClick={onSelect(icon);open=false})
             }

@@ -34,6 +34,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
+private val hostRadius=27.dp
+private val sessionInset=5.dp
+private val sessionRadius=hostRadius-sessionInset
+private fun cardEnds(radius: Dp,top: Boolean,bottom: Boolean)=RoundedCornerShape(
+    topStart=if(top) radius else 0.dp,topEnd=if(top) radius else 0.dp,
+    bottomStart=if(bottom) radius else 0.dp,bottomEnd=if(bottom) radius else 0.dp)
+
 private val sidebarHostGlyphOffset=(-2).dp
 
 internal data class SessionTreeActions(
@@ -54,12 +61,12 @@ internal fun LazyListScope.sessionTree(
     activity: Map<ServerProfile,Map<Pair<String,String>,SidebarTabActivity>>,animateWorking: Boolean,
     onlineHosts: Set<String>,offlineHosts: Set<String>,revealedTab: String?,onTabReveal: (String,Boolean)->Unit,
     drag: TabDrag,tabPlacement: LazyItemScope.(String)->Modifier,canReorder: Boolean,
-    sessionRow: @Composable (SessionTarget)->Unit,currentTabs: LazyListScope.(List<SessionTab>?)->Unit,
+    expressive: Boolean=false,sessionRow: @Composable (SessionTarget)->Unit,currentTabs: LazyListScope.(List<SessionTab>?)->Unit,
 ) {
     groups.forEach {group->
         item(key="server:${group.server.id}") {
             Row(
-                Modifier.fillMaxWidth().then(if(LocalMaterial3Expressive.current) Modifier.padding(horizontal=6.dp).background(MaterialTheme.colorScheme.surfaceContainerHigh,RoundedCornerShape(27.dp)).heightIn(min=48.dp) else Modifier).padding(start = sidebarLeadingInset, end = sidebarActionEndInset, top = 3.dp),
+                Modifier.fillMaxWidth().then(if(LocalMaterial3Expressive.current) Modifier.padding(horizontal=6.dp).background(MaterialTheme.colorScheme.surfaceContainerHigh,cardEnds(hostRadius,true,group.sessions.isEmpty())).heightIn(min=48.dp) else Modifier).padding(start = sidebarLeadingInset, end = sidebarActionEndInset, top = 3.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(sidebarActionSpacing),
             ) {
@@ -81,7 +88,15 @@ internal fun LazyListScope.sessionTree(
             }
         }
         group.sessions.forEach {target->
-            item(key="session:${target.key}") {sessionRow(target)}
+            item(key="session:${target.key}") {
+                val closed=target.key in collapsed
+                val lastHost=closed && target==group.sessions.last()
+                if(expressive) Box(Modifier.fillMaxWidth().padding(horizontal=6.dp)
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh,cardEnds(hostRadius,false,lastHost))
+                    .padding(start=sessionInset,end=sessionInset,top=if(target==group.sessions.first()) 0.dp else 4.dp,bottom=if(lastHost) sessionInset else 0.dp)
+                    .clip(cardEnds(sessionRadius,true,closed)).background(MaterialTheme.colorScheme.surface)) {sessionRow(target)}
+                else sessionRow(target)
+            }
             if(target.key !in collapsed) {
                 if(target.key==current) currentTabs(target.tabItems)
                 else {
@@ -93,11 +108,13 @@ internal fun LazyListScope.sessionTree(
                         } else items
                     }
                     if(tabs.isNullOrEmpty()) item(key="empty-tabs:${target.key}") {
+                        Box(if(expressive) Modifier.fillMaxWidth().sessionTabBackground(cardEnds(sessionRadius,false,true),target==group.sessions.last()) else Modifier) {
                         if(tabs==null) TextButton(onClick={actions.refreshTabs(target)},modifier=Modifier.padding(start=sidebarLeadingInset)) {
-                            Text("Load tabs",style=SettingsType.row)
+                            Text("Load tabs",style=WorkspaceType.row)
                         }
                         else Text("No tabs yet",Modifier.padding(start=sidebarLeadingInset,top=6.dp,bottom=6.dp),
                             style=ChromeType.detail,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                     }
                     else itemsIndexed(tabs,key={_,tab->sidebarTabKey(target,tab)}) {index,tab->
                         val status=activity[target.server]?.get(target.session.id to tab.id)
@@ -116,13 +133,17 @@ internal fun LazyListScope.sessionTree(
                             if(i>0) add(CustomAccessibilityAction("Move up") {moveBy(-1)})
                             if(i<ids.lastIndex) add(CustomAccessibilityAction("Move down") {moveBy(1)})
                         } else emptyList()
-                        RemoteSessionTabRow(tab,index,tabs.size,status,animateWorking,
+                        RemoteSessionTabRow(tab,index,tabs.size,target==group.sessions.last(),status,animateWorking,
                             actions.tabActions(destination),reorder,revealedTab==key,tabPlacement(key),
                             {onTabReveal(key,it)}) {actions.openTab(target,tab)}
                     }
                 }
             }
         }
+        if(expressive) item(key="host-end:${group.server.id}") {
+            Spacer(Modifier.height(6.dp))
+        }
+
     }
 }
 
@@ -142,13 +163,14 @@ internal fun LazyListScope.sessionTree(
 }
 
 @Composable internal fun SessionAddButton(target: SessionTarget,enabled: Boolean,onAdd: ()->Unit) {
-    ChromeButton(ChromeIcon.ADD_CIRCLE,"New tab in ${target.session.label}",enabled=enabled,
+    ChromeButton(if(LocalMaterial3Expressive.current) ChromeIcon.ADD else ChromeIcon.ADD_CIRCLE,"New tab in ${target.session.label}",enabled=enabled,
         modifier=Modifier.size(sidebarActionSize),onClick=onAdd)
 }
 
 internal val sidebarSessionCardRadius=12.dp
 
-internal fun sessionTabShape(index: Int,count: Int): RoundedCornerShape {
+@Composable internal fun sessionTabShape(index: Int,count: Int): RoundedCornerShape {
+    if(LocalMaterial3Expressive.current) return cardEnds(sessionRadius,false,index==count-1)
     val top=if(index==0) sidebarSessionCardRadius else 0.dp
     val bottom=if(index==count-1) sidebarSessionCardRadius else 0.dp
     return RoundedCornerShape(topStart=top,topEnd=top,bottomStart=bottom,bottomEnd=bottom)
@@ -164,8 +186,10 @@ internal fun sessionTabShape(index: Int,count: Int): RoundedCornerShape {
     }
 }
 
-@Composable internal fun Modifier.sessionTabBackground(shape: RoundedCornerShape): Modifier =
-    padding(start=sidebarTabRowInset,end=sidebarTabTrailingInset).background(sessionTabBackgroundColor(),shape)
+@Composable internal fun Modifier.sessionTabBackground(shape: RoundedCornerShape,lastHostRow: Boolean=false): Modifier =
+    if(LocalMaterial3Expressive.current) padding(horizontal=6.dp).background(MaterialTheme.colorScheme.surfaceContainerHigh,cardEnds(hostRadius,false,lastHostRow))
+        .padding(start=sessionInset,end=sessionInset,bottom=if(lastHostRow) sessionInset else 0.dp).clip(shape).background(MaterialTheme.colorScheme.surface,shape)
+    else padding(start=sidebarTabRowInset,end=sidebarTabTrailingInset).background(sessionTabBackgroundColor(),shape)
 
 @Composable internal fun SessionTabTitle(title: String,directory: String,color: Color,modifier: Modifier=Modifier) {
     val expressive=LocalMaterial3Expressive.current
@@ -175,19 +199,19 @@ internal fun sessionTabShape(index: Int,count: Int): RoundedCornerShape {
         if(directory.isNotBlank()) withStyle(SpanStyle(color=muted,fontSize=ChromeType.detail.fontSize)) {
             append("  ");append(if(expressive) directory.trimEnd('/').substringAfterLast('/') else directory)
         }
-    },modifier,style=ChromeType.row,color=color,maxLines=1,overflow=TextOverflow.Ellipsis)
+    },modifier,style=if(expressive) WorkspaceType.row else ChromeType.row,color=color,maxLines=1,overflow=TextOverflow.Ellipsis)
 }
 
 @Composable internal fun SidebarTabIcon(id: String,programs: List<ProgramIdentity>,focus: Int,unread: Int,background: Color,
     frontOutline: Color?=null,alignStart: Boolean=false) {
-    Box(Modifier.semantics {testTag="Tab program icon $id"},contentAlignment=Alignment.Center) {
+    Box(Modifier.then(if(LocalMaterial3Expressive.current) Modifier.width(44.dp) else Modifier).semantics {testTag="Tab program icon $id"},contentAlignment=Alignment.Center) {
         if(LocalMaterial3Expressive.current) FannedPrograms(programs,focus,background) else ProgramStack(programs.map {if(it.pending) ProgramIdentity.Terminal else it},focus,fixedSlot=!alignStart,
             frontOutline=frontOutline,leadingSlotWidth=sidebarIconWidth.takeIf {alignStart},
             unreadTag="Tab unread dot $id".takeIf {unread>0},unreadOutline=background)
     }
 }
 
-@Composable private fun RemoteSessionTabRow(tab: SessionTab,index: Int,count: Int,status: SidebarTabActivity?,
+@Composable private fun RemoteSessionTabRow(tab: SessionTab,index: Int,count: Int,lastSession: Boolean,status: SidebarTabActivity?,
     animateWorking: Boolean,actions: List<SwitcherRowAction>,reorder: List<CustomAccessibilityAction>,revealed: Boolean,
     modifier: Modifier,onReveal: (Boolean)->Unit,onClick: ()->Unit) {
     val scheme=MaterialTheme.colorScheme
@@ -200,11 +224,11 @@ internal fun sessionTabShape(index: Int,count: Int): RoundedCornerShape {
     val indicator=terminalProgressColor(progress)
     val shape=sessionTabShape(index,count)
     SwitcherSwipeRow(revealed,onReveal,actions,enabled=actions.isNotEmpty(),
-        modifier=modifier.sessionTabBackground(shape),shape=shape,actionHeight=34.dp,transparentAtRest=true,sidebarActions=true) {
+        modifier=modifier.sessionTabBackground(shape,lastSession && index==count-1),shape=shape,actionHeight=34.dp,transparentAtRest=true,sidebarActions=true) {
         Row(Modifier.fillMaxWidth().clickable(interactionSource=null,indication=null,
             enabled=tab.block.isNotBlank() || revealed,role=Role.Tab,
             onClick={if(revealed) onReveal(false) else onClick()})
-            .heightIn(min=38.dp)
+            .heightIn(min=if(LocalMaterial3Expressive.current) (LocalExpressiveSpacing.current ?: ExpressiveSpacing.Comfortable).tabRow else 38.dp)
             .drawBehind {
                 if(busy) {
                     val bounds=tabMarkerBounds(size,layoutDirection,vertical=true,leading=groupedSidebarMarkerInset)

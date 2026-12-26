@@ -1,5 +1,6 @@
 package dev.shulhi.rex
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
@@ -19,7 +20,7 @@ class ExpressiveWideDockTest {
         ui.setContent {
             CompositionLocalProvider(LocalMaterial3Expressive provides true) {
                 MaterialTheme(colorScheme=if(dark) expressiveDark else expressiveLight) {
-                    Box(Modifier.fillMaxSize(),contentAlignment=Alignment.BottomCenter) {
+                    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),contentAlignment=Alignment.BottomCenter) {
                         ExpressiveWideDock(tabs,"First","First",{it.label},{listOf(ProgramIdentity.Terminal)},{0},
                             {action="open $it"},{action="rename "+it.id},{action="close "+it.id},{},{},{},0,{},{},true,{})
                     }
@@ -28,6 +29,8 @@ class ExpressiveWideDockTest {
         }
         ui.onNodeWithText("Second").performScrollTo().performTouchInput {longClick()}
         ui.runOnIdle {assertEquals("",action)}
+        ui.onNodeWithText("Rename").assertIsDisplayed()
+        captureExpressiveScreen("wide-menu-$dark")
         ui.onNodeWithText("Rename").performClick()
         ui.runOnIdle {assertEquals("rename Second",action)}
         ui.onNodeWithText("Second").performTouchInput {longClick()}

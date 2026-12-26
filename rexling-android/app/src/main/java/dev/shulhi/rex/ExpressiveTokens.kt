@@ -37,3 +37,5 @@ internal enum class ExpressiveSpacing(val compact: Boolean) {
     val sessionRow get()=if(compact) 38.dp else 44.dp
     val paneGap get()=if(compact) 5.dp else 8.dp
 }
+
+internal val LocalExpressiveSpacing=androidx.compose.runtime.compositionLocalOf<ExpressiveSpacing?> {null}

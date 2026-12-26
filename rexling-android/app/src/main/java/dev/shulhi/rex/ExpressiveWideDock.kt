@@ -22,7 +22,7 @@ import androidx.compose.ui.unit.dp
     val tab=windows.firstOrNull {it.id==selected}
     var menu by remember {mutableStateOf<String?>(null)}
     var layoutMenu by remember {mutableStateOf(false)}
-    val spacing=if((tab?.blocks?.size ?: 0)>=3) ExpressiveSpacing.Compact else ExpressiveSpacing.Comfortable
+    val spacing=LocalExpressiveSpacing.current ?: if((tab?.blocks?.size ?: 0)>=3) ExpressiveSpacing.Compact else ExpressiveSpacing.Comfortable
     Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal=spacing.margin,vertical=4.dp),
         verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
         Row(Modifier.weight(1f).height(spacing.barHeight).clip(CircleShape).background(scheme.surfaceContainer).padding(spacing.padding),
@@ -37,13 +37,13 @@ import androidx.compose.ui.unit.dp
                             .semantics {customActions=listOf(CustomAccessibilityAction("Rename tab"){onRename(w);true},CustomAccessibilityAction("Close tab"){onClose(w);true})}
                             .padding(horizontal=8.dp),verticalAlignment=Alignment.CenterVertically) {
                             FannedPrograms(programs(w),paneIndex(w),fill)
-                            Text(title(w),maxLines=1,overflow=TextOverflow.Ellipsis,color=if(w.id==menu) scheme.onPrimary else scheme.onSurface)
+                            Text(title(w),style=WorkspaceType.row,maxLines=1,overflow=TextOverflow.Ellipsis,color=if(w.id==menu) scheme.onPrimary else scheme.onSurface)
                         }
                         DropdownMenu(expanded=menu==w.id,onDismissRequest={menu=null},modifier=Modifier.width(176.dp),
                             shape=RoundedCornerShape(28.dp),containerColor=scheme.surfaceContainer) {
-                            DropdownMenuItem(text={Text("Rename")},leadingIcon={ChromeSymbol(ChromeIcon.EDIT)},onClick={menu=null;onRename(w)},
+                            DropdownMenuItem(text={Text("Rename",style=WorkspaceType.menu)},leadingIcon={ChromeSymbol(ChromeIcon.EDIT)},onClick={menu=null;onRename(w)},
                                 modifier=Modifier.padding(horizontal=6.dp).height(52.dp).background(scheme.surface,RoundedCornerShape(22.dp)))
-                            DropdownMenuItem(text={Text("Close",color=scheme.onErrorContainer)},leadingIcon={ChromeSymbol(ChromeIcon.CLOSE,color=scheme.onErrorContainer)},
+                            DropdownMenuItem(text={Text("Close",style=WorkspaceType.menu,color=scheme.onErrorContainer)},leadingIcon={ChromeSymbol(ChromeIcon.CLOSE,color=scheme.onErrorContainer)},
                                 onClick={menu=null;onClose(w)},modifier=Modifier.padding(horizontal=6.dp).height(52.dp).background(scheme.errorContainer,RoundedCornerShape(22.dp)))
                         }
                     }
