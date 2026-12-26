@@ -22,13 +22,13 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 @Composable internal fun FannedPrograms(programs: List<ProgramIdentity>, focus: Int, backing: Color,
-    working: Boolean=false, selected: Boolean=false, useProgramColors: Boolean=false, iconSize: Dp=21.dp) {
+    working: Boolean=false, selected: Boolean=false, useProgramColors: Boolean=false, iconSize: Dp=21.dp, tileSize: Dp=40.dp) {
     val colors=MaterialTheme.colorScheme
-    val shape=RoundedCornerShape(14.dp)
+    val shape=RoundedCornerShape(tileSize * .35f)
     val fan=programs.size>1 && !working
-    Box(Modifier.size(if(fan) 48.dp else 40.dp,40.dp),contentAlignment=Alignment.CenterStart) {
-        if(fan) Spacer(Modifier.offset(x=6.dp).size(40.dp).rotate(10f).background(colors.outline,shape))
-        Box(Modifier.size(40.dp),contentAlignment=Alignment.Center) {
+    Box(Modifier.size(if(fan) tileSize * 1.2f else tileSize,tileSize),contentAlignment=Alignment.CenterStart) {
+        if(fan) Spacer(Modifier.offset(x=tileSize * .15f).size(tileSize).rotate(10f).background(colors.outline,shape))
+        Box(Modifier.size(tileSize),contentAlignment=Alignment.Center) {
             if(working) WorkingTile(Modifier.fillMaxSize(),if(selected) colors.surfaceContainerHigh else colors.surfaceContainerHighest, glyphScale = 1.38f)
             else Spacer(Modifier.fillMaxSize().background(if(selected) colors.surfaceContainerHigh else colors.surfaceVariant,shape)
                 .then(if(fan) Modifier.border(2.dp,backing,shape) else Modifier))

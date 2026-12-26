@@ -126,7 +126,7 @@ import androidx.compose.ui.unit.dp
                                 WorkspaceMenuRow(tab.program.displayNameForTitle(tab.displayTitle(i+1)),active,revealed==key,{revealed=if(it) key else null},
                                     {actions.openTab(target,tab)},actions.tabActions(SidebarTabTarget(target,tab)),icon={bg->
                                         FannedPrograms(List((tab.blocks?.size ?: 1).coerceIn(1,2)){tab.program},0,bg,
-                                            working[target.server]?.get(target.session.id to tab.id)?.working==true,active,useProgramColors=true)
+                                            working[target.server]?.get(target.session.id to tab.id)?.working==true,active,useProgramColors=true,iconSize=16.dp,tileSize=32.dp)
                                     },options=reorderRowActions(target.tabItems.orEmpty().map {it.id},tab.id, actions.moveTab?.let {move->
                                         {_,before->move(SidebarTabTarget(target,tab),before)}
                                     }))
