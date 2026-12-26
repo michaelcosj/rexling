@@ -21,6 +21,7 @@ import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import dev.chrisbanes.haze.HazeState
 import androidx.compose.ui.unit.sp
 
 @Composable internal fun ExpressiveIcon(icon: ChromeIcon, label: String, onClick: ()->Unit,
@@ -72,12 +73,15 @@ import androidx.compose.ui.unit.sp
 
 @Composable internal fun ExpressiveDock(session: String, tabs: Int, attention: Int, menuOpen: Boolean,
     anotherTabWorking: Boolean, onTabs: ()->Unit, onSessions: ()->Unit, onPrevious: (()->Unit)?,
-    onActivity: ()->Unit, onKeyboard: ()->Unit, wide: Boolean=false, panes: @Composable ()->Unit) {
+    onActivity: ()->Unit, onKeyboard: ()->Unit, wide: Boolean=false, haze: HazeState?=null, panes: @Composable ()->Unit) {
     val colors=MaterialTheme.colorScheme
     Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(start=12.dp,end=12.dp,bottom=8.dp),
         verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
         BoxWithConstraints((if(wide) Modifier.width(531.dp) else Modifier.weight(1f)).height(52.dp)
-            .clip(CircleShape).background(colors.surfaceContainer).border(1.dp,colors.outlineVariant,CircleShape).padding(3.dp)) {
+            .clip(CircleShape)
+            .then(if (haze == null) Modifier.background(colors.surfaceContainer)
+                else Modifier.chromeBlur(haze, colors.surfaceContainer, opacity = .68f, radius = 18.dp, desaturate = false))
+            .border(1.dp,colors.outlineVariant,CircleShape).padding(3.dp)) {
             val narrow = maxWidth < 260.dp
             val paneLimit=(maxWidth-96.dp-if(attention>0) 44.dp else 0.dp).coerceAtLeast(0.dp)
             Row(Modifier.fillMaxSize(),verticalAlignment=Alignment.CenterVertically) {

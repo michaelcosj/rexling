@@ -2,6 +2,16 @@ package dev.shulhi.rex
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.Box
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.platform.testTag
+import dev.chrisbanes.haze.HazeState
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
@@ -56,6 +66,41 @@ class ExpressiveDockTest {
         ui.onNodeWithContentDescription("Show keyboard").performClick()
         ui.runOnIdle {assertEquals("keyboard",event)}
     }
+    private fun checkHaze(dark: Boolean) {
+        var backdrop by mutableStateOf(Color.Red)
+        ui.setContent {
+            CompositionLocalProvider(LocalMaterial3Expressive provides true) {
+                RexTheme(dark, ThemeCatalog.defaults[if (dark) 0 else 1]) {
+                    val haze = remember { HazeState() }
+                    Box(Modifier.fillMaxSize().testTag("workspace"), contentAlignment = Alignment.BottomCenter) {
+                        Box(Modifier.fillMaxSize().captureHaze(haze)) {
+                            AndroidView(factory = { android.view.View(it) }, modifier = Modifier.fillMaxSize(),
+                                update = { it.setBackgroundColor(backdrop.toArgb()) })
+                        }
+                        ExpressiveDock("Session", 1, 0, false, false, {}, {}, null, {}, {}, haze = haze) {}
+                    }
+                }
+            }
+        }
+        val workspace = ui.onNodeWithTag("workspace")
+        fun sample(label: String): Color {
+            val bounds = ui.onNodeWithContentDescription(label).fetchSemanticsNode().boundsInRoot
+            val origin = workspace.fetchSemanticsNode().boundsInRoot.topLeft
+            val image = workspace.captureToImage().toPixelMap()
+            return image[(bounds.right - bounds.width * .18f - origin.x).toInt(), (bounds.center.y - origin.y).toInt()]
+        }
+        val red = sample("Tabs, 1")
+        val keyboard = sample("Show keyboard")
+        ui.runOnIdle { backdrop = Color.Blue }
+        ui.waitForIdle()
+        val blue = sample("Tabs, 1")
+        org.junit.Assert.assertTrue("Bar follows the backdrop ($red -> $blue)", red.red > blue.red + .05f && blue.blue > red.blue + .05f)
+        assertEquals(keyboard, sample("Show keyboard"))
+        captureExpressiveScreen("dock-haze-$dark")
+    }
+
+    @Test fun lightBarSamplesTheTerminalBackdrop() = checkHaze(false)
+    @Test fun darkBarSamplesTheTerminalBackdrop() = checkHaze(true)
     @Test fun lightDock()=checkDock(false)
     @Test fun compactDock()=checkDock(false,compact=true)
     @Test fun darkDock()=checkDock(true)

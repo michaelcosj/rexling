@@ -884,6 +884,7 @@ private val settingsSections=SettingsCategory.entries.map {category->
     val liquidSource=if(captureLiquidBackdrop && LocalGlassEffects.current && !LocalThemeTransition.current)
         windowLiquidBackdrop?.source() ?: Modifier else Modifier
     val floatingControls = expressive && panelShown
+    val dockHaze = if (floatingControls && !keyboardShown && composer == null && model.glassEffects) remember { HazeState() } else null
     val wideSidebar=expressive && unfoldedFullScreen
     BackHandler(enabled=wideSidebar && sidebarOpen) {sidebarOpen=false}
     SidebarWorkspace(sidebarSide,sidebarDrawerVisible && !expressive,{sidebarOpen=false},drawer=tabRail,backdropSource=liquidSource) {
@@ -901,7 +902,7 @@ private val settingsSections=SettingsCategory.entries.map {category->
                             model.activitySources.filter { it.connected }.sumOf {ActivityCatalog.records(it,ActivityFilter.ATTENTION).size},
                             expressiveTabs,windows.any { it.id!=activeWindowId && it.blocks.any { block->block.id in state.workingBlocks } },
                             onTabs={expressiveTabs=!expressiveTabs},onSessions={expressiveTabs=false;sidebarOpen=true},
-                            onPrevious=switchWorkspace,onActivity={model.showActivity(true)},onKeyboard=::toggleKeyboard,wide=unfoldedFullScreen) {
+                            onPrevious=switchWorkspace,onActivity={model.showActivity(true)},onKeyboard=::toggleKeyboard,wide=unfoldedFullScreen,haze=dockHaze) {
                             ExpressivePanePill(blocks,chosen,state.programs,state.workingBlocks,::openPane) {pushDrawer(WorkspaceDrawer.PANES)}
                         }
                     } else {
@@ -944,7 +945,8 @@ private val settingsSections=SettingsCategory.entries.map {category->
                 })
             Box(Modifier.weight(1f).fillMaxWidth()
                 .then(if(scrollbackHeaderPx>0) Modifier.underWorkspaceHeader(workspaceHeaderOverlap) else Modifier)
-                .then(if(scrollbackHaze) Modifier.captureHaze(headerHaze) else Modifier)) {
+                .then(if(scrollbackHaze) Modifier.captureHaze(headerHaze) else Modifier)
+                .then(if(dockHaze != null) Modifier.captureHaze(dockHaze) else Modifier)) {
                 Column(Modifier.fillMaxSize()) {
                     if(!connectionRequested && state.phase=="disconnected" && !client.hasScreen) {
                         Surface(Modifier.padding(12.dp),shape=RoundedCornerShape(18.dp),color=MaterialTheme.colorScheme.surface) {
