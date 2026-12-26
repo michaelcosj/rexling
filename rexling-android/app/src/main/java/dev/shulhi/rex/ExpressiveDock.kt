@@ -95,7 +95,7 @@ private val ColorScheme.dockHighlight: Color
 
 @Composable internal fun ExpressiveDock(tabTitle: String, session: String, tabs: Int, attention: Int, menuOpen: Boolean,
     anotherTabWorking: Boolean, onTabs: ()->Unit, onSessions: ()->Unit, onPrevious: (()->Unit)?,
-    onActivity: ()->Unit, onKeyboard: ()->Unit, wide: Boolean=false, haze: HazeState?=null, onLatest: (() -> Unit)?=null, panes: @Composable ()->Unit) {
+    onActivity: ()->Unit, onKeyboard: ()->Unit, wide: Boolean=false, haze: HazeState?=null, onLatest: (() -> Unit)?=null, onCompose: (() -> Unit)?=null, panes: @Composable ()->Unit) {
     val colors=MaterialTheme.colorScheme
     Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(start=12.dp,end=12.dp,bottom=8.dp),
         verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
@@ -146,7 +146,8 @@ private val ColorScheme.dockHighlight: Color
         Row(horizontalArrangement=Arrangement.spacedBy(2.dp)) {
             if(onLatest!=null) ExpressiveIcon(ChromeIcon.CHEVRONS_DOWN,"Scroll to latest",onLatest,Modifier.size(48.dp,52.dp),
                 shape=RoundedCornerShape(26.dp,7.dp,7.dp,26.dp))
-            ExpressiveIcon(ChromeIcon.KEYBOARD,"Show keyboard",onKeyboard,Modifier.size(56.dp,52.dp),
+            ExpressiveIcon(ChromeIcon.KEYBOARD,"Show keyboard",onKeyboard,Modifier.size(56.dp,52.dp)
+                .then(if(onCompose!=null) Modifier.upwardFlick("keyboard","Compose",onCompose) else Modifier),
                 colors.primary,colors.onPrimary,shape=if(onLatest==null) RoundedCornerShape(18.dp) else RoundedCornerShape(7.dp,26.dp,26.dp,7.dp))
         }
     }
@@ -154,7 +155,7 @@ private val ColorScheme.dockHighlight: Color
 
 @Composable internal fun TypingControls(showActivityEye: Boolean, onActivity: ()->Unit,
     onKeyboard: ()->Unit, ready: Boolean, onPaste: (() -> Unit)?, tabTitle: String="",
-    program: ProgramIdentity=ProgramIdentity.Terminal, onTabs: ()->Unit={}, onLatest: (() -> Unit)?=null, panes: @Composable () -> Unit = {}) {
+    program: ProgramIdentity=ProgramIdentity.Terminal, onTabs: ()->Unit={}, onLatest: (() -> Unit)?=null, onCompose: (() -> Unit)?=null, panes: @Composable () -> Unit = {}) {
     val colors=MaterialTheme.colorScheme
     Row(Modifier.fillMaxWidth().padding(horizontal=12.dp).padding(bottom=8.dp),
         verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.End) {
@@ -181,7 +182,8 @@ private val ColorScheme.dockHighlight: Color
                 fill=colors.surfaceContainer,shape=if(showActivityEye) RoundedCornerShape(7.dp) else RoundedCornerShape(22.dp,7.dp,7.dp,22.dp))
             Spacer(Modifier.width(2.dp))
         }
-        ExpressiveIcon(ChromeIcon.HIDE_KEYBOARD,"Hide keyboard",onKeyboard,Modifier.size(50.dp,44.dp),
+        ExpressiveIcon(ChromeIcon.HIDE_KEYBOARD,"Hide keyboard",onKeyboard,Modifier.size(50.dp,44.dp)
+            .then(if(ready && onCompose!=null) Modifier.upwardFlick("keyboard","Compose",onCompose) else Modifier),
             fill=colors.surfaceContainer,enabled=ready,onHold=onPaste,
             shape=if(showActivityEye || onLatest!=null) RoundedCornerShape(7.dp,22.dp,22.dp,7.dp) else CircleShape)
     }

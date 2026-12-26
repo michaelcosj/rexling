@@ -911,6 +911,7 @@ private val settingsSections=SettingsCategory.entries.map {category->
                 ExpressivePanePill(blocks,chosen,state.programs,state.workingBlocks,::openPane,
                     {pushDrawer(WorkspaceDrawer.PANES)},activityBadges.panes)
             }
+            val keyboardCompose = if(expressive && canCompose && composer==null) ::openPrompt else null
             val controlRow: @Composable (Boolean) -> Unit = { showKeys -> Box(Modifier.fillMaxWidth()) {
                 Column {
                     if(!showKeys) {
@@ -918,13 +919,13 @@ private val settingsSections=SettingsCategory.entries.map {category->
                             outsideTabActivity,
                             expressiveTabs,windows.any { it.id!=activeWindowId && it.blocks.any { block->block.id in state.workingBlocks } },
                             onTabs={expressiveTabs=!expressiveTabs},onSessions={expressiveTabs=false;sidebarOpen=true},
-                            onPrevious=switchWorkspace,onActivity={model.showActivity(true)},onKeyboard=::toggleKeyboard,wide=unfoldedFullScreen,haze=dockHaze,onLatest=groupedLatest,panes=paneIndicators)
+                            onPrevious=switchWorkspace,onActivity={model.showActivity(true)},onKeyboard=::toggleKeyboard,wide=unfoldedFullScreen,haze=dockHaze,onLatest=groupedLatest,onCompose=keyboardCompose,panes=paneIndicators)
                     } else {
                         if(expressive) {
                             TypingControls(outsideTabActivity>0,{model.showActivity(true)},::toggleKeyboard,ready,
                                 onPaste=if(controlled) ({pasteClipboard()}) else null, tabTitle=tabTitle,
                                 program=state.programs[chosen] ?: ProgramIdentity.Terminal,
-                                onTabs={keyboard?.hide();expressiveTabs=true},onLatest=groupedLatest) {
+                                onTabs={keyboard?.hide();expressiveTabs=true},onLatest=groupedLatest,onCompose=keyboardCompose) {
                                     if(blocks.any {it.id in activityBadges.panes}) paneIndicators()
                                 }
                         }
@@ -933,7 +934,7 @@ private val settingsSections=SettingsCategory.entries.map {category->
                         controlled,ready,keyboardVisible,keyTarget,toolbarHeight,
                         onCloseTab={closeTarget=closeTabTarget(it)},onPaste=::pasteClipboard,onKeyboard=::toggleKeyboard,
                         onQuickActions={if(composer!=null) closeComposer() else openQuickActions()},
-                        composer=composer,onSendPrompt=::sendPrompt,onCompose=if(canCompose) ::openPrompt else null,
+                        composer=composer,onSendPrompt=::sendPrompt,onCompose=if(!expressive && canCompose) ::openPrompt else null,
                         onSwitchWorkspace=switchWorkspace,
                         actions={tabActions(false,false)})
                     }

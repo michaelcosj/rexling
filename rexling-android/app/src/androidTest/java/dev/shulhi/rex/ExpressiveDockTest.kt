@@ -40,7 +40,7 @@ class ExpressiveDockTest {
         ui.setContent {
             androidx.compose.runtime.CompositionLocalProvider(LocalMaterial3Expressive provides true) { RexTheme(dark,ThemeCatalog.defaults[if(dark) 0 else 1]) {
                 androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.widthIn(max=if(compact) 320.dp else 600.dp).fillMaxSize().background(androidx.compose.ui.graphics.Color(LocalTerminalPalette.current.background)),contentAlignment=androidx.compose.ui.Alignment.BottomCenter) { ExpressiveDock("Editor", "Session",2,1,false,false,{event="tabs"},{event="sidebar"},{event="previous"},
-                    {event="activity"},{event="keyboard"}) {
+                    {event="activity"},{event="keyboard"},onCompose={event="compose"}) {
                     ExpressivePanePill(listOf(BlockItem("a","fish"),BlockItem("b","nvim")),"b",mapOf("a" to ProgramIdentity.Terminal,"b" to ProgramIdentity.resolve(listOf("nvim"))),emptySet(),{},{})
                 }}
             } }
@@ -68,7 +68,9 @@ class ExpressiveDockTest {
         ui.runOnIdle {assertEquals("sidebar",event)}
         tabs.performTouchInput {swipeUp()}
         ui.runOnIdle {assertEquals("previous",event)}
-        ui.onNodeWithContentDescription("Show keyboard").performClick()
+        ui.onNodeWithContentDescription("Show keyboard").performTouchInput {swipeUp()}
+        ui.runOnIdle {assertEquals("compose",event)}
+        ui.onNodeWithContentDescription("Show keyboard").performTouchInput {click()}
         ui.runOnIdle {assertEquals("keyboard",event)}
     }
     private fun checkHaze(dark: Boolean) {

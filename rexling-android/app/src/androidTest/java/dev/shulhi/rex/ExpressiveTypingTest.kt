@@ -27,7 +27,7 @@ class ExpressiveTypingTest {
                     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),contentAlignment=Alignment.BottomCenter) {
                         Column(Modifier.width(360.dp).navigationBarsPadding()) {
                             Box {
-                                TypingControls(ActivityBadgePolicy.route(listOf(source.value),host,"other session",emptyList()).outsideTab("current")>0,{last="activity"},{last="keyboard"},true,null,tabTitle="Rexling client | rexling",onTabs={last="tabs"},onLatest={last="latest"})
+                                TypingControls(ActivityBadgePolicy.route(listOf(source.value),host,"other session",emptyList()).outsideTab("current")>0,{last="activity"},{last="keyboard"},true,null,tabTitle="Rexling client | rexling",onTabs={last="tabs"},onLatest={last="latest"},onCompose={last="compose"})
                             }
                             KeyboardBar(true,true,false,false,false,true,{},{},{},{},{},{last=it},
                                 onQuickActions={last="actions"},onKeyboard=null)
@@ -48,6 +48,10 @@ class ExpressiveTypingTest {
         val keyboard=ui.onNodeWithContentDescription("Hide keyboard")
         val gap=keyboard.getUnclippedBoundsInRoot().left-latest.getUnclippedBoundsInRoot().right
         org.junit.Assert.assertTrue(gap in 1.dp..3.dp)
+        keyboard.performTouchInput {swipeUp()}
+        ui.runOnIdle {assertEquals("compose",last)}
+        keyboard.performTouchInput {click()}
+        ui.runOnIdle {assertEquals("keyboard",last)}
         latest.performClick()
         ui.runOnIdle {assertEquals("latest",last)}
         captureExpressiveScreen("typing-$dark")
