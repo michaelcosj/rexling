@@ -32,22 +32,27 @@ class TerminalActionsDrawerTest {
     @get:Rule val ui = createComposeRule()
 
     private fun expressiveSettings(dark: Boolean) {
-        var size=13f
+        val themeLabel=if(dark) "Light theme" else "Dark theme"
         var theme=dark
         ui.setContent {
             CompositionLocalProvider(LocalMaterial3Expressive provides true) {
                 RexTheme(dark,ThemeCatalog.defaults[if(dark) 0 else 1]) {
-                    ExpressiveSettingsSheet(size,{size=it},dark,{theme=it},
-                        listOf(TerminalDrawerAction("All settings",ChromeIcon.SETTINGS,opensDrawer=true){}),
+                    ExpressiveSettingsSheet("Workspace",
+                        listOf(TerminalDrawerAction("Settings",ChromeIcon.SETTINGS,opensDrawer=true){},
+                            TerminalDrawerAction("Port forwards",ChromeIcon.PORT_FORWARD){},
+                            TerminalDrawerAction("Remote hosts",ChromeIcon.SERVER){},
+                            TerminalDrawerAction(themeLabel,ChromeIcon.MOON){theme=!dark}),
                         emptyList(),false,null,{})
                 }
             }
         }
         ui.onNodeWithText("Settings").assertIsDisplayed()
         captureExpressiveScreen("settings-$dark")
-        ui.onNodeWithContentDescription("Text size").performSemanticsAction(SemanticsActions.SetProgress){it(15.5f)}
-        ui.onNodeWithText(if(dark) "Light" else "Dark").performClick()
-        ui.runOnIdle {assertEquals(!dark,theme);assertEquals(15.5f,size)}
+        ui.onNodeWithText("Text size").assertDoesNotExist()
+        ui.onNodeWithText("Port forwards").assertHasClickAction()
+        ui.onNodeWithText("Remote hosts").assertHasClickAction()
+        ui.onNodeWithText(themeLabel).performClick()
+        ui.runOnIdle {assertEquals(!dark,theme)}
     }
     @Test fun expressiveLight()=expressiveSettings(false)
     @Test fun expressiveDark()=expressiveSettings(true)

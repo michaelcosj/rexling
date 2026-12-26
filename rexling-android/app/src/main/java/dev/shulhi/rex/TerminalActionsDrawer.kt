@@ -58,7 +58,6 @@ internal data class TerminalDrawerAction(
     sessionActions: List<TerminalDrawerAction>,
     onDismiss: () -> Unit,
     hazeState: HazeState? = null,
-    fontSize: Float=14f, onFontSize: (Float)->Unit={}, dark: Boolean=false, onTheme: (Boolean)->Unit={},
     showProgramResume: Boolean = false,
     programResume: ProgramResumeStatus? = null,
 ) {
@@ -74,7 +73,7 @@ internal data class TerminalDrawerAction(
         }
     }
     if(LocalMaterial3Expressive.current) {
-        ExpressiveSettingsSheet(fontSize,onFontSize,dark,onTheme,buttons,sessionActions,showProgramResume,programResume,onDismiss)
+        ExpressiveSettingsSheet(title,buttons,sessionActions,showProgramResume,programResume,onDismiss)
     } else SettingsDrawer(title,"Close terminal menu",onDismiss,hazeState,subtitle=subtitle.ifBlank {null},content=rows)
 
 }
@@ -82,10 +81,11 @@ internal data class TerminalDrawerAction(
 @Composable internal fun TerminalActionButtons(
     actions: List<TerminalDrawerAction>,
     onRunAction: () -> Unit,
+    expressive: Boolean = false,
 ) {
     val colors = MaterialTheme.colorScheme
-    val shape = RoundedCornerShape(12.dp)
-    val buttonColor = colors.surfaceVariant.copy(alpha = .45f).compositeOver(colors.surface)
+    val shape = RoundedCornerShape(if (expressive) 20.dp else 12.dp)
+    val buttonColor = if (expressive) colors.surfaceVariant else colors.surfaceVariant.copy(alpha = .45f).compositeOver(colors.surface)
     Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         for (action in actions) {
             val tint = if (action.enabled) colors.onSurface else colors.onSurface.copy(alpha = .38f)
