@@ -479,6 +479,7 @@ private val settingsSections=SettingsCategory.entries.map {category->
     var sidebarOpen by rememberSaveable(tabWidth.first,tabLayout.position,tabLayout.style) {
         mutableStateOf(compactSidebar && tabLayout.style==TabRailStyle.TITLES)
     }
+    var expressiveTabs by rememberSaveable(displayedSession) {mutableStateOf(false)}
     var openComposer by remember(client) {mutableStateOf<String?>(null)}
     fun openQuickActions() {
         sidebarOpen=false
@@ -864,6 +865,18 @@ private val settingsSections=SettingsCategory.entries.map {category->
                     onScan={pushDrawer(WorkspaceDrawer.SCAN_SERVER)},onSettings=::openSettings)
                 if(showTransferLayer) WorkspaceTransferNotices(terminalHaze)
             }
+        } else if(expressive && expressiveTabs && panelShown) {
+            Box(Modifier.fillMaxSize().windowInsetsPadding(contentInsets)) {
+                ExpressiveTabs(windows,activeWindowId,client,state,sessionLabel.orEmpty(),model.activeServer.label,
+                    onSidebar={expressiveTabs=false;sidebarOpen=true},onDismiss={expressiveTabs=false},
+                    onRename={tab->
+                        val target=model.sessionTargets.firstOrNull {it.key==currentSessionKey}
+                        val item=target?.tabItems?.firstOrNull {it.id==tab.id}
+                        if(target!=null && item!=null) renameTab=TabRenameRequest(TerminalRenameTarget(tab.id,tab.id,true,tab.label)) {
+                            model.editSidebarTab(SidebarTabTarget(target,item),it)
+                        }
+                    },onClose={closeTarget=closeTabTarget(it)})
+            }
         } else Column(Modifier.fillMaxSize().windowInsetsPadding(contentInsets).imePadding()
             .then(if(panelShown) Modifier else Modifier.windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom)))) {
             if(!expressive || !panelShown) SessionHeader(sessionStrip,currentSessionKey,state.connected,model.sessionTargets.isNotEmpty(),
@@ -1060,7 +1073,7 @@ private val settingsSections=SettingsCategory.entries.map {category->
                     ExpressiveDock(paneTitle,listOfNotNull(sessionLabel,state.directories[chosen]?.trimEnd('/')?.substringAfterLast('/'))
                         .filter {it.isNotBlank()}.joinToString(" · "),windows.size,
                         model.activitySources.sumOf {ActivityCatalog.records(it,ActivityFilter.ATTENTION).size},
-                        onTabs={sidebarOpen=true},onSidebar={sidebarOpen=true},onPrevious=switchWorkspace,
+                        onTabs={expressiveTabs=true},onSidebar={sidebarOpen=true},onPrevious=switchWorkspace,
                         onNext={if(blocks.isNotEmpty()) openPane(blocks[(blocks.indexOfFirst {it.id==chosen}+1)%blocks.size].id)},
                         onActivity={model.showActivity(true)},onSettings=::openSettings,onKeyboard=::toggleKeyboard) {
                         ExpressivePanePill(blocks,chosen,state.programs,state.workingBlocks,::openPane) {pushDrawer(WorkspaceDrawer.PANES)}
