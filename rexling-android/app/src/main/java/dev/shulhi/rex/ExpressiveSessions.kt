@@ -5,6 +5,8 @@ import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -135,12 +137,14 @@ import androidx.compose.ui.unit.dp
             }
             Row(Modifier.navigationBarsPadding().fillMaxWidth().padding(start=12.dp,end=12.dp,bottom=8.dp),
                 horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically) {
-                Row(Modifier.weight(1f).height(52.dp).clip(CircleShape).background(colors.surfaceContainer).padding(3.dp),
+                Row(Modifier.weight(1f).height(52.dp).selectableGroup().clip(CircleShape).background(colors.surfaceContainer).padding(3.dp),
                     verticalAlignment=Alignment.CenterVertically) {
-                    for(segment in listOf(false,true)) Row(Modifier.height(44.dp).clip(CircleShape)
+                    for(segment in listOf(false,true)) Row(Modifier.weight(1f).fillMaxHeight().clip(CircleShape)
                         .background(if(segment==activity) colors.surfaceContainerLowest else colors.surfaceContainer)
-                        .clickable {onActivity(segment)}.padding(horizontal=16.dp),verticalAlignment=Alignment.CenterVertically) {
-                        Text(if(segment) "Activity" else "Sessions",color=colors.onSurface,style=if(segment==activity) ExpressiveType.selected else ExpressiveType.row)
+                        .selectable(selected=segment==activity, role=Role.Tab, onClick={onActivity(segment)})
+                        .semantics { contentDescription=if(segment) "Activity" else "Sessions" },
+                        horizontalArrangement=Arrangement.Center,verticalAlignment=Alignment.CenterVertically) {
+                        ChromeSymbol(if(segment) ChromeIcon.EYE else ChromeIcon.SESSIONS,Modifier.size(22.dp),colors.onSurface)
                         if(segment && needs>0) Box(Modifier.padding(start=4.dp).size(20.dp).background(colors.secondaryContainer,CircleShape),contentAlignment=Alignment.Center) {
                             Text(needs.toString(),color=colors.onSecondaryContainer,style=ExpressiveType.count)
                         }

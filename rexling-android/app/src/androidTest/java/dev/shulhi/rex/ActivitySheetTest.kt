@@ -40,12 +40,13 @@ class ActivitySheetTest {
     private fun expressivePanel(dark: Boolean) {
         val host=ServerProfile.create("Linux","https://linux.example","a")
         val records=listOf(record("working","Building","s1","pane1"),record("blocked","Review","s2","pane2"))
+        var marked: ActivityTarget?=null
         var opened: ActivityTarget?=null
         ui.setContent { androidx.compose.runtime.CompositionLocalProvider(LocalMaterial3Expressive provides true) {
             RexTheme(dark,ThemeCatalog.defaults[if(dark) 0 else 1]) {
                 ExpressiveSessions(emptyList(),listOf(host),"","",SessionTreeActions({},{_,_->}),
                     androidx.compose.runtime.remember {SidebarNavigationState().apply {expressiveHost="another-host"}},true,1,emptyMap(),{},{},{},{}) {query->
-                    ExpressiveActivityList(listOf(ActivitySource(host,true,false,"",false,records)),query,{opened=it},{},{_,_->})
+                    ExpressiveActivityList(listOf(ActivitySource(host,true,false,"",false,records)),query,{opened=it},{},{_,_->},onSeen={marked=it})
                 }
             }
         }}
@@ -53,6 +54,10 @@ class ActivitySheetTest {
         ui.onNodeWithText("Building").assertIsDisplayed()
         captureExpressiveScreen("activity-$dark")
         ui.onNodeWithText("Reply").assertIsDisplayed()
+        ui.onNodeWithContentDescription("Activity").assertIsDisplayed()
+        ui.onNodeWithContentDescription("Sessions").assertIsDisplayed()
+        ui.onNodeWithContentDescription("Mark Review seen").performClick()
+        ui.runOnIdle {assertEquals("pane2",marked?.record?.block);assertEquals(null,opened)}
         ui.onNodeWithText("Review").performClick()
         ui.runOnIdle {assertEquals("pane2",opened?.record?.block)}
     }

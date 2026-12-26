@@ -62,6 +62,8 @@ internal data class ActivityCommand(val target: ActivityTarget,val kind: Activit
                     if(attention) Text("Reply",Modifier.background(colors.secondaryContainer,CircleShape).padding(horizontal=10.dp,vertical=4.dp),
                         color=colors.onSecondaryContainer,style=ExpressiveType.detail)
                     else if(group==ActivityFilter.FINISHED && record.key !in source.seen) Text("New",style=ExpressiveType.detail,color=colors.onSurfaceVariant)
+                    if(source.connected && record.notifiable && record.key !in source.seen)
+                        ChromeButton(ChromeIcon.CHECK,"Mark ${record.label} seen") {onSeen(target)}
                 }
             }
         }
