@@ -934,7 +934,10 @@ private val settingsSections=SettingsCategory.entries.map {category->
                 }
             } }
             val workspaceControls: @Composable () -> Unit = {
-                if (expressive) ExpressiveKeyboardTransition(keyboardShown || composer != null, controlRow)
+                if (expressive) ExpressiveKeyboardTransition(keyboardShown || composer != null) { typing ->
+                    if (typing) KeyboardToolbarTheme(model.toolbarSystemColors) { controlRow(true) }
+                    else controlRow(false)
+                }
                 else controlRow(true)
             }
         if(model.servers.isEmpty()) {
@@ -1500,7 +1503,13 @@ private val settingsSections=SettingsCategory.entries.map {category->
         model.enterSubmits,
         state.programs[state.selectedBlock].takeUnless { state.selectedBlock in state.cachedPrograms },
     )
-    Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface)
+    val expressive=LocalMaterial3Expressive.current
+    val barBackground=when {
+        !expressive -> MaterialTheme.colorScheme.surface
+        model.toolbarSystemColors && Build.VERSION.SDK_INT>=Build.VERSION_CODES.S -> Color.Transparent
+        else -> MaterialTheme.colorScheme.background
+    }
+    Column(Modifier.fillMaxWidth().background(barBackground)
         .then(if(extendUnderNav || toolbarCoversNavigation) Modifier else Modifier.windowInsetsPadding(navigation))) {
         if(!LocalMaterial3Expressive.current && !sideTabs) TerminalTabs(windows,activeWindowId,state.connected && !state.creating && !changingSession,client::selectWindow,
             panePrograms=client::tabPrograms,selectedPane=client::tabPaneIndex,
@@ -1516,7 +1525,7 @@ private val settingsSections=SettingsCategory.entries.map {category->
             },onNewTab=client::createTab,onSwitchWorkspace=onSwitchWorkspace,actions=actions)
         Box(Modifier.fillMaxWidth().then(if(!LocalMaterial3Expressive.current && model.toolbarWithKeyboardOnly && composer==null)
             Modifier.keyboardRevealed(WindowInsets.ime,WindowInsets.navigationBars) {toolbarHeight[0]=it} else Modifier)) {
-            KeyboardToolbarTheme(model.toolbarSystemColors && !LocalMaterial3Expressive.current,coverNavigation=toolbarCoversNavigation) {
+            val keys: @Composable () -> Unit = {
                 KeyboardBar(controlled,ready,client.controlModifier,client.altModifier,client.shiftModifier,keyboardVisible,
                     client::toggleControl,client::toggleAlt,client::toggleShift,client::pressShift,client::releaseShift,
                     {key->if(composer==null) client.keyForTarget(key,keyTarget)
@@ -1531,6 +1540,8 @@ private val settingsSections=SettingsCategory.entries.map {category->
                     composer=composer,onQuickActions=onQuickActions,onCompose=onCompose,
                     onKeyboard=onKeyboard.takeUnless {sideTabs || LocalMaterial3Expressive.current})
             }
+            if(expressive) keys()
+            else KeyboardToolbarTheme(model.toolbarSystemColors,coverNavigation=toolbarCoversNavigation,content=keys)
         }
     }
 }

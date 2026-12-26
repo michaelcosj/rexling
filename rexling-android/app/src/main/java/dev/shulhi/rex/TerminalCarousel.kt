@@ -128,7 +128,9 @@ internal class PaneSwipeBackdrop(val side: TabBarPosition) {
             if(target!=index) blocks.getOrNull(target)?.let {latestSelect(it.id)}
             scope.launch {
                 val animation=Animatable(drag)
-                animation.animateTo(if(target==index) 0f else if(step>0) -stride else stride,settleSpec) {drag=value}
+                val destination=if(target==index) 0f else if(step>0) -stride else stride
+                val releaseVelocity=if(expressive && target!=index) velocity.coerceIn(-stride*5f,stride*5f) else 0f
+                animation.animateTo(destination,settleSpec,initialVelocity=releaseVelocity) {drag=value}
                 Snapshot.withMutableSnapshot {
                     if(target!=index) visualId=blocks[target].id
                     drag=0f;settling=false
@@ -137,7 +139,8 @@ internal class PaneSwipeBackdrop(val side: TabBarPosition) {
         }
         // Two-pane rings share one neighbor: render it on the gesture side so
         // each real pane keeps one AndroidView and one stable key.
-        val offsets=when(blocks.size) {0->emptyList();1->listOf(0);2->listOf(0,if(drag>0) -1 else 1);else->listOf(-1,0,1)}
+        val neighborSide by remember { derivedStateOf { if(drag>0) -1 else 1 } }
+        val offsets=when(blocks.size) {0->emptyList();1->listOf(0);2->listOf(0,neighborSide);else->listOf(-1,0,1)}
         val showSwitch=(dragging || settling || toast) && blocks.size>1 && blocks.getOrNull(candidate)!=null
         val showProgramIndicator=!expressive && blocks.size>1 && paneIndicatorStyle==PaneIndicatorStyle.PROGRAM_ICONS
         val programIndicatorLift=if(showProgramIndicator) 4.dp else 0.dp
@@ -178,8 +181,8 @@ internal class PaneSwipeBackdrop(val side: TabBarPosition) {
             }
         } else Modifier
         Box(Modifier.fillMaxSize().then(railExtension)
-            .then(if(showSwitch || captureBackdrop || (motion && swipeBackdrop!=null) ||
-                (controlBackdrop==null && (showProgramIndicator || showLatestButton))) Modifier.captureHaze(haze) else Modifier)
+            .then(if(captureBackdrop || (motion && swipeBackdrop!=null) ||
+                (controlBackdrop==null && (showSwitch || showProgramIndicator || showLatestButton))) Modifier.captureHaze(haze) else Modifier)
             .then(if(controlBackdrop!=null) Modifier.layerBackdrop(controlBackdrop) else Modifier)
             .clipToBounds().then(pageInset)) {
         for((block,offset) in mountedPages) {
@@ -196,7 +199,7 @@ internal class PaneSwipeBackdrop(val side: TabBarPosition) {
                 val keyboardPan=remember {TerminalImePanState()}
                 Box(Modifier.width(cardWidth).fillMaxHeight().graphicsLayer {
                     val position=pageOffset+drag
-                    translationX=kotlin.math.round(leftPx+position)
+                    translationX=if(expressive) leftPx+position else kotlin.math.round(leftPx+position)
                     alpha=if(retiring && outgoing==null) 0f else 1f
                     if(outgoing!=null)
                         applyFloatingMinimize(checkNotNull(floatingMotion),outgoing)

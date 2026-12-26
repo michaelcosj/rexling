@@ -980,8 +980,7 @@ internal val activityButtonDiameter=41.dp
         }}
     }
     if(LocalMaterial3Expressive.current) {
-        val colors=MaterialTheme.colorScheme
-        Box(Modifier.fillMaxWidth().background(colors.background),contentAlignment=Alignment.Center) {
+        Box(Modifier.fillMaxWidth(),contentAlignment=Alignment.Center) {
             Row(Modifier.widthIn(max=760.dp).fillMaxWidth().height(44.dp),
                 verticalAlignment=Alignment.CenterVertically,content=keys)
         }
