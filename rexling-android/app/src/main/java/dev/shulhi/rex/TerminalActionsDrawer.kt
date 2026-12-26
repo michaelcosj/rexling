@@ -1,4 +1,5 @@
 package dev.shulhi.rex
+import androidx.compose.ui.text.style.TextOverflow
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -6,6 +7,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -56,10 +58,11 @@ internal data class TerminalDrawerAction(
     sessionActions: List<TerminalDrawerAction>,
     onDismiss: () -> Unit,
     hazeState: HazeState? = null,
+    onKeyboard: (() -> Unit)? = null,
     showProgramResume: Boolean = false,
     programResume: ProgramResumeStatus? = null,
 ) {
-    SettingsDrawer(title, "Close terminal menu", onDismiss, hazeState, subtitle = subtitle.ifBlank { null }) {
+    val rows: @Composable ColumnScope.()->Unit={
         Column(
             Modifier.weight(1f, fill = false).fillMaxWidth()
                 .verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(top = 8.dp, bottom = 12.dp),
@@ -70,6 +73,17 @@ internal data class TerminalDrawerAction(
             TerminalActionRows(sessionActions, onRunAction = onDismiss)
         }
     }
+    if(LocalMaterial3Expressive.current && onKeyboard!=null) {
+        val colors=MaterialTheme.colorScheme
+        ExpressivePanel(onDismiss,bar={
+            Column(Modifier.padding(horizontal=10.dp)) {
+                Text("Settings",style=SettingsType.title)
+                Text(subtitle,style=SettingsType.detail,maxLines=1,overflow=TextOverflow.Ellipsis)
+            }
+        },end={ExpressiveIcon(ChromeIcon.KEYBOARD,"Show keyboard",{onDismiss();onKeyboard()},
+            Modifier.size(64.dp),colors.primary,colors.onPrimary,22)},content=rows)
+    } else SettingsDrawer(title,"Close terminal menu",onDismiss,hazeState,subtitle=subtitle.ifBlank {null},content=rows)
+
 }
 
 @Composable internal fun TerminalActionButtons(

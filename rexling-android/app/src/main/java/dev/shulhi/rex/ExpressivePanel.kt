@@ -19,8 +19,11 @@ import androidx.compose.ui.window.DialogProperties
     end: @Composable ()->Unit,content: @Composable ColumnScope.()->Unit) {
     val colors=MaterialTheme.colorScheme
     Dialog(onDismiss,properties=DialogProperties(usePlatformDefaultWidth=false,decorFitsSystemWindows=false)) {
+        CompositionLocalProvider(LocalContentColor provides colors.onSurface) {
         BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
             val wide=isUnfoldedFullScreen()
+            val dialogWindow=(androidx.compose.ui.platform.LocalView.current.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window
+            SideEffect {dialogWindow?.setDimAmount(if(wide) 0f else .32f)}
             val panelHeight=(maxHeight-112.dp).coerceAtLeast(0.dp)
             Box(Modifier.matchParentSize().clickable(interactionSource=null,indication=null,onClick=onDismiss))
             Column(Modifier.align(if(wide) Alignment.BottomEnd else Alignment.BottomCenter).widthIn(max=584.dp)
@@ -37,5 +40,6 @@ import androidx.compose.ui.window.DialogProperties
                 }
             }
         }
+    }
     }
 }

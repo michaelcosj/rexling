@@ -1075,7 +1075,7 @@ private val settingsSections=SettingsCategory.entries.map {category->
                         model.activitySources.sumOf {ActivityCatalog.records(it,ActivityFilter.ATTENTION).size},
                         onTabs={expressiveTabs=true},onSidebar={sidebarOpen=true},onPrevious=switchWorkspace,
                         onNext={if(blocks.isNotEmpty()) openPane(blocks[(blocks.indexOfFirst {it.id==chosen}+1)%blocks.size].id)},
-                        onActivity={model.showActivity(true)},onSettings=::openSettings,onKeyboard=::toggleKeyboard) {
+                        onActivity={model.showActivity(true)},onSettings={pushDrawer(WorkspaceDrawer.ACTIONS)},onKeyboard=::toggleKeyboard) {
                         ExpressivePanePill(blocks,chosen,state.programs,state.workingBlocks,::openPane) {pushDrawer(WorkspaceDrawer.PANES)}
                     }
                 } else {
@@ -1238,7 +1238,7 @@ private val settingsSections=SettingsCategory.entries.map {category->
                             closeSessionTarget=currentSession
                         },
                     ),
-                    showProgramResume=showProgramResume,
+                    onKeyboard=::toggleKeyboard,showProgramResume=showProgramResume,
                     programResume=state.programResume,
                     onDismiss=::popDrawer,
                     hazeState=workspaceHaze,
