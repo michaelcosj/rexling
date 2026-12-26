@@ -952,7 +952,7 @@ private val settingsSections=SettingsCategory.entries.map {category->
         } else Box(Modifier.fillMaxSize().windowInsetsPadding(if(floatingControls) contentInsets.only(WindowInsetsSides.Horizontal) else contentInsets).imePadding()
             .then(if(panelShown) Modifier else Modifier.windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom)))) {
             Column(Modifier.fillMaxSize()) {
-            if(!expressive || !panelShown) SessionHeader(sessionStrip,currentSessionKey,state.connected,model.sessionTargets.isNotEmpty(),
+            if(!expressive) SessionHeader(sessionStrip,currentSessionKey,state.connected,model.sessionTargets.isNotEmpty(),
                 blocks.map {state.programs[it.id] ?: ProgramIdentity.Loading},blocks.indexOfFirst {it.id==chosen}.coerceAtLeast(0),null,model::selectSessionTarget,model::jumpLastSession,
                 serverIcons=model.sessionTargets.associate {it.key to it.server.icon}+(currentSessionKey to model.activeServer.icon),
                 offlineSessions=model.sessionTargets.filter {it.server.id in offlineHosts}.map {it.key}.toSet()
@@ -971,7 +971,7 @@ private val settingsSections=SettingsCategory.entries.map {category->
                 .then(if(dockHaze != null) Modifier.captureHaze(dockHaze) else Modifier)) {
                 Column(Modifier.fillMaxSize()) {
                     if(!connectionRequested && state.phase=="disconnected" && !client.hasScreen) {
-                        Surface(Modifier.padding(12.dp),shape=RoundedCornerShape(18.dp),color=MaterialTheme.colorScheme.surface) {
+                        Surface(Modifier.padding(top=if(expressive) 52.dp else 0.dp).padding(12.dp),shape=RoundedCornerShape(18.dp),color=MaterialTheme.colorScheme.surface) {
                             Column(Modifier.padding(15.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
                                 Text(stringResource(R.string.app_name),style=SettingsType.title)
                                 Text(stringResource(R.string.app_subtitle),style=SettingsType.row,color=MaterialTheme.colorScheme.onSurfaceVariant)
@@ -1150,7 +1150,7 @@ private val settingsSections=SettingsCategory.entries.map {category->
             }
             if(panelShown && !floatingControls) workspaceControls()
             }
-            if (floatingControls) ExpressiveTopActions(
+            if (expressive) ExpressiveTopActions(
                 showEye=outsideTabActivity>0,
                 showMenu=!keyboardShown && !keyboardVisible && composer==null && keyboardPopupBackdrop.visiblePanels==0,
                 onActivity={model.showActivity(true)},onMenu={pushDrawer(WorkspaceDrawer.ACTIONS)},
