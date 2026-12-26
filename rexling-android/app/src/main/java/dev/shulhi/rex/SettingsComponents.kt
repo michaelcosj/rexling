@@ -51,10 +51,10 @@ internal object SettingsType {
 }
 
 internal object WorkspaceType {
-    val heading @Composable get()=if(LocalMaterial3Expressive.current) SettingsType.title.copy(fontSize=18.sp,lineHeight=23.sp) else SettingsType.title
-    val row @Composable get()=if(LocalMaterial3Expressive.current) SettingsType.row.copy(fontSize=15.sp,lineHeight=19.sp) else SettingsType.row
-    val menu @Composable get()=if(LocalMaterial3Expressive.current) SettingsType.menuLabel.copy(fontSize=15.sp,lineHeight=19.sp) else SettingsType.menuLabel
-    val pane @Composable get()=if(LocalMaterial3Expressive.current) SettingsType.paneTitle.copy(fontSize=15.sp,lineHeight=19.sp) else SettingsType.paneTitle
+    val heading @Composable get()=if(LocalMaterial3Expressive.current) ExpressiveType.header else SettingsType.title
+    val row @Composable get()=if(LocalMaterial3Expressive.current) ExpressiveType.row else SettingsType.row
+    val menu @Composable get()=if(LocalMaterial3Expressive.current) ExpressiveType.row else SettingsType.menuLabel
+    val pane @Composable get()=if(LocalMaterial3Expressive.current) ExpressiveType.row else SettingsType.paneTitle
 }
 
 @Composable internal fun SettingsHeader(title: String,closeDescription: String,onClose: ()->Unit,subtitle: String?=null) {
