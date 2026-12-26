@@ -891,10 +891,8 @@ private val settingsSections=SettingsCategory.entries.map {category->
                         }
                     } else {
                         if(expressive) {
-                            TypingControls(model.activitySources,unfoldedFullScreen,{model.showActivity(true)},::toggleKeyboard,ready,
-                                onPaste=if(controlled) ({pasteClipboard()}) else null) {
-                                ExpressivePanePill(blocks,chosen,state.programs,state.workingBlocks,::openPane) {pushDrawer(WorkspaceDrawer.PANES)}
-                            }
+                            TypingControls(model.activitySources,{model.showActivity(true)},::toggleKeyboard,ready,
+                                onPaste=if(controlled) ({pasteClipboard()}) else null)
                         }
                         WorkspaceBottomBar(model,client,state,windows,activeWindowId,displayedSession,
                         tabLayout.side,extendUnderNav,changingSession,!workspaceBackdrop,activityBadges.tabs,
@@ -906,7 +904,6 @@ private val settingsSections=SettingsCategory.entries.map {category->
                         actions={tabActions(false,false)})
                     }
                 }
-                if(expressive && !unfoldedFullScreen && (keyboardShown || composer!=null)) ExpressiveKeyboardButton(keyboardShown || composer!=null,::toggleKeyboard,Modifier.align(Alignment.TopEnd),ready,if(controlled) ({pasteClipboard()}) else null)
             } }
         if(model.servers.isEmpty()) {
             Box(Modifier.fillMaxSize().imePadding()) {

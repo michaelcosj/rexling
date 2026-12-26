@@ -27,8 +27,7 @@ class ExpressiveTypingTest {
                     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),contentAlignment=Alignment.BottomCenter) {
                         Column(Modifier.width(360.dp).navigationBarsPadding()) {
                             Box {
-                                TypingControls(listOf(source.value),false,{last="activity"},{},true,null) {}
-                                ExpressiveKeyboardButton(true,{last="keyboard"},Modifier.align(Alignment.TopEnd))
+                                TypingControls(listOf(source.value),{last="activity"},{last="keyboard"},true,null)
                             }
                             KeyboardBar(true,true,false,false,false,true,{},{},{},{},{},{last=it},
                                 onQuickActions={last="actions"},onKeyboard=null)
@@ -37,16 +36,16 @@ class ExpressiveTypingTest {
                 }
             }
         }
-        ui.onNodeWithContentDescription("New activity").assertIsDisplayed().performClick()
-        ui.runOnIdle {assertEquals("activity",last)}
-        captureExpressiveScreen("typing-$dark")
+        ui.onNodeWithContentDescription("Activity").assertDoesNotExist()
         ui.runOnIdle {source.value=source.value.copy(seen=setOf(record.key))}
-        ui.onNodeWithContentDescription("New activity").assertDoesNotExist()
+        ui.onNodeWithContentDescription("Activity").assertDoesNotExist()
         ui.runOnIdle {source.value=source.value.copy(items=listOf(record.copy(state=ActivityState.WORKING)),seen=emptySet())}
-        ui.onNodeWithContentDescription("New activity").assertDoesNotExist()
+        ui.onNodeWithContentDescription("Activity").assertDoesNotExist()
         ui.runOnIdle {source.value=source.value.copy(items=listOf(record.copy(state=ActivityState.BLOCKED)))}
-        ui.onNodeWithContentDescription("New activity").assertIsDisplayed()
-        ui.onNodeWithContentDescription("Enter").performScrollTo().performClick()
+        captureExpressiveScreen("typing-$dark")
+        ui.onNodeWithContentDescription("Activity").assertIsDisplayed().performClick()
+        ui.runOnIdle { assertEquals("activity",last) }
+        ui.onNodeWithContentDescription("Enter").assertIsDisplayed().performClick()
         ui.runOnIdle {assertEquals("enter",last)}
     }
     @Test fun lightTyping()=check(false)

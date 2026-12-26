@@ -139,35 +139,18 @@ import androidx.compose.ui.unit.sp
     }
 }
 
-@Composable internal fun ExpressiveKeyboardButton(typing: Boolean,onClick: ()->Unit,modifier: Modifier=Modifier,enabled: Boolean=true,onPaste: (() -> Unit)?=null) {
-    val spacing=LocalExpressiveSpacing.current ?: ExpressiveSpacing.Comfortable
-    val scheme=MaterialTheme.colorScheme
-    val spring=MaterialTheme.motionScheme.fastSpatialSpec<androidx.compose.ui.unit.Dp>()
-    val width by androidx.compose.animation.core.animateDpAsState(if(typing) 48.dp else spacing.barHeight,spring,label="Keyboard width")
-    val height by androidx.compose.animation.core.animateDpAsState(if(typing) 36.dp else spacing.barHeight,spring,label="Keyboard height")
-    val top by androidx.compose.animation.core.animateDpAsState(if(typing) 3.dp else spacing.reserved-spacing.bottom-spacing.barHeight-4.dp,spring,label="Keyboard position")
-    val fill by androidx.compose.animation.animateColorAsState(if(typing) scheme.surfaceContainer else scheme.primary,
-        MaterialTheme.motionScheme.fastEffectsSpec(),label="Keyboard surface")
-    ExpressiveIcon(if(typing) ChromeIcon.HIDE_KEYBOARD else ChromeIcon.KEYBOARD,if(typing) "Hide keyboard" else "Show keyboard",
-        onClick,modifier.padding(end=if(typing) 8.dp else spacing.margin).offset(y=top).size(width,height).shadow(if(typing) 5.dp else 6.dp,RoundedCornerShape(if(typing) 15.dp else 22.dp),clip=false),
-        fill,if(typing) scheme.onSurface else scheme.onPrimary,if(typing) 15 else if(spacing.compact) 18 else 22,enabled=enabled,onHold=onPaste,iconSize=if(typing) 24.dp else 34.dp)
-}
-
-@Composable internal fun TypingControls(sources: List<ActivitySource>,wide: Boolean,onActivity: ()->Unit,
-    onKeyboard: ()->Unit,ready: Boolean,onPaste: (() -> Unit)?,pill: @Composable ()->Unit) {
-    val unread=remember(sources) {
-        sources.filter {it.connected}.flatMap {source->source.items.distinctBy {it.key}.filter {it.notifiable && it.key !in source.seen}}
-    }
-    val needs=unread.count {it.state==ActivityState.BLOCKED || it.state==ActivityState.ERROR}
-    BoxWithConstraints(Modifier.fillMaxWidth().height(42.dp).zIndex(1f).background(Color(LocalTerminalPalette.current.background))) {
-        val endWidth=if(unread.isEmpty()) 56.dp else 108.dp
-        if(!wide) Box(Modifier.align(Alignment.BottomCenter).offset(y=10.dp).widthIn(max=(maxWidth-endWidth*2).coerceAtLeast(0.dp))) {pill()}
-        Row(Modifier.align(Alignment.CenterEnd).padding(end=8.dp),horizontalArrangement=Arrangement.spacedBy(4.dp)) {
-            if(unread.isNotEmpty()) ExpressiveIcon(ChromeIcon.EYE,"New activity",onActivity,Modifier.size(48.dp,36.dp),
-                MaterialTheme.colorScheme.surfaceContainer,radius=15,badge=needs,showDot=needs==0)
-            if(wide) ExpressiveIcon(ChromeIcon.HIDE_KEYBOARD,"Hide keyboard",onKeyboard,Modifier.size(48.dp,36.dp),
-                MaterialTheme.colorScheme.surfaceContainer,radius=15,enabled=ready,onHold=onPaste)
-            else Spacer(Modifier.size(48.dp,36.dp))
+@Composable internal fun TypingControls(sources: List<ActivitySource>, onActivity: ()->Unit,
+    onKeyboard: ()->Unit, ready: Boolean, onPaste: (() -> Unit)?) {
+    val needs=sources.any { it.connected && ActivityCatalog.records(it,ActivityFilter.ATTENTION).isNotEmpty() }
+    val colors=MaterialTheme.colorScheme
+    Row(Modifier.fillMaxWidth().padding(end=12.dp,bottom=8.dp),horizontalArrangement=Arrangement.End) {
+        if(needs) {
+            ExpressiveIcon(ChromeIcon.EYE,"Activity",onActivity,Modifier.size(50.dp,44.dp),
+                colors.secondaryContainer,colors.onSecondaryContainer,shape=RoundedCornerShape(22.dp,7.dp,7.dp,22.dp))
+            Spacer(Modifier.width(2.dp))
         }
+        ExpressiveIcon(ChromeIcon.HIDE_KEYBOARD,"Hide keyboard",onKeyboard,Modifier.size(50.dp,44.dp),
+            fill=colors.surfaceContainer,enabled=ready,onHold=onPaste,
+            shape=if(needs) RoundedCornerShape(7.dp,22.dp,22.dp,7.dp) else CircleShape)
     }
 }

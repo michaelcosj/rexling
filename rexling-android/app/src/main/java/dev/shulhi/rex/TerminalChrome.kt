@@ -935,7 +935,7 @@ internal val activityButtonDiameter=41.dp
     keyboardVisible: Boolean,onControl: ()->Unit,onAlt: ()->Unit,onShift: ()->Unit,onShiftPress: ()->Unit,onShiftRelease: (Boolean)->Unit,onKey: (String)->Unit,readable: Boolean=enabled,onControlShortcut: (String)->Unit={},inputKey: String="",shortcutGesture: ControlShortcutGesture=ControlShortcutGesture.HOLD,arrowJoystickEnabled: Boolean=true,onPaste: (() ->Unit)?=null,onPrompt: ((Int)->Unit)?=null,toolbarKeys: List<ToolbarKey> = ToolbarLayout.defaults,controlItems: List<ControlShortcut> = ControlShortcutConfig.defaults,showTopDivider: Boolean=true,
     enterAction: ToolbarEnterAction=ToolbarEnterAction.ENTER,onEnter: (ToolbarEnterAction)->Unit={onKey("enter")},onQuickActions: (() -> Unit)?=null,onKeyboard: (() ->Unit)?,
     composer: PromptDraft?=null,onCompose: (() -> Unit)?=null) {
-    val configuredKeys=if(composer==null) ToolbarLayout.normalize(toolbarKeys)
+    val configuredKeys=if(LocalMaterial3Expressive.current) ToolbarLayout.defaults else if(composer==null) ToolbarLayout.normalize(toolbarKeys)
         else (toolbarKeys+listOf(ToolbarKey.ARROWS,ToolbarKey.ENTER)).distinct()
     val terminalKeys=controlled && composer==null
     val toolbar=when {
@@ -975,15 +975,9 @@ internal val activityButtonDiameter=41.dp
     }
     if(LocalMaterial3Expressive.current) {
         val colors=MaterialTheme.colorScheme
-        BoxWithConstraints(Modifier.fillMaxWidth()
-            .background(androidx.compose.ui.graphics.Color(LocalTerminalPalette.current.background))
-            .background(colors.background,RoundedCornerShape(topStart=28.dp,topEnd=28.dp))
-            .padding(start=6.dp,end=6.dp,top=6.dp,bottom=4.dp),contentAlignment=Alignment.Center) {
-            val width=maxOf(minOf(maxWidth,540.dp),48.dp*toolbar.size)
-            Box(Modifier.widthIn(max=540.dp).clip(RoundedCornerShape(21.dp)).background(colors.surfaceContainer)
-                .then(if(width>maxWidth) Modifier.horizontalScroll(rememberScrollState()) else Modifier)) {
-                Row(Modifier.width(width).height(42.dp),verticalAlignment=Alignment.CenterVertically,content=keys)
-            }
+        Box(Modifier.fillMaxWidth().background(colors.background),contentAlignment=Alignment.Center) {
+            Row(Modifier.widthIn(max=760.dp).fillMaxWidth().height(44.dp),
+                verticalAlignment=Alignment.CenterVertically,content=keys)
         }
         return
     }
