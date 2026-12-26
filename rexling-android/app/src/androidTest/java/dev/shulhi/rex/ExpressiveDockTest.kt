@@ -120,6 +120,9 @@ class ExpressiveDockTest {
         assertEquals(expressiveLight.surfaceVariant.toArgb(), fill("Shell"))
         ui.onNodeWithContentDescription("Tabs, 1").performClick()
         assertEquals(expressiveLight.surfaceVariant.toArgb(), fill("Tabs, 1"))
+        val tabs = ui.onNodeWithContentDescription("Tabs, 1").getUnclippedBoundsInRoot()
+        val pane = ui.onNodeWithContentDescription("Shell").getUnclippedBoundsInRoot()
+        org.junit.Assert.assertTrue("Tabs and the selected pane need a visible gap", pane.left - tabs.right >= 3.5.dp)
     }
 
     @Test fun workingPaneReplacesItsSelectionFill() {

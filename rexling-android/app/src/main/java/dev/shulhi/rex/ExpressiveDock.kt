@@ -63,7 +63,7 @@ private val ColorScheme.dockHighlight: Color
     programs: Map<String,ProgramIdentity>, working: Set<String>, onPane: (String)->Unit,onList: ()->Unit) {
     if (blocks.size < 2) return
     val colors = MaterialTheme.colorScheme
-    Row(Modifier.horizontalScroll(rememberScrollState())) {
+    Row(Modifier.padding(start = 4.dp).horizontalScroll(rememberScrollState())) {
         for (block in blocks) {
             val active = block.id == selected
             val busy = block.id in working
