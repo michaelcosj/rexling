@@ -31,6 +31,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
@@ -39,6 +40,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
@@ -1139,7 +1141,17 @@ private val settingsSections=SettingsCategory.entries.map {category->
             }
             if(panelShown && !floatingControls) workspaceControls()
             }
-            if(floatingControls) Box(Modifier.align(Alignment.BottomCenter)) { workspaceControls() }
+            if (floatingControls) {
+                ExpressiveIcon(
+                    ChromeIcon.MORE, "Terminal menu", { pushDrawer(WorkspaceDrawer.ACTIONS) },
+                    modifier = Modifier.align(Alignment.TopEnd)
+                        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))
+                        .padding(top = 4.dp, end = 12.dp)
+                        .size(48.dp).shadow(3.dp, CircleShape),
+                    shape = CircleShape, fill = MaterialTheme.colorScheme.surfaceContainerLowest,
+                )
+                Box(Modifier.align(Alignment.BottomCenter)) { workspaceControls() }
+            }
 
         }
         if(expressive && expressiveTabs && panelShown) {
