@@ -59,7 +59,7 @@ internal fun LazyListScope.sessionTree(
     groups.forEach {group->
         item(key="server:${group.server.id}") {
             Row(
-                Modifier.fillMaxWidth().padding(start = sidebarLeadingInset, end = sidebarActionEndInset, top = 3.dp),
+                Modifier.fillMaxWidth().then(if(LocalMaterial3Expressive.current) Modifier.padding(horizontal=6.dp).background(MaterialTheme.colorScheme.surfaceContainerHigh,RoundedCornerShape(27.dp)).heightIn(min=48.dp) else Modifier).padding(start = sidebarLeadingInset, end = sidebarActionEndInset, top = 3.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(sidebarActionSpacing),
             ) {
@@ -156,6 +156,7 @@ internal fun sessionTabShape(index: Int,count: Int): RoundedCornerShape {
 
 @Composable internal fun sessionTabBackgroundColor(): Color {
     val scheme=MaterialTheme.colorScheme
+    if(LocalMaterial3Expressive.current) return scheme.surface
     return if(scheme.surface.luminance()<.45f) {
         lerp(scheme.surface,scheme.onSurface,.10f).copy(alpha=1f)
     } else {
@@ -167,11 +168,12 @@ internal fun sessionTabShape(index: Int,count: Int): RoundedCornerShape {
     padding(start=sidebarTabRowInset,end=sidebarTabTrailingInset).background(sessionTabBackgroundColor(),shape)
 
 @Composable internal fun SessionTabTitle(title: String,directory: String,color: Color,modifier: Modifier=Modifier) {
-    val muted=MaterialTheme.colorScheme.onSurfaceVariant
+    val expressive=LocalMaterial3Expressive.current
+    val muted=if(expressive) color.copy(alpha=.8f) else MaterialTheme.colorScheme.onSurfaceVariant
     Text(buildAnnotatedString {
         append(title)
         if(directory.isNotBlank()) withStyle(SpanStyle(color=muted,fontSize=ChromeType.detail.fontSize)) {
-            append("  ");append(directory)
+            append("  ");append(if(expressive) directory.trimEnd('/').substringAfterLast('/') else directory)
         }
     },modifier,style=ChromeType.row,color=color,maxLines=1,overflow=TextOverflow.Ellipsis)
 }
@@ -179,7 +181,7 @@ internal fun sessionTabShape(index: Int,count: Int): RoundedCornerShape {
 @Composable internal fun SidebarTabIcon(id: String,programs: List<ProgramIdentity>,focus: Int,unread: Int,background: Color,
     frontOutline: Color?=null,alignStart: Boolean=false) {
     Box(Modifier.semantics {testTag="Tab program icon $id"},contentAlignment=Alignment.Center) {
-        ProgramStack(programs.map {if(it.pending) ProgramIdentity.Terminal else it},focus,fixedSlot=!alignStart,
+        if(LocalMaterial3Expressive.current) FannedPrograms(programs,focus,background) else ProgramStack(programs.map {if(it.pending) ProgramIdentity.Terminal else it},focus,fixedSlot=!alignStart,
             frontOutline=frontOutline,leadingSlotWidth=sidebarIconWidth.takeIf {alignStart},
             unreadTag="Tab unread dot $id".takeIf {unread>0},unreadOutline=background)
     }
