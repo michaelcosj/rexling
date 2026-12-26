@@ -58,7 +58,7 @@ import androidx.compose.ui.unit.dp
 }
 
 @Composable internal fun MenuFooter(actions: List<SwitcherRowAction>) {
-    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(2.dp)) {
+    Row(Modifier.fillMaxWidth().padding(top=4.dp),horizontalArrangement=Arrangement.spacedBy(2.dp)) {
         actions.forEachIndexed {i,action->
             val left=if(i==0) 21.dp else 7.dp
             val right=if(i==actions.lastIndex) 21.dp else 7.dp

@@ -179,7 +179,6 @@ import androidx.compose.ui.unit.dp
                             ink=MaterialTheme.colorScheme.onSurface,showOutline=false)})
                 }
             }
-            Spacer(Modifier.height(4.dp))
             MenuFooter(buildList {
                 add(SwitcherRowAction(PaneSplit.RIGHT.label,ChromeIcon.SPLIT_RIGHT,canCreatePane){onNewPane(selectedBlock,PaneSplit.RIGHT)})
                 add(SwitcherRowAction(PaneSplit.BELOW.label,ChromeIcon.SPLIT_BELOW,canCreatePane){onNewPane(selectedBlock,PaneSplit.BELOW)})

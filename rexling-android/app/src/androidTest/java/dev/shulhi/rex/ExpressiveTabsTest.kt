@@ -6,6 +6,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.unit.dp
+import org.junit.Assert.assertTrue
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -19,12 +21,16 @@ class ExpressiveTabsTest {
         ui.setContent {
             CompositionLocalProvider(LocalMaterial3Expressive provides true) {
                 RexTheme(dark,ThemeCatalog.defaults[if(dark) 0 else 1]) {
-                    ExpressiveTabs(windows,"Plan",AppState(),{0},{action="open $it"},{action="new"},
+                    ExpressiveTabs(windows,"Review",AppState(),{0},{action="open $it"},{action="new"},
                         {},{},{action="rename "+it.id},{action="close "+it.id})
                 }
             }
         }
-        ui.onNodeWithText("Plan").assertIsSelected()
+        val selected = ui.onNodeWithText("Review").assertIsSelected().getUnclippedBoundsInRoot()
+        for (label in listOf("New tab", "All sessions")) {
+            val button = ui.onNodeWithContentDescription(label).getUnclippedBoundsInRoot()
+            assertTrue("Selected tab should clear $label", button.top - selected.bottom >= 3.5.dp)
+        }
         ui.onNodeWithText("Build").assertIsDisplayed()
         captureExpressiveScreen("tabs-$dark")
         ui.onNodeWithText("Build").performTouchInput { swipeLeft() }
