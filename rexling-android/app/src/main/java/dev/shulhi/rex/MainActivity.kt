@@ -1072,8 +1072,6 @@ private val settingsSections=SettingsCategory.entries.map {category->
                             Spacer(Modifier.align(Alignment.TopCenter).fillMaxWidth().height(top).background(
                                 Brush.verticalGradient(0f to color, .45f to color, 1f to color.copy(alpha = 0f))))
                         }
-                        if(floatingControls && !unfoldedFullScreen && !keyboardShown) PaneNameNotice(activeWindowId to chosen,paneTitle,
-                            Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top=8.dp))
                         if(showSinglePaneActions && window!=null && singlePane!=null) {
                             val placement=window.layout.firstOrNull {it.id==singlePane.id}
                             val tiledCount=window.layout.count {!it.floating}

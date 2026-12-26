@@ -144,23 +144,6 @@ private val ColorScheme.dockHighlight: Color
     }
 }
 
-@Composable internal fun PaneNameNotice(id: Pair<String,String>, title: String, modifier: Modifier = Modifier) {
-    var previous by remember { mutableStateOf(id) }
-    var shown by remember { mutableStateOf(false) }
-    LaunchedEffect(id) {
-        if(id != previous) {
-            previous=id
-            shown=true
-            kotlinx.coroutines.delay(1800)
-            shown=false
-        }
-    }
-    if(shown) Box(modifier.height(36.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary)
-        .semantics { liveRegion=LiveRegionMode.Polite }.padding(horizontal=14.dp),contentAlignment=Alignment.Center) {
-        Text(title,style=ExpressiveType.group,color=MaterialTheme.colorScheme.onPrimary,maxLines=1,overflow=TextOverflow.Ellipsis)
-    }
-}
-
 @Composable internal fun TypingControls(showActivityEye: Boolean, onActivity: ()->Unit,
     onKeyboard: ()->Unit, ready: Boolean, onPaste: (() -> Unit)?, panes: @Composable () -> Unit = {}) {
     val colors=MaterialTheme.colorScheme

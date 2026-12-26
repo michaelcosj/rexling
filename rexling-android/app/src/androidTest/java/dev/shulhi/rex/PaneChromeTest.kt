@@ -316,22 +316,28 @@ class PaneChromeTest {
         ui.runOnIdle {terminal.onPaneDragEnd?.invoke(dx,0f)}
         repeat(22) {ui.mainClock.advanceTimeByFrame();badge().assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription,expected))}
     }
-    private fun boundedSwipe(count: Int) {
+    private fun expressiveWrap(count: Int) {
         carousel(count=count, expressive=true)
-        fun drag(forward: Boolean) {
-            val dx=terminal.width * if(forward) -.6f else .6f
-            ui.runOnIdle { terminal.onPaneDrag?.invoke(dx,true); terminal.onPaneDragEnd?.invoke(dx,0f) }
-            ui.mainClock.advanceTimeBy(600)
-            ui.waitForIdle()
-        }
-        drag(false)
-        repeat(count) {drag(true)}
-        repeat(count) {drag(false)}
         val ids=listOf("a","b","c","d").take(count)
-        ui.runOnIdle {assertEquals(ids.drop(1)+ids.dropLast(1).reversed(),selected)}
+        var index=0
+        val steps=listOf(-1)+List(count+1){1}+List(count+1){-1}
+        val expected=mutableListOf<String>()
+        for(step in steps) {
+            index=Math.floorMod(index+step,count)
+            expected+=ids[index]
+            val dx=terminal.width * -.6f * step
+            ui.runOnIdle {terminal.onPaneDrag?.invoke(dx,true)}
+            ui.mainClock.advanceTimeByFrame()
+            badge().assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription,ids[index]))
+            ui.onNodeWithContentDescription("Pane switch caption",useUnmergedTree=true).assertExists()
+            if(count==2) ui.onNodeWithContentDescription("Pane switch layout").assertExists()
+            ui.runOnIdle {terminal.onPaneDragEnd?.invoke(dx,0f)}
+            ui.mainClock.advanceTimeBy(650)
+        }
+        ui.runOnIdle {assertEquals(expected,selected)}
     }
-    @Test fun expressiveTwoPanesStopAtBothEnds()=boundedSwipe(2)
-    @Test fun expressiveFourPanesStopAtBothEnds()=boundedSwipe(4)
+    @Test fun expressiveTwoPanesWrapWithCaptionAndMap()=expressiveWrap(2)
+    @Test fun expressiveFourPanesWrapWithCaption()=expressiveWrap(4)
     @Test fun firstAndLastPanesWrapWithoutReversingTheAnimationTarget() {
         carousel();swipe(-1,"c");swipe(1,"a")
         ui.runOnIdle {assertEquals(listOf("c","a"),selected)}

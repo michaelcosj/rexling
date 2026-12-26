@@ -121,7 +121,7 @@ internal class PaneSwipeBackdrop(val side: TabBarPosition) {
         fun finish(dx: Float,velocity: Float) {
             val threshold=if(expressive) with(density) {80.dp.toPx()} else stride*.18f
             val step=if(dx < -threshold || (dx< -20f && velocity < -flingSpeed)) 1 else if(dx > threshold || (dx>20f && velocity>flingSpeed)) -1 else 0
-            val target=if(blocks.isEmpty()) 0 else if(expressive) (index+step).coerceIn(blocks.indices) else Math.floorMod(index+step,blocks.size)
+            val target=if(blocks.isEmpty()) 0 else Math.floorMod(index+step,blocks.size)
             Snapshot.withMutableSnapshot {
                 settlingTarget=blocks.getOrNull(target)?.id;toast=target!=index;settling=true;dragging=false
             }
@@ -137,7 +137,7 @@ internal class PaneSwipeBackdrop(val side: TabBarPosition) {
         }
         // Two-pane rings share one neighbor: render it on the gesture side so
         // each real pane keeps one AndroidView and one stable key.
-        val offsets=if(expressive && blocks.isNotEmpty()) listOf(-1,0,1) else when(blocks.size) {0->emptyList();1->listOf(0);2->listOf(0,if(drag>0) -1 else 1);else->listOf(-1,0,1)}
+        val offsets=when(blocks.size) {0->emptyList();1->listOf(0);2->listOf(0,if(drag>0) -1 else 1);else->listOf(-1,0,1)}
         val showSwitch=(dragging || settling || toast) && blocks.size>1 && blocks.getOrNull(candidate)!=null
         val showProgramIndicator=!expressive && blocks.size>1 && paneIndicatorStyle==PaneIndicatorStyle.PROGRAM_ICONS
         val programIndicatorLift=if(showProgramIndicator) 4.dp else 0.dp
@@ -150,7 +150,7 @@ internal class PaneSwipeBackdrop(val side: TabBarPosition) {
         val floatingChrome = expressive
         val chromeClearance = if(keyboardOpen) 106.dp else navigationInsets.asPaddingValues().calculateBottomPadding() + 60.dp
         val scrollbackBottomExtension=if(floatingChrome) with(density) { chromeClearance.toPx() } else if(showProgramIndicator) with(density) {paneIndicatorStripHeight.toPx()} else 0f
-        val pages=offsets.filter { !expressive || index+it in blocks.indices }.map {offset->blocks[Math.floorMod(index+offset,blocks.size)] to offset}
+        val pages=offsets.map {offset->blocks[Math.floorMod(index+offset,blocks.size)] to offset}
         val retained=imeHandoff.retainFor(pages.map {it.first})
         val minimizing=floatingMotion?.minimizing?.takeIf {snapshot->
             snapshot.carouselPane!=null && paneLayout.any {it.id==snapshot.id && it.minimized}
@@ -253,7 +253,7 @@ internal class PaneSwipeBackdrop(val side: TabBarPosition) {
                                     view.onPaneDrag=if(center && allowPaneSwipe && (!expressive || blocks.size>1)) {dx,active ->
                                         if(!settling) {
                                             dragging=active;toast=false
-                                            drag=if(blocks.size<2 || expressive && (index==0 && dx>0 || index==blocks.lastIndex && dx<0)) dx*.2f else dx
+                                            drag=if(blocks.size<2) dx*.2f else dx
                                             if(!active) drag=0f
                                         }
                                     } else null
@@ -322,15 +322,17 @@ internal class PaneSwipeBackdrop(val side: TabBarPosition) {
                 .padding(end=edge,bottom=latestBottomInset+(if(expressive) 0.dp else bottomOverlayInset)),
                 launchDestination=visualId==liveBlock,visualOffset=latestOffset,backdrop=controlBackdrop,onClick=onBottom)
         }
-        if(showSwitch && !expressive) {
+        if(showSwitch) {
             val block=blocks[candidate]
             val program=programs[block.id] ?: ProgramIdentity.Loading
-            Column(Modifier.align(Alignment.BottomCenter).padding(bottom=34.dp+bottomOverlayInset+programIndicatorLift)
+            val clearance=if(expressive) maxOf(chromeClearance,bottomControlsInset)+4.dp else 34.dp+bottomOverlayInset+programIndicatorLift
+            Column(Modifier.align(Alignment.BottomCenter).padding(bottom=clearance)
                 .widthIn(max=(maxWidth-32.dp).coerceIn(80.dp,240.dp))
                 .semantics {contentDescription="Pane switch indicator";stateDescription=block.id},
                 horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(4.dp)) {
                 if(hasMinimap) PaneSwitchMinimap(switchLayout,block.id,Modifier.size(74.dp,48.dp),hazeState=haze,backdrop=controlBackdrop)
-                PaneSwitchCaption(haze,program,program.paneTitle(block.label,titles[block.id].orEmpty()),
+                val title=program.paneTitle(block.label,titles[block.id].orEmpty())
+                PaneSwitchCaption(haze,program,if(expressive) program.displayNameForTitle(title) else title,
                     directories[block.id].orEmpty(),backdrop=controlBackdrop)
             }
         }
