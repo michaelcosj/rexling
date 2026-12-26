@@ -1166,7 +1166,7 @@ private val settingsSections=SettingsCategory.entries.map {category->
     }
     if(expressive && (sidebarOpen || model.activityVisible)) ExpressiveCatalogPanel(unfoldedFullScreen,{sidebarOpen=false;model.showActivity(false)}) {
         ExpressiveSessions(model.sessionTargets,model.servers,currentSessionKey,activeWindowId,
-        sessionTreeActions,sidebarNavigation,model.activityVisible,model.activitySources.sumOf {ActivityCatalog.records(it,ActivityFilter.ATTENTION).size},
+        sessionTreeActions,sidebarNavigation,model.activityVisible,model.attentionCount,
         sidebarActivity,onActivity={sidebarOpen=true;model.showActivity(it)},onClose={sidebarOpen=false;model.showActivity(false)},
         onMore={sidebarOpen=false;model.showActivity(false);pushDrawer(WorkspaceDrawer.ACTIONS)},
         onNew={server->sidebarOpen=false;model.showActivity(false);onSidebarNewSession((server ?: model.activeServer).id)}) {query->

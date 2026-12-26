@@ -23,7 +23,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
 @Composable internal fun ExpressiveSessions(targets: List<SessionTarget>,hosts: List<ServerProfile>,current: String,
-    tabId: String,actions: SessionTreeActions,filters: SidebarNavigationState,activity: Boolean,needs: Int,
+    tabId: String,actions: SessionTreeActions,filters: SidebarNavigationState,activity: Boolean,unreadCount: Int,
     working: Map<ServerProfile,Map<Pair<String,String>,SidebarTabActivity>>,onActivity: (Boolean)->Unit,
     onClose: ()->Unit,onMore: ()->Unit,onNew: (ServerProfile?)->Unit,activityList: @Composable (String)->Unit={}) {
     val colors=MaterialTheme.colorScheme
@@ -126,7 +126,7 @@ import androidx.compose.ui.unit.dp
                                 WorkspaceMenuRow(tab.program.displayNameForTitle(tab.displayTitle(i+1)),active,revealed==key,{revealed=if(it) key else null},
                                     {actions.openTab(target,tab)},actions.tabActions(SidebarTabTarget(target,tab)),icon={bg->
                                         FannedPrograms(List((tab.blocks?.size ?: 1).coerceIn(1,2)){tab.program},0,bg,
-                                            working[target.server]?.get(target.session.id to tab.id)?.working==true,active)
+                                            working[target.server]?.get(target.session.id to tab.id)?.working==true,active,useProgramColors=true)
                                     },options=reorderRowActions(target.tabItems.orEmpty().map {it.id},tab.id, actions.moveTab?.let {move->
                                         {_,before->move(SidebarTabTarget(target,tab),before)}
                                     }))
@@ -143,17 +143,19 @@ import androidx.compose.ui.unit.dp
                         val shape = if (isActivity) RoundedCornerShape(6.dp,24.dp,24.dp,6.dp)
                             else RoundedCornerShape(24.dp,6.dp,6.dp,24.dp)
                         Box(Modifier.size(52.dp,48.dp).clip(shape)
-                            .background(if (selected) colors.secondaryContainer else colors.surfaceContainer)
+                            .background(if (selected) colors.surfaceContainerHighest else colors.surfaceContainer)
                             .selectable(selected=selected, role=Role.Tab, onClick={onActivity(isActivity)})
-                            .semantics { contentDescription=if (isActivity) "Activity" else "Sessions" },
+                            .semantics {
+                                contentDescription=if (isActivity) "Activity" else "Sessions"
+                                if (isActivity && unreadCount>0) stateDescription="Unread activity: $unreadCount"
+                            },
                             contentAlignment=Alignment.Center) {
                             BadgedBox(badge={
-                                if (isActivity && needs>0) Badge(containerColor=colors.primary,contentColor=colors.onPrimary) {
-                                    Text(if (needs>99) "99+" else needs.toString())
-                                }
+                                if (isActivity && unreadCount>0) Badge(containerColor=if (LocalTerminalPalette.current.dark)
+                                    colors.secondaryContainer else colors.onSecondaryContainer)
                             }) {
                                 ChromeSymbol(if (isActivity) ChromeIcon.EYE else ChromeIcon.SESSIONS,
-                                    Modifier.size(22.dp),if (selected) colors.onSecondaryContainer else colors.onSurfaceVariant)
+                                    Modifier.size(22.dp),if (selected) colors.onSurface else colors.onSurfaceVariant)
                             }
                         }
                     }
