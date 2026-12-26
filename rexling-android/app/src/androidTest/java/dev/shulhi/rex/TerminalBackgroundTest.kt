@@ -1,5 +1,6 @@
 package dev.shulhi.rex
 
+import kotlin.math.ceil
 import kotlin.math.roundToInt
 
 import android.graphics.Bitmap
@@ -77,17 +78,17 @@ class TerminalBackgroundTest {
             val context=instrumentation.targetContext
             val grid=TerminalFonts(context).configure(android.graphics.Paint(),10f)
             val density=context.resources.displayMetrics.density
-            val horizontal=kotlin.math.round(6*density).toInt()
-            val top=kotlin.math.round(8*density).toInt()
-            val bottom=kotlin.math.round(10*density).toInt()
+            val horizontal=(6*density).roundToInt()
+            val top=(8*density).roundToInt()
+            val bottom=(10*density).roundToInt()
             val cells=(0..1).flatMap {y->(0..1).map {x->TerminalCell(x,y,"",-1,colors[y*2+x],0,1)}}
             val view=TerminalView(context).apply {
                 onDimensions={columns,rows->reported=columns to rows}
                 setTerminalPaddingDp(6,8,10)
                 screen=TerminalScreen(2,2,null,null,-1,0,cells)
             }
-            val w=(2*grid.cellWidth).toInt()+horizontal*2
-            val h=(2*grid.cellHeight).toInt()+top+bottom
+            val w=ceil(2*grid.cellWidth).toInt()+horizontal*2
+            val h=ceil(2*grid.cellHeight).toInt()+top+bottom
             view.measure(View.MeasureSpec.makeMeasureSpec(w,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(h,View.MeasureSpec.EXACTLY))
             view.layout(0,0,w,h)
             result=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888);view.draw(Canvas(result))
