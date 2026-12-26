@@ -43,14 +43,16 @@ class ActivitySheetTest {
         var opened: ActivityTarget?=null
         ui.setContent { androidx.compose.runtime.CompositionLocalProvider(LocalMaterial3Expressive provides true) {
             RexTheme(dark,ThemeCatalog.defaults[if(dark) 0 else 1]) {
-                ActivitySheet(listOf(ActivitySource(host,true,false,"",false,records)),{},{opened=it},{})
+                ExpressiveSessions(emptyList(),listOf(host),"","",SessionTreeActions({},{_,_->}),
+                    androidx.compose.runtime.remember {SidebarNavigationState().apply {expressiveHost="another-host"}},true,1,emptyMap(),{},{},{},{}) {query->
+                    ExpressiveActivityList(listOf(ActivitySource(host,true,false,"",false,records)),query,{opened=it},{},{_,_->})
+                }
             }
         }}
         ui.onNodeWithText("Review").assertIsDisplayed()
         ui.onNodeWithText("Building").assertIsDisplayed()
-        capture("expressive-activity-$dark.png")
-        ui.onAllNodesWithText("Needs you").filterToOne(hasClickAction()).performClick()
-        ui.onNodeWithText("Building").assertDoesNotExist()
+        captureExpressiveScreen("activity-$dark")
+        ui.onNodeWithText("Reply").assertIsDisplayed()
         ui.onNodeWithText("Review").performClick()
         ui.runOnIdle {assertEquals("pane2",opened?.record?.block)}
     }

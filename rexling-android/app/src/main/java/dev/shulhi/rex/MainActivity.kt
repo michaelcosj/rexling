@@ -709,6 +709,31 @@ private val settingsSections=SettingsCategory.entries.map {category->
         return TerminalCloseTarget(state.selectedSession,tab.id,program.tabTitle(tab.label,block?.label.orEmpty(),1,state.titles[block?.id].orEmpty()),true,tab.blocks.map {it.id})
     }
     LaunchedEffect(state.selectedSession) {closeTarget=null}
+    val command=sidebarNavigation.activityCommand
+    LaunchedEffect(command,navigation,state.connected,state.selectedBlock,window) {
+        if(command==null) return@LaunchedEffect
+        val target=command.target
+        val record=target.record
+        if(model.activeServer.id!=target.server.id || model.activeServer.endpoint!=target.server.endpoint ||
+            !state.connected || navigation.id!=command.request) {
+            sidebarNavigation.activityCommand=null
+            return@LaunchedEffect
+        }
+        if(navigation.pending) return@LaunchedEffect
+        sidebarNavigation.activityCommand=null
+        if(!expressive || state.selectedSession!=record.session || state.selectedBlock!=record.block || window==null) return@LaunchedEffect
+        val pane=window.blocks.firstOrNull {it.id==record.block} ?: return@LaunchedEffect
+        when(command.kind) {
+            ActivityCommandKind.RIGHT,ActivityCommandKind.BELOW->client.createPane(
+                if(command.kind==ActivityCommandKind.RIGHT) PaneSplit.RIGHT else PaneSplit.BELOW,pane.id)
+            ActivityCommandKind.RENAME->renameTab=TabRenameRequest(TerminalRenameTarget(window.id,pane.id,false,pane.label)) {
+                client.editTerminal(record.session,window.id,pane.id,"rename_pane",label=it)
+            }
+            ActivityCommandKind.FLOAT->if(window.layout.any {it.id==pane.id && it.floating}) dockFloatingPane=pane.id
+                else if(window.tiledPanes().size>1) client.editTerminal(record.session,window.id,pane.id,"float_pane")
+            ActivityCommandKind.CLOSE->closeTarget=closePaneTarget(pane)
+        }
+    }
     LaunchedEffect(palette) { model.updateTerminalTheme(palette) }
     LaunchedEffect(state.connected,state.selectedSession,state.selectedBlock,state.windows,navigation.pending) {
         client.openPreferredTerminal();client.rememberCurrentTerminal()
@@ -1126,11 +1151,23 @@ private val settingsSections=SettingsCategory.entries.map {category->
     }
     }
     }
-    if(expressive && sidebarOpen && !model.activityVisible) ExpressiveSessions(model.sessionTargets,model.servers,currentSessionKey,activeWindowId,
-        sessionTreeActions,sidebarNavigation,false,model.activitySources.sumOf {ActivityCatalog.records(it,ActivityFilter.ATTENTION).size},
-        sidebarActivity,onActivity={model.showActivity(it)},onClose={sidebarOpen=false},
-        onMore={sidebarOpen=false;pushDrawer(WorkspaceDrawer.ACTIONS)},onNew={server->sidebarOpen=false;onSidebarNewSession((server ?: model.activeServer).id)})
-    if(model.activityVisible) ActivitySheet(model.activitySources,model::refreshActivity,model::openActivity,onClose={model.showActivity(false)},onSeen=model::markActivitySeen,onMarkAll=model::markAllActivitySeen,hazeState=workspaceHaze)
+    if(expressive && (sidebarOpen || model.activityVisible)) ExpressiveSessions(model.sessionTargets,model.servers,currentSessionKey,activeWindowId,
+        sessionTreeActions,sidebarNavigation,model.activityVisible,model.activitySources.sumOf {ActivityCatalog.records(it,ActivityFilter.ATTENTION).size},
+        sidebarActivity,onActivity={sidebarOpen=true;model.showActivity(it)},onClose={sidebarOpen=false;model.showActivity(false)},
+        onMore={sidebarOpen=false;model.showActivity(false);pushDrawer(WorkspaceDrawer.ACTIONS)},
+        onNew={server->sidebarOpen=false;model.showActivity(false);onSidebarNewSession((server ?: model.activeServer).id)}) {query->
+        ExpressiveActivityList(model.activitySources,query,{sidebarOpen=false;model.openActivity(it)},model::markAllActivitySeen,
+            onAction={target,kind->
+                sidebarOpen=false
+                model.openActivity(target)
+                val request=model.activeClient.navigationRequest
+                if(request.session==target.record.session && request.block==target.record.block && model.activeServer.id==target.server.id)
+                    sidebarNavigation.activityCommand=ActivityCommand(target,kind,request.id)
+            },onRefresh=model::refreshActivity,selected={it.server.id==model.activeServerId && it.record.session==displayedSession && it.record.block==chosen},
+            floating={it.server.id==model.activeServerId && it.record.session==displayedSession &&
+                state.windows.any {w->w.layout.any {p->p.id==it.record.block && p.floating}}})
+    }
+    if(!expressive && model.activityVisible) ActivitySheet(model.activitySources,model::refreshActivity,model::openActivity,onClose={model.showActivity(false)},onSeen=model::markActivitySeen,onMarkAll=model::markAllActivitySeen,hazeState=workspaceHaze)
     NetworkPrompts()
     if(model.images.notice.isNotEmpty()) AlertDialog(onDismissRequest={model.images.notice=""},title={Text("File upload")},text={Text(model.images.notice)},confirmButton={TextButton(onClick={model.images.notice=""}) {Text("OK")}})
     FileDownloadDialogs(model.downloads) {action->

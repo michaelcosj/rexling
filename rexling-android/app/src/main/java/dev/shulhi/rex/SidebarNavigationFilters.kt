@@ -40,6 +40,7 @@ internal enum class SidebarHostFilter { ALL, ONLINE, CURRENT, CUSTOM }
 @Stable internal class SidebarNavigationState(
     mode: SidebarHostFilter=SidebarHostFilter.ALL,hosts: List<String> = emptyList(),query: String="",
 ) {
+    var activityCommand by mutableStateOf<ActivityCommand?>(null)
     var expressiveHost by mutableStateOf<String?>(null)
     var expressiveProgram by mutableStateOf<String?>(null)
     var mode by mutableStateOf(mode)
