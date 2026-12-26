@@ -24,16 +24,29 @@ class ManagePanesDrawerTest {
         WindowItem("w2","Terminal 2",listOf(BlockItem("c","Codex")))))
     private val programs=mapOf("a" to ProgramIdentity.resolve(listOf("fish")),"b" to ProgramIdentity.resolve(listOf("claude")),"c" to ProgramIdentity.resolve(listOf("codex")),"d" to ProgramIdentity.resolve(listOf("nvim")))
     private val calls=mutableListOf<String>()
-    private fun show(enabled: Boolean=true,empty: Boolean=false,dark: Boolean=false,selectedBlock: String="b",withoutLayout: Boolean=false) {
-        ui.setContent {RexTheme(dark,ThemeCatalog.defaults[if(dark) 0 else 1]) {
+    private fun show(enabled: Boolean=true,empty: Boolean=false,dark: Boolean=false,selectedBlock: String="b",withoutLayout: Boolean=false,expressive: Boolean=false) {
+        ui.setContent {androidx.compose.runtime.CompositionLocalProvider(LocalMaterial3Expressive provides expressive) {RexTheme(dark,ThemeCatalog.defaults[if(dark) 0 else 1]) {
             val window=windows.value.first().let {if(withoutLayout) it.copy(layout=emptyList()) else it}
             ManagePanesDrawer(window.takeUnless {empty},selectedBlock,programs,
                 mapOf("b" to "Plan next steps","c" to "Review changes"),mapOf("a" to "~/Dev/rexling","b" to "~/Dev/portside"),
                 enabled,enabled && !empty,onPane={calls+="pane:$it"},
                 onNewPane={anchor,split->calls+="new-pane:$anchor:${split.direction}"},
                 onClosePane={calls+="close-pane:${it.id}"},onClose={calls+="dismiss"})
-        }}
+        }}}
     }
+    private fun checkExpressive(dark: Boolean) {
+        show(dark=dark,expressive=true)
+        ui.onNodeWithText("Show map").assertDoesNotExist()
+        row("Pane Plan next steps").assertIsSelected()
+        for(id in listOf("a","b","d")) ui.onNodeWithTag("Pane position: $id",useUnmergedTree=true).assertIsDisplayed()
+        capture(if(dark) "m3e-dark" else "m3e-light")
+        row("Pane nvim").swipeForSwitcherActions()
+        action("Rename pane").assertIsDisplayed()
+        ui.onNodeWithTag("Pane position: d",useUnmergedTree=true).assertIsDisplayed().performTouchInput {click()}
+        ui.runOnIdle {assertTrue(calls.isEmpty())}
+    }
+    @Test fun expressiveLight()=checkExpressive(false)
+    @Test fun expressiveDark()=checkExpressive(true)
     private fun row(description: String)=ui.onNodeWithContentDescription(description)
     private fun action(label: String)=ui.onNodeWithContentDescription(label)
 

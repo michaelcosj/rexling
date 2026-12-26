@@ -22,6 +22,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
@@ -56,6 +57,7 @@ internal data class SwitcherRowAction(
     sidebarActions: Boolean = false,
     content: @Composable () -> Unit,
 ) {
+    val expressive=LocalMaterial3Expressive.current
     val state = remember { AnchoredDraggableState(false) }
     val notify by rememberUpdatedState(onReveal)
     val canSwipe = enabled && actions.any { it.enabled }
@@ -117,8 +119,13 @@ internal data class SwitcherRowAction(
                 }
             }
         }
-        Box(Modifier.offset { IntOffset(state.offset.takeUnless { it.isNaN() }?.roundToInt() ?: 0, 0) }
-            .then(if(sidebarActions) Modifier.graphicsLayer {
+        val front=if(expressive) Modifier.layout { measurable,constraints ->
+            val hidden=(-(state.offset.takeUnless {it.isNaN()} ?: 0f)).roundToInt().coerceIn(0,constraints.maxWidth)
+            val remaining=constraints.maxWidth-hidden
+            val item=measurable.measure(constraints.copy(minWidth=0,maxWidth=remaining))
+            layout(constraints.maxWidth,item.height) {item.placeRelative(0,0)}
+        } else Modifier.offset { IntOffset(state.offset.takeUnless { it.isNaN() }?.roundToInt() ?: 0, 0) }
+        Box(front.then(if(sidebarActions) Modifier.graphicsLayer {
                 this.shape=SidebarSwipedRowShape
                 clip=!state.offset.isNaN() && state.offset!=0f
             } else Modifier)

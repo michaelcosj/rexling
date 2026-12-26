@@ -33,7 +33,7 @@ import androidx.compose.ui.unit.dp
     onRenamePane: (String,String,String)->Boolean={_,_,_->false},
     onFloatPane: (String,String)->Boolean={_,_->false},
     onDockPane: (String,String,String,PaneSplit)->Boolean={_,_,_,_->false},
-    error: String="",hazeState: dev.chrisbanes.haze.HazeState?=null,onAllPanes: (()->Unit)?=null,
+    working: Set<String> = emptySet(),sessionLabel: String="",error: String="",hazeState: dev.chrisbanes.haze.HazeState?=null,onAllPanes: (()->Unit)?=null,
 ) {
     val selectedWindow=window?.id.orEmpty()
     val panes=window?.blocks.orEmpty()
@@ -44,12 +44,10 @@ import androidx.compose.ui.unit.dp
     var dock by remember(reorderKey,selectedWindow) {mutableStateOf<String?>(null)}
     var showLayout by rememberSaveable(reorderKey,selectedWindow) {mutableStateOf(false)}
     val preferredHeight=112.dp+76.dp*panes.size.coerceIn(3,7)
-    if(dock==null) SettingsDrawer("Pane list","Close pane list",onClose,hazeState,
-        onBack=onClose,backDescription="Back from pane list",showClose=false,headerActions={
-        if(onAllPanes!=null) TextButton(onClick=onAllPanes) {Text("All panes",style=SettingsType.row)}
-    }) {
+    val expressive=LocalMaterial3Expressive.current
+    val paneRows: @Composable ColumnScope.()->Unit={
         BoxWithConstraints(Modifier.fillMaxWidth().weight(1f,fill=false)) {
-            Column(Modifier.fillMaxWidth().height(minOf(preferredHeight,maxHeight))) {
+            Column(Modifier.fillMaxWidth().height(minOf(if(expressive) 16.dp+70.dp*panes.size.coerceAtLeast(1) else preferredHeight,maxHeight))) {
                 if(error.isNotBlank()) Text(error,Modifier.padding(horizontal=16.dp,vertical=4.dp),
                     style=SettingsType.detail,color=MaterialTheme.colorScheme.error,maxLines=2,overflow=TextOverflow.Ellipsis)
                 val ids=panes.map {it.id}
@@ -92,7 +90,7 @@ import androidx.compose.ui.unit.dp
                         if(velocity!=0f) {list.scrollBy(velocity*speed*dt);drag.cross(velocity,list)}
                     }
                 }
-                if(hasLayout) FilterChip(
+                if(hasLayout && !expressive) FilterChip(
                     selected=showLayout,onClick={
                         showLayout=!showLayout
                         if(showLayout) list.requestScrollToItem(0)
@@ -146,15 +144,32 @@ import androidx.compose.ui.unit.dp
                                 add(SwitcherRowAction("Close pane",ChromeIcon.CLOSE,destructive=true) {onClosePane(block)})
                             },
                             trailing={
+                                if(expressive && block.id in working) LinearWavyProgressIndicator(Modifier.size(28.dp,8.dp))
                                 if(placement!=null) PanePositionMap(
                                     window?.layout.orEmpty(),block.id,
-                                    Modifier.size(34.dp,22.dp).testTag("Pane position: ${block.id}"),
+                                    (if(expressive) Modifier.size(44.dp,32.dp) else Modifier.size(34.dp,22.dp)).testTag("Pane position: ${block.id}"),
+                                    ink=if(expressive) (if(block.id==selectedBlock) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface) else null,showOutline=!expressive,
                                 )
                             })
                     }
                 }
             }
         }
+    }
+    if(dock==null && expressive) ExpressivePanel(onClose,bar={
+        Column(Modifier.weight(1f).padding(horizontal=8.dp)) {
+            Text("${panes.size} panes",style=SettingsType.title)
+            Text(sessionLabel,style=SettingsType.detail,maxLines=1,overflow=TextOverflow.Ellipsis)
+        }
+        if(onAllPanes!=null) TextButton(onClick=onAllPanes) {Text("All panes")}
+    },end={
+        ExpressiveIcon(ChromeIcon.ADD,"New pane",{if(canCreatePane) onNewPane(selectedBlock,PaneSplit.RIGHT)},
+            Modifier.size(64.dp),MaterialTheme.colorScheme.tertiaryContainer,MaterialTheme.colorScheme.onTertiaryContainer,32)
+    },content=paneRows)
+    else if(dock==null) SettingsDrawer("Pane list","Close pane list",onClose,hazeState,
+        onBack=onClose,backDescription="Back from pane list",showClose=false,headerActions={
+        if(onAllPanes!=null) TextButton(onClick=onAllPanes) {Text("All panes",style=SettingsType.row)}
+    }) {paneRows()
     }
     rename?.let {target->
         TerminalRenameSheet(target,enabled && panes.any {it.id==target.id},
@@ -178,8 +193,10 @@ import androidx.compose.ui.unit.dp
     reorderActions: List<CustomAccessibilityAction>,revealed: Boolean,onReveal: (Boolean)->Unit,actions: List<SwitcherRowAction>,
     trailing: @Composable ()->Unit={}) {
     val scheme=MaterialTheme.colorScheme
-    SwitcherSwipeRow(revealed,onReveal,actions,enabled,modifier) {
-        Row(Modifier.fillMaxWidth().heightIn(min=56.dp).background(scheme.surfaceVariant.copy(alpha=if(active) .8f else .35f))
+    val expressive=LocalMaterial3Expressive.current
+    SwitcherSwipeRow(revealed,onReveal,actions,enabled,modifier,
+        shape=RoundedCornerShape(if(expressive) 33.dp else 12.dp),actionHeight=if(expressive) 56.dp else 40.dp) {
+        Row(Modifier.fillMaxWidth().heightIn(min=if(expressive) 66.dp else 56.dp).background(if(expressive) (if(active) scheme.primary else scheme.surface) else scheme.surfaceVariant.copy(alpha=if(active) .8f else .35f))
             .selectable(active,enabled=canOpen,role=Role.RadioButton,onClick=onSelect)
             .semantics {
                 contentDescription=description
@@ -189,11 +206,11 @@ import androidx.compose.ui.unit.dp
                 } else emptyList()
             }.padding(start=8.dp,end=12.dp,top=4.dp,bottom=4.dp),
             verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-            Box(Modifier.width(3.dp).height(22.dp).then(if(active) Modifier.background(scheme.primary,RoundedCornerShape(2.dp)) else Modifier))
+            if(!expressive) Box(Modifier.width(3.dp).height(22.dp).then(if(active) Modifier.background(scheme.primary,RoundedCornerShape(2.dp)) else Modifier))
             Box(Modifier.width(36.dp),contentAlignment=Alignment.Center) {ProgramStack(programs,focus,fixedSlot=true)}
             Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(1.dp)) {
-                Text(title,style=SettingsType.paneTitle,color=if(active) scheme.primary else scheme.onSurface,maxLines=1,overflow=TextOverflow.Ellipsis)
-                Text(subtitle,style=SettingsType.paneDetail,color=scheme.onSurfaceVariant,maxLines=1,overflow=TextOverflow.Ellipsis)
+                Text(title,style=SettingsType.paneTitle,color=if(active && expressive) scheme.onPrimary else if(active) scheme.primary else scheme.onSurface,maxLines=1,overflow=TextOverflow.Ellipsis)
+                Text(subtitle,style=SettingsType.paneDetail,color=if(active && expressive) scheme.onPrimary else scheme.onSurfaceVariant,maxLines=1,overflow=TextOverflow.Ellipsis)
             }
             trailing()
         }
