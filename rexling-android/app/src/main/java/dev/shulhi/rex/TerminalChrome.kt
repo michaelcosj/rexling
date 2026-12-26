@@ -948,25 +948,7 @@ internal val activityButtonDiameter=41.dp
     val keyScroll=rememberScrollState(initial=Int.MAX_VALUE)
     LaunchedEffect(keyboardVisible) {if(!keyboardVisible) {expanded=false;keyScroll.scrollTo(keyScroll.maxValue)}}
     LaunchedEffect(expanded,toolbar) {if(!expanded) keyScroll.scrollTo(keyScroll.maxValue)}
-    Column(Modifier.fillMaxWidth()) {
-        Spacer(Modifier.fillMaxWidth().height(1.dp).then(if(showTopDivider)
-            Modifier.background(MaterialTheme.colorScheme.outline.copy(alpha=.4f)) else Modifier))
-        Row(Modifier.fillMaxWidth().height(45.dp).padding(horizontal=8.dp,vertical=4.dp),horizontalArrangement=Arrangement.spacedBy(4.dp),verticalAlignment=Alignment.CenterVertically) {
-            if(toolbar.isEmpty()) Box(Modifier.weight(1f).fillMaxHeight(),contentAlignment=Alignment.CenterStart) {
-                ChromeButton(ChromeIcon.CHEVRON,if(expanded) "Hide extra keys" else "Show extra keys",enabled && composer==null) {expanded=!expanded}
-            } else BoxWithConstraints(Modifier.weight(1f).fillMaxHeight()) {
-                val visibleWidth=maxWidth
-                val keyWidth=(visibleWidth-4.dp*(toolbar.size-1).coerceAtLeast(0))/toolbar.size.coerceAtLeast(1)
-                Row(Modifier.fillMaxSize().systemGestureExclusion().horizontalScroll(keyScroll)
-                    .semantics {contentDescription="Terminal keys"},horizontalArrangement=Arrangement.spacedBy(4.dp),verticalAlignment=Alignment.CenterVertically) {
-                    Box(Modifier.width(keyWidth).fillMaxHeight().clip(RoundedCornerShape(11.dp)).background(MaterialTheme.colorScheme.surfaceVariant)
-                        .semantics {contentDescription=if(expanded) "Hide extra keys" else "Show extra keys";stateDescription=if(expanded) "Expanded" else "Collapsed"}
-                        .clickable(enabled=enabled && composer==null,role=Role.Button) {expanded=!expanded},contentAlignment=Alignment.Center) {
-                        ChromeSymbol(ChromeIcon.CHEVRON,Modifier.size(16.dp).graphicsLayer {rotationZ=if(expanded) 180f else 0f})
-                    }
-                    // Give the visible group an exact viewport width so pixel rounding
-                    // cannot clip Esc when the hidden trigger is scrolled away.
-                    Row(Modifier.width(visibleWidth).fillMaxHeight(),horizontalArrangement=Arrangement.spacedBy(4.dp),verticalAlignment=Alignment.CenterVertically) {
+    val keys: @Composable RowScope.()->Unit={
                         toolbar.forEach {item->key(item.id) {
                             when(item) {
                                 ToolbarKey.CONTROL->ControlDockKey(terminalKeys,control,readable,Modifier.weight(1f),onControl,onControlShortcut,shortcutGesture,controlItems,inputKey)
@@ -990,7 +972,36 @@ internal val activityButtonDiameter=41.dp
                                 }
                             }
                         }}
+    }
+    if(LocalMaterial3Expressive.current) {
+        BoxWithConstraints(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainer),contentAlignment=Alignment.Center) {
+            val width=maxOf(minOf(maxWidth,540.dp),48.dp*toolbar.size)
+            Box(if(width>maxWidth) Modifier.horizontalScroll(rememberScrollState()) else Modifier) {
+                Row(Modifier.width(width).height(48.dp),verticalAlignment=Alignment.CenterVertically,content=keys)
+            }
+        }
+        return
+    }
+    Column(Modifier.fillMaxWidth()) {
+        Spacer(Modifier.fillMaxWidth().height(1.dp).then(if(showTopDivider)
+            Modifier.background(MaterialTheme.colorScheme.outline.copy(alpha=.4f)) else Modifier))
+        Row(Modifier.fillMaxWidth().height(45.dp).padding(horizontal=8.dp,vertical=4.dp),horizontalArrangement=Arrangement.spacedBy(4.dp),verticalAlignment=Alignment.CenterVertically) {
+            if(toolbar.isEmpty()) Box(Modifier.weight(1f).fillMaxHeight(),contentAlignment=Alignment.CenterStart) {
+                ChromeButton(ChromeIcon.CHEVRON,if(expanded) "Hide extra keys" else "Show extra keys",enabled && composer==null) {expanded=!expanded}
+            } else BoxWithConstraints(Modifier.weight(1f).fillMaxHeight()) {
+                val visibleWidth=maxWidth
+                val keyWidth=(visibleWidth-4.dp*(toolbar.size-1).coerceAtLeast(0))/toolbar.size.coerceAtLeast(1)
+                Row(Modifier.fillMaxSize().systemGestureExclusion().horizontalScroll(keyScroll)
+                    .semantics {contentDescription="Terminal keys"},horizontalArrangement=Arrangement.spacedBy(4.dp),verticalAlignment=Alignment.CenterVertically) {
+                    Box(Modifier.width(keyWidth).fillMaxHeight().clip(RoundedCornerShape(11.dp)).background(MaterialTheme.colorScheme.surfaceVariant)
+                        .semantics {contentDescription=if(expanded) "Hide extra keys" else "Show extra keys";stateDescription=if(expanded) "Expanded" else "Collapsed"}
+                        .clickable(enabled=enabled && composer==null,role=Role.Button) {expanded=!expanded},contentAlignment=Alignment.Center) {
+                        ChromeSymbol(ChromeIcon.CHEVRON,Modifier.size(16.dp).graphicsLayer {rotationZ=if(expanded) 180f else 0f})
                     }
+                    // Give the visible group an exact viewport width so pixel rounding
+                    // cannot clip Esc when the hidden trigger is scrolled away.
+                    Row(Modifier.width(visibleWidth).fillMaxHeight(),horizontalArrangement=Arrangement.spacedBy(4.dp),
+                        verticalAlignment=Alignment.CenterVertically) {keys()}
                 }
             }
             if(onKeyboard!=null) TerminalKeyboardButton(controlled,enabled,keyboardVisible,readable,inputKey,onPaste,onKeyboard)
@@ -1029,7 +1040,7 @@ internal val activityButtonDiameter=41.dp
 
 @Composable private fun DockKey(label: String,enabled: Boolean,active: Boolean=false,description: String=label,modifier: Modifier=Modifier.width(if(label=="ctrl") 47.dp else 40.dp),icon: ChromeIcon?=null,readable: Boolean=enabled,repeat: Boolean=false,inputKey: String="",onClick: ()->Unit) {
     Box(modifier.fillMaxHeight().clip(RoundedCornerShape(11.dp))
-        .background(if(active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant)
+        .background(if(active) MaterialTheme.colorScheme.primary else if(LocalMaterial3Expressive.current) androidx.compose.ui.graphics.Color.Transparent else MaterialTheme.colorScheme.surfaceVariant)
         .semantics(mergeDescendants=true) {contentDescription=description;selected=active}
         .then(if(repeat) Modifier.repeatKey(enabled,inputKey,onKey=onClick) else Modifier.clickable(enabled=enabled,role=Role.Button,onClick=onClick)),contentAlignment=Alignment.Center) {
         val color=(if(active) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface).copy(alpha=if(readable) 1f else .38f)
@@ -1044,7 +1055,7 @@ internal val activityButtonDiameter=41.dp
     val press by rememberUpdatedState(onPress)
     val release by rememberUpdatedState(onRelease)
     Box(modifier.fillMaxHeight().clip(RoundedCornerShape(11.dp))
-        .background(if(active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant)
+        .background(if(active) MaterialTheme.colorScheme.primary else if(LocalMaterial3Expressive.current) androidx.compose.ui.graphics.Color.Transparent else MaterialTheme.colorScheme.surfaceVariant)
         .semantics {
             contentDescription="Shift";selected=active;role=Role.Button
             stateDescription=if(active) "On" else "Off"

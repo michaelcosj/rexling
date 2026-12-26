@@ -1065,7 +1065,23 @@ private val settingsSections=SettingsCategory.entries.map {category->
                         onActivity={model.showActivity(true)},onSettings=::openSettings,onKeyboard=::toggleKeyboard) {
                         ExpressivePanePill(blocks,chosen,state.programs,state.workingBlocks,::openPane) {pushDrawer(WorkspaceDrawer.PANES)}
                     }
-                } else WorkspaceBottomBar(model,client,state,windows,activeWindowId,displayedSession,
+                } else {
+                    if(expressive) {
+                        val unseen=model.activitySources.flatMap {source->source.items.filter {it.notifiable && it.key !in source.seen}}
+                        Box(Modifier.fillMaxWidth().height(42.dp)) {
+                            if(!unfoldedFullScreen) Box(Modifier.align(Alignment.Center)) {
+                                ExpressivePanePill(blocks,chosen,state.programs,state.workingBlocks,::openPane) {pushDrawer(WorkspaceDrawer.PANES)}
+                            }
+                            Row(Modifier.align(Alignment.CenterEnd).padding(end=8.dp),horizontalArrangement=Arrangement.spacedBy(4.dp)) {
+                                if(unseen.isNotEmpty()) ExpressiveIcon(ChromeIcon.EYE,"New activity",{model.showActivity(true)},
+                                    Modifier.size(48.dp,36.dp),MaterialTheme.colorScheme.surfaceContainer,radius=15,
+                                    badge=unseen.count {it.state==ActivityState.BLOCKED || it.state==ActivityState.ERROR})
+                                ExpressiveIcon(ChromeIcon.HIDE_KEYBOARD,"Hide keyboard",::toggleKeyboard,
+                                    Modifier.size(48.dp,36.dp),MaterialTheme.colorScheme.surfaceContainer,radius=15)
+                            }
+                        }
+                    }
+                    WorkspaceBottomBar(model,client,state,windows,activeWindowId,displayedSession,
                     tabLayout.side,extendUnderNav,changingSession,!workspaceBackdrop,activityBadges.tabs,
                     controlled,ready,keyboardVisible,keyTarget,toolbarHeight,
                     onCloseTab={closeTarget=closeTabTarget(it)},onPaste=::pasteClipboard,onKeyboard=::toggleKeyboard,
@@ -1073,6 +1089,7 @@ private val settingsSections=SettingsCategory.entries.map {category->
                     composer=composer,onSendPrompt=::sendPrompt,onCompose=if(canCompose) ::openPrompt else null,
                     onSwitchWorkspace=switchWorkspace,
                     actions={tabActions(false,false)})
+                }
             }
         }
     }
@@ -1395,7 +1412,7 @@ private val settingsSections=SettingsCategory.entries.map {category->
     )
     Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface)
         .then(if(extendUnderNav || toolbarCoversNavigation) Modifier else Modifier.windowInsetsPadding(navigation))) {
-        if(!sideTabs) TerminalTabs(windows,activeWindowId,state.connected && !state.creating && !changingSession,client::selectWindow,
+        if(!LocalMaterial3Expressive.current && !sideTabs) TerminalTabs(windows,activeWindowId,state.connected && !state.creating && !changingSession,client::selectWindow,
             panePrograms=client::tabPrograms,selectedPane=client::tabPaneIndex,
             paneTitle={window,pane->state.titles[window.blocks.getOrNull(pane)?.id].orEmpty()},
             paneWorking={window->window.blocks.any {it.id in state.workingBlocks}},
@@ -1409,7 +1426,7 @@ private val settingsSections=SettingsCategory.entries.map {category->
             },onNewTab=client::createTab,onSwitchWorkspace=onSwitchWorkspace,actions=actions)
         Box(Modifier.fillMaxWidth().then(if(model.toolbarWithKeyboardOnly && composer==null)
             Modifier.keyboardRevealed(WindowInsets.ime,WindowInsets.navigationBars) {toolbarHeight[0]=it} else Modifier)) {
-            KeyboardToolbarTheme(model.toolbarSystemColors,coverNavigation=toolbarCoversNavigation) {
+            KeyboardToolbarTheme(model.toolbarSystemColors && !LocalMaterial3Expressive.current,coverNavigation=toolbarCoversNavigation) {
                 KeyboardBar(controlled,ready,client.controlModifier,client.altModifier,client.shiftModifier,keyboardVisible,
                     client::toggleControl,client::toggleAlt,client::toggleShift,client::pressShift,client::releaseShift,
                     {key->if(composer==null) client.keyForTarget(key,keyTarget)
@@ -1422,7 +1439,7 @@ private val settingsSections=SettingsCategory.entries.map {category->
                     toolbarKeys=model.toolbarKeys,controlItems=model.controlItems,showTopDivider=sideTabs && !keyboardVisible,
                     enterAction=enterAction,onEnter={if(composer==null) client.toolbarEnter(it,keyTarget) else onSendPrompt()},
                     composer=composer,onQuickActions=onQuickActions,onCompose=onCompose,
-                    onKeyboard=onKeyboard.takeUnless {sideTabs})
+                    onKeyboard=onKeyboard.takeUnless {sideTabs || LocalMaterial3Expressive.current})
             }
         }
     }
