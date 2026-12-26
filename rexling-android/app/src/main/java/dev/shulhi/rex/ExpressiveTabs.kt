@@ -106,7 +106,7 @@ internal fun reorderRowActions(ids: List<String>,id: String,onMove: ((String,Str
 internal fun WindowItem.expressiveTabTitle(focus: Int, number: Int, state: AppState): String {
     val block = blocks.getOrNull(focus)
     val program = state.programs[block?.id] ?: ProgramIdentity.Terminal
-    return program.tabTitle(label, block?.label.orEmpty(), number, state.titles[block?.id].orEmpty())
+    return program.displayNameForTitle(program.tabTitle(label, block?.label.orEmpty(), number, state.titles[block?.id].orEmpty()))
 }
 
 @Composable internal fun ExpressiveTabs(windows: List<WindowItem>,selected: String,state: AppState,

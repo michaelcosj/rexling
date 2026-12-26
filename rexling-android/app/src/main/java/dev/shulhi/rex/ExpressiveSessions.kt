@@ -121,7 +121,7 @@ import androidx.compose.ui.unit.dp
                             if(target.key !in collapsed) itemsIndexed(tabs,key={_,tab->sidebarTabKey(target,tab)}) {i,tab->
                                 val key=sidebarTabKey(target,tab)
                                 val active=target.key==current && tab.id==tabId
-                                WorkspaceMenuRow(tab.displayTitle(i+1),active,revealed==key,{revealed=if(it) key else null},
+                                WorkspaceMenuRow(tab.program.displayNameForTitle(tab.displayTitle(i+1)),active,revealed==key,{revealed=if(it) key else null},
                                     {actions.openTab(target,tab)},actions.tabActions(SidebarTabTarget(target,tab)),icon={bg->
                                         FannedPrograms(List((tab.blocks?.size ?: 1).coerceIn(1,2)){tab.program},0,bg,
                                             working[target.server]?.get(target.session.id to tab.id)?.working==true,active)

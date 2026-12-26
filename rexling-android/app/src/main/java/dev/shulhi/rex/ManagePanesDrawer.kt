@@ -161,7 +161,7 @@ import androidx.compose.ui.unit.dp
             LazyColumn(Modifier.weight(1f,fill=false)) {
                 items(panes,key={it.id}) {block->
                     val program=programs[block.id] ?: ProgramIdentity.Terminal
-                    val title=program.paneTitle(block.label,titles[block.id].orEmpty())
+                    val title=program.displayNameForTitle(program.paneTitle(block.label,titles[block.id].orEmpty()))
                     val active=block.id==selectedBlock
                     val floating=placements[block.id]?.floating==true
                     val actions=listOf(

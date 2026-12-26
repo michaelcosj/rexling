@@ -761,7 +761,10 @@ private val settingsSections=SettingsCategory.entries.map {category->
     }
     val chosenBlock=blocks.firstOrNull {it.id==chosen}
     val paneTitle=if(model.servers.isEmpty()) stringResource(R.string.app_name) else
-        (state.programs[chosen] ?: ProgramIdentity.Loading).paneTitle(chosenBlock?.label.orEmpty(),state.titles[chosen].orEmpty())
+        (state.programs[chosen] ?: ProgramIdentity.Loading).let { program ->
+            val title = program.paneTitle(chosenBlock?.label.orEmpty(),state.titles[chosen].orEmpty())
+            if (expressive) program.displayNameForTitle(title) else title
+        }
     val captureTabMenu=rememberBackdropCapture(tabMenuVisible)
     val workspaceBackdrop=rememberBackdropCapture(tabMenuVisible || routeChoice!=null || (drawer!=null && !fullPagePreferences) || model.activityVisible || dockFloatingPane!=null || closeTarget!=null || renameTab!=null || sidebarCloseTab!=null || renameSessionTarget!=null || closeSessionTarget!=null)
     val captureKeyboardPopup=rememberBackdropCapture(keyboardPopupBackdrop.visiblePanels>0)

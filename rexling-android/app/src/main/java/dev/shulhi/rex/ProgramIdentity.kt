@@ -19,6 +19,10 @@ data class ProgramIdentity(val kind: ProgramKind, val label: String, val executa
         ProgramKind.NODE -> "node"; ProgramKind.SSH -> "ssh"; ProgramKind.TMUX -> "tmux"
         ProgramKind.MONITOR -> "monitor"; ProgramKind.CLOUDFLARE -> "cloudflared"; ProgramKind.TERMINAL -> label
     }
+    /** The executable is nvim, but the user-facing program name is Neovim. */
+    internal fun displayNameForTitle(resolvedTitle: String): String =
+        if (kind == ProgramKind.NEOVIM && resolvedTitle.equals("nvim", ignoreCase = true)) label else resolvedTitle
+
     /** Shell OSC titles usually describe cwd; keep the executable name above the directory. */
     private val isShell: Boolean get() = kind == ProgramKind.TERMINAL &&
         label.lowercase(Locale.ROOT).removeSuffix(".exe") in shellNames
