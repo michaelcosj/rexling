@@ -42,19 +42,18 @@ internal enum class SidebarHostFilter { ALL, ONLINE, CURRENT, CUSTOM }
 ) {
     var activityCommand by mutableStateOf<ActivityCommand?>(null)
     var expressiveHosts by mutableStateOf(emptySet<String>())
-    var expressiveProgram by mutableStateOf<String?>(null)
     var mode by mutableStateOf(mode)
     var hosts by mutableStateOf(hosts)
     var query by mutableStateOf(query)
 }
 
 @Composable internal fun rememberSidebarNavigationState(): SidebarNavigationState = rememberSaveable(saver=listSaver(
-    save={listOf(it.mode.name,it.query)+it.hosts+listOf("",it.expressiveHosts.firstOrNull().orEmpty(),it.expressiveProgram.orEmpty())+it.expressiveHosts.drop(1)},
+    // Keep the retired program slot empty so previously saved host selections still restore.
+    save={listOf(it.mode.name,it.query)+it.hosts+listOf("",it.expressiveHosts.firstOrNull().orEmpty(),"")+it.expressiveHosts.drop(1)},
     restore={values->
         val hosts=values.drop(2).takeWhile {it.isNotEmpty()}
         SidebarNavigationState(SidebarHostFilter.valueOf(values[0]),hosts,values[1]).apply {
             expressiveHosts=(listOfNotNull(values.getOrNull(hosts.size+3))+values.drop(hosts.size+5)).filter {it.isNotEmpty()}.toSet()
-            expressiveProgram=values.getOrNull(hosts.size+4)?.ifEmpty {null}
         }
     },
 )) {SidebarNavigationState()}
