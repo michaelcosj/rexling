@@ -20,18 +20,27 @@ class ExpressiveSidebarTest {
         ui.setContent {
             CompositionLocalProvider(LocalMaterial3Expressive provides true,LocalGlassEffects provides false) {
                 RexTheme(dark,ThemeCatalog.defaults[if(dark) 0 else 1]) {
-                    TerminalTabRail(listOf(window),window.id,true,{action="open"},{panes.map {ProgramIdentity.resolve(listOf(it.label))}},
-                        {0},TabBarPosition.LEFT,TabRailStyle.TITLES,onStyle={},drawerWidth=340.dp,windowWidthDp=400,
-                        sessions=TabRailSessions(listOf(session),session.key,{},SessionTreeActions({},{_,_->},
-                            tabActions={listOf(SwitcherRowAction("Rename tab",ChromeIcon.EDIT){action="rename"},
-                                SwitcherRowAction("Close tab",ChromeIcon.CLOSE,destructive=true){action="close"})}))) {}
+                    ExpressiveSessions(listOf(session),listOf(host),session.key,window.id,
+                        SessionTreeActions({},{_,_->action="open"},tabActions={listOf(
+                            SwitcherRowAction("Rename tab",ChromeIcon.EDIT){action="rename"},
+                            SwitcherRowAction("Close tab",ChromeIcon.CLOSE,destructive=true){action="close"})}),
+                        androidx.compose.runtime.remember {SidebarNavigationState()},false,0,emptyMap(),{},{},{},{})
+
                 }
             }
         }
-        val row=ui.onNodeWithContentDescription("Tab Editor,",substring=true)
+        val row=ui.onNodeWithText("Editor")
         row.assertIsDisplayed()
-        ui.onNodeWithContentDescription("Close sidebar").assertIsDisplayed()
+        ui.onNodeWithContentDescription("Back").assertIsDisplayed()
         captureExpressiveScreen("sidebar-$dark")
+        ui.onNodeWithContentDescription("Filter").performClick()
+        ui.onAllNodesWithText("Workstation").onLast().performClick()
+        ui.onNodeWithText("Workstation").assertIsDisplayed()
+        ui.onNodeWithContentDescription("Filter").performClick()
+        ui.onNodeWithContentDescription("Filter by ${tab.program.label}").performClick()
+        ui.onNodeWithText("${tab.program.label} on Workstation").assertIsDisplayed()
+        ui.onNodeWithContentDescription("Filter").performClick()
+        ui.onNodeWithText("All sessions").performClick()
         row.swipeForSwitcherActions()
         row.assertIsDisplayed().performTouchInput {click()}
         ui.runOnIdle {assertEquals("",action)}

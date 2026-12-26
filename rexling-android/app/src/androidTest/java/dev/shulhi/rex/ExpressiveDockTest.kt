@@ -12,6 +12,7 @@ import org.junit.Test
 internal fun captureExpressiveScreen(name: String) {
     val instrumentation=androidx.test.platform.app.InstrumentationRegistry.getInstrumentation()
     instrumentation.waitForIdleSync()
+    instrumentation.uiAutomation.waitForIdle(250, 5000)
     val image=instrumentation.uiAutomation.takeScreenshot()
     java.io.File(instrumentation.targetContext.cacheDir,"m3e-$name.png").outputStream().use {
         image.compress(android.graphics.Bitmap.CompressFormat.PNG,100,it)

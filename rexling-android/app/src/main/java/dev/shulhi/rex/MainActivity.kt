@@ -862,7 +862,7 @@ private val settingsSections=SettingsCategory.entries.map {category->
     val floatingControls = expressive && panelShown && !unfoldedFullScreen
     val wideSidebar=expressive && unfoldedFullScreen
     BackHandler(enabled=wideSidebar && sidebarOpen) {sidebarOpen=false}
-    SidebarWorkspace(sidebarSide,sidebarDrawerVisible && !wideSidebar,{sidebarOpen=false},drawer=tabRail,backdropSource=liquidSource) {
+    SidebarWorkspace(sidebarSide,sidebarDrawerVisible && !expressive,{sidebarOpen=false},drawer=tabRail,backdropSource=liquidSource) {
     Surface(Modifier.fillMaxSize()
         .then(if(captureTabMenu || (captureKeyboardPopup && keyboardPopupBackdrop.liquid==null) ||
             (palette.dark && model.glassEffects && workspaceBackdrop)) Modifier.captureHaze(workspaceHaze) else Modifier)
@@ -927,7 +927,7 @@ private val settingsSections=SettingsCategory.entries.map {category->
                 statusBarInsets=headerStatusInsets,scrollbackHaze=scrollbackHaze,menu={
                     ChromeButton(ChromeIcon.MORE,"Terminal menu") {pushDrawer(WorkspaceDrawer.ACTIONS)}
                 })
-            WorkspacePaneArea(wideSidebar && sidebarOpen,tabRail,Modifier.weight(1f).fillMaxWidth()
+            WorkspacePaneArea(false,tabRail,Modifier.weight(1f).fillMaxWidth()
                 .then(if(scrollbackHeaderPx>0) Modifier.underWorkspaceHeader(workspaceHeaderOverlap) else Modifier)
                 .then(if(scrollbackHaze) Modifier.captureHaze(headerHaze) else Modifier)) {
                 Column(Modifier.fillMaxSize()) {
@@ -1126,6 +1126,10 @@ private val settingsSections=SettingsCategory.entries.map {category->
     }
     }
     }
+    if(expressive && sidebarOpen && !model.activityVisible) ExpressiveSessions(model.sessionTargets,model.servers,currentSessionKey,activeWindowId,
+        sessionTreeActions,sidebarNavigation,false,model.activitySources.sumOf {ActivityCatalog.records(it,ActivityFilter.ATTENTION).size},
+        sidebarActivity,onActivity={model.showActivity(it)},onClose={sidebarOpen=false},
+        onMore={sidebarOpen=false;pushDrawer(WorkspaceDrawer.ACTIONS)},onNew={server->sidebarOpen=false;onSidebarNewSession((server ?: model.activeServer).id)})
     if(model.activityVisible) ActivitySheet(model.activitySources,model::refreshActivity,model::openActivity,onClose={model.showActivity(false)},onSeen=model::markActivitySeen,onMarkAll=model::markAllActivitySeen,hazeState=workspaceHaze)
     NetworkPrompts()
     if(model.images.notice.isNotEmpty()) AlertDialog(onDismissRequest={model.images.notice=""},title={Text("File upload")},text={Text(model.images.notice)},confirmButton={TextButton(onClick={model.images.notice=""}) {Text("OK")}})
