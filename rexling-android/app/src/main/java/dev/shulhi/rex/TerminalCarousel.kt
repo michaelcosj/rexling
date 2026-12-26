@@ -144,7 +144,9 @@ internal class PaneSwipeBackdrop(val side: TabBarPosition) {
                 (frame?.scroll?.below ?: 0)>0
             }
         }
-        val scrollbackBottomExtension=if(showProgramIndicator) with(density) {paneIndicatorStripHeight.toPx()} else 0f
+        val floatingChrome = expressive && !isUnfoldedFullScreen()
+        val chromeClearance = if(keyboardOpen) 106.dp else navigationInsets.asPaddingValues().calculateBottomPadding() + 60.dp
+        val scrollbackBottomExtension=if(floatingChrome) with(density) { chromeClearance.toPx() } else if(showProgramIndicator) with(density) {paneIndicatorStripHeight.toPx()} else 0f
         val pages=offsets.map {offset->blocks[Math.floorMod(index+offset,blocks.size)] to offset}
         val retained=imeHandoff.retainFor(pages.map {it.first})
         val minimizing=floatingMotion?.minimizing?.takeIf {snapshot->
@@ -220,7 +222,7 @@ internal class PaneSwipeBackdrop(val side: TabBarPosition) {
                                     view.onDimensions=if(center && block.id==liveBlock) onDimensions else {_,_->}
                                     val bottomPadding=if(bottomControlsInset>0.dp || (!expressive && blocks.size>1)) 28 else 6
                                     val bottomClearance=if(fitToKeyboard) 0 else navigationClearance.value.roundToInt()
-                                    view.setTerminalPaddingDp(12,8,bottomPadding+bottomClearance,headerGutter=scrollbackHeaderPx)
+                                    view.setTerminalPaddingDp(12, if(floatingChrome) 0 else 8, if(floatingChrome) chromeClearance.value.roundToInt() else bottomPadding+bottomClearance, headerGutter=scrollbackHeaderPx)
                                     view.drawUnderHeader=drawUnderHeader && center
                                     view.scrollbackBottomExtension=scrollbackBottomExtension
                                     view.palette=palette;view.textSp=fontSize;view.typography=typography

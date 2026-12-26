@@ -270,7 +270,7 @@ private val LocalDeviceDark=compositionLocalOf<Boolean?> {null}
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
-@Composable private fun RexApp(model: RexModel,onLaunchTerminal: (TerminalView?)->Unit,onConnectionReady: (RexConnection)->Unit) {
+@Composable internal fun RexApp(model: RexModel,onLaunchTerminal: (TerminalView?)->Unit,onConnectionReady: (RexConnection)->Unit) {
     val client=model.activeClient
     val context=LocalContext.current
     var pendingPermission by remember {mutableStateOf<Pair<()->Unit,()->Unit>?>(null)}
@@ -861,6 +861,7 @@ private val settingsSections=SettingsCategory.entries.map {category->
         windowLiquidBackdrop?.source() ?: Modifier else Modifier
     val tabsBackdrop=if(expressive && expressiveTabs && panelShown && !unfoldedFullScreen && model.glassEffects)
         remember { HazeState() } else null
+    val floatingControls = expressive && panelShown && !unfoldedFullScreen
     val wideSidebar=expressive && unfoldedFullScreen
     BackHandler(enabled=wideSidebar && sidebarOpen) {sidebarOpen=false}
     SidebarWorkspace(sidebarSide,sidebarDrawerVisible && !wideSidebar,{sidebarOpen=false},drawer=tabRail,backdropSource=liquidSource) {
@@ -871,14 +872,54 @@ private val settingsSections=SettingsCategory.entries.map {category->
         color=MaterialTheme.colorScheme.background) {
         // The workspace leaves the navigation inset to the lowest element. imePadding consumes
         // the keyboard first so that element's navigation padding shrinks when the keyboard opens.
+            val workspaceControls: @Composable () -> Unit = { Box(Modifier.fillMaxWidth()) {
+                Column {
+                    if(expressive && !keyboardShown && composer==null) {
+                        if(unfoldedFullScreen) ExpressiveWideDock(windows,activeWindowId,chosen,
+                            title={w->val block=w.blocks.getOrNull(client.tabPaneIndex(w))
+                                (state.programs[block?.id] ?: ProgramIdentity.Terminal).paneTitle(block?.label.orEmpty(),state.titles[block?.id].orEmpty())},
+                            programs=client::tabPrograms,paneIndex=client::tabPaneIndex,onSelect=client::selectWindow,
+                            onRename=::renameExpressiveTab,onClose={closeTarget=closeTabTarget(it)},onNew=client::createTab,
+                            onSidebar={sidebarOpen=!sidebarOpen},onActivity={model.showActivity(true)},
+                            attention=model.activitySources.sumOf {ActivityCatalog.records(it,ActivityFilter.ATTENTION).size},
+                            onSettings={pushDrawer(WorkspaceDrawer.ACTIONS)},onKeyboard=::toggleKeyboard,
+                            multiple=multiplePanes,onLayout={model.changePaneLayout(paneOrientation,it)})
+                        else ExpressiveDock(paneTitle,listOfNotNull(sessionLabel,state.directories[chosen]?.trimEnd('/')?.substringAfterLast('/'))
+                            .filter {it.isNotBlank()}.joinToString(" · "),windows.size,
+                            model.activitySources.sumOf {ActivityCatalog.records(it,ActivityFilter.ATTENTION).size},
+                            onTabs={expressiveTabs=true},onSidebar={sidebarOpen=true},onPrevious=switchWorkspace,
+                            onNext={if(blocks.isNotEmpty()) openPane(blocks[(blocks.indexOfFirst {it.id==chosen}+1)%blocks.size].id)},
+                            onActivity={model.showActivity(true)},onSettings={pushDrawer(WorkspaceDrawer.ACTIONS)},onKeyboard=::toggleKeyboard,externalKeyboard=true) {
+                            ExpressivePanePill(blocks,chosen,state.programs,state.workingBlocks,::openPane) {pushDrawer(WorkspaceDrawer.PANES)}
+                        }
+                    } else {
+                        if(expressive) {
+                            TypingControls(model.activitySources,unfoldedFullScreen,{model.showActivity(true)},::toggleKeyboard,ready,
+                                onPaste=if(controlled) ({pasteClipboard()}) else null) {
+                                ExpressivePanePill(blocks,chosen,state.programs,state.workingBlocks,::openPane) {pushDrawer(WorkspaceDrawer.PANES)}
+                            }
+                        }
+                        WorkspaceBottomBar(model,client,state,windows,activeWindowId,displayedSession,
+                        tabLayout.side,extendUnderNav,changingSession,!workspaceBackdrop,activityBadges.tabs,
+                        controlled,ready,keyboardVisible,keyTarget,toolbarHeight,
+                        onCloseTab={closeTarget=closeTabTarget(it)},onPaste=::pasteClipboard,onKeyboard=::toggleKeyboard,
+                        onQuickActions={if(composer!=null) closeComposer() else openQuickActions()},
+                        composer=composer,onSendPrompt=::sendPrompt,onCompose=if(canCompose) ::openPrompt else null,
+                        onSwitchWorkspace=switchWorkspace,
+                        actions={tabActions(false,false)})
+                    }
+                }
+                if(expressive && !unfoldedFullScreen) ExpressiveKeyboardButton(keyboardShown || composer!=null,::toggleKeyboard,Modifier.align(Alignment.TopEnd),ready,if(controlled) ({pasteClipboard()}) else null)
+            } }
         if(model.servers.isEmpty()) {
             Box(Modifier.fillMaxSize().imePadding()) {
                 EmptyServerContent(onAdd={pushDrawer(WorkspaceDrawer.ADD_SERVER)},
                     onScan={pushDrawer(WorkspaceDrawer.SCAN_SERVER)},onSettings=::openSettings)
                 if(showTransferLayer) WorkspaceTransferNotices(terminalHaze)
             }
-        } else Column(Modifier.fillMaxSize().then(if(tabsBackdrop!=null) Modifier.captureHaze(tabsBackdrop) else Modifier).windowInsetsPadding(contentInsets).imePadding()
+        } else Box(Modifier.fillMaxSize().then(if(tabsBackdrop!=null) Modifier.captureHaze(tabsBackdrop) else Modifier).windowInsetsPadding(if(floatingControls) contentInsets.only(WindowInsetsSides.Horizontal) else contentInsets).imePadding()
             .then(if(panelShown) Modifier else Modifier.windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom)))) {
+            Column(Modifier.fillMaxSize()) {
             if(!expressive || !panelShown) SessionHeader(sessionStrip,currentSessionKey,state.connected,model.sessionTargets.isNotEmpty(),
                 blocks.map {state.programs[it.id] ?: ProgramIdentity.Loading},blocks.indexOfFirst {it.id==chosen}.coerceAtLeast(0),null,model::selectSessionTarget,model::jumpLastSession,
                 serverIcons=model.sessionTargets.associate {it.key to it.server.icon}+(currentSessionKey to model.activeServer.icon),
@@ -995,9 +1036,15 @@ private val settingsSections=SettingsCategory.entries.map {category->
                             hazeState=terminalHaze,captureBackdrop=captureTerminal,onImage=imageCommit,onPaste=::pasteClipboard,imeEnterSubmits=model.enterSubmits,
                             keyboardChrome={if(!expressive && model.toolbarWithKeyboardOnly) toolbarHeight[0] else 0},
                             headerHeightSaved=currentHeaderSavings,fitToKeyboard=fitKeyboardViewport,
-                            squareCorners=squarePaneCorners,extendsUnderNavigation=extendUnderNav,
+                            squareCorners=squarePaneCorners || floatingControls,extendsUnderNavigation=extendUnderNav,
                             navigationClearance=singlePaneNavigationClearance,bottomOverlayInset=bottomOverlayInset,floatingMotion=floatingMotion,swipeBackdrop=swipeBackdrop,
-                            paneIndicatorStyle=model.paneIndicatorStyle,scrollbackHeaderPx=scrollbackHeaderPx,typography=model.terminalTypography)
+                            paneIndicatorStyle=model.paneIndicatorStyle,scrollbackHeaderPx=if(floatingControls) WindowInsets.statusBars.getTop(keyboardDensity) else scrollbackHeaderPx,typography=model.terminalTypography)
+                        if(floatingControls) {
+                            val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 20.dp
+                            val color = Color(LocalTerminalPalette.current.background)
+                            Spacer(Modifier.align(Alignment.TopCenter).fillMaxWidth().height(top).background(
+                                Brush.verticalGradient(0f to color, .45f to color, 1f to color.copy(alpha = 0f))))
+                        }
                         if(showSinglePaneActions && window!=null && singlePane!=null) {
                             val placement=window.layout.firstOrNull {it.id==singlePane.id}
                             val tiledCount=window.layout.count {!it.floating}
@@ -1068,45 +1115,10 @@ private val settingsSections=SettingsCategory.entries.map {category->
                     LinearProgressIndicator(Modifier.align(Alignment.TopCenter).fillMaxWidth().height(2.dp))
 
             }
-            if(panelShown) Box(Modifier.fillMaxWidth()) {
-                Column {
-                    if(expressive && !keyboardShown && composer==null) {
-                        if(unfoldedFullScreen) ExpressiveWideDock(windows,activeWindowId,chosen,
-                            title={w->val block=w.blocks.getOrNull(client.tabPaneIndex(w))
-                                (state.programs[block?.id] ?: ProgramIdentity.Terminal).paneTitle(block?.label.orEmpty(),state.titles[block?.id].orEmpty())},
-                            programs=client::tabPrograms,paneIndex=client::tabPaneIndex,onSelect=client::selectWindow,
-                            onRename=::renameExpressiveTab,onClose={closeTarget=closeTabTarget(it)},onNew=client::createTab,
-                            onSidebar={sidebarOpen=!sidebarOpen},onActivity={model.showActivity(true)},
-                            attention=model.activitySources.sumOf {ActivityCatalog.records(it,ActivityFilter.ATTENTION).size},
-                            onSettings={pushDrawer(WorkspaceDrawer.ACTIONS)},onKeyboard=::toggleKeyboard,
-                            multiple=multiplePanes,onLayout={model.changePaneLayout(paneOrientation,it)})
-                        else ExpressiveDock(paneTitle,listOfNotNull(sessionLabel,state.directories[chosen]?.trimEnd('/')?.substringAfterLast('/'))
-                            .filter {it.isNotBlank()}.joinToString(" · "),windows.size,
-                            model.activitySources.sumOf {ActivityCatalog.records(it,ActivityFilter.ATTENTION).size},
-                            onTabs={expressiveTabs=true},onSidebar={sidebarOpen=true},onPrevious=switchWorkspace,
-                            onNext={if(blocks.isNotEmpty()) openPane(blocks[(blocks.indexOfFirst {it.id==chosen}+1)%blocks.size].id)},
-                            onActivity={model.showActivity(true)},onSettings={pushDrawer(WorkspaceDrawer.ACTIONS)},onKeyboard=::toggleKeyboard,externalKeyboard=true) {
-                            ExpressivePanePill(blocks,chosen,state.programs,state.workingBlocks,::openPane) {pushDrawer(WorkspaceDrawer.PANES)}
-                        }
-                    } else {
-                        if(expressive) {
-                            TypingControls(model.activitySources,unfoldedFullScreen,{model.showActivity(true)},::toggleKeyboard,ready,
-                                onPaste=if(controlled) ({pasteClipboard()}) else null) {
-                                ExpressivePanePill(blocks,chosen,state.programs,state.workingBlocks,::openPane) {pushDrawer(WorkspaceDrawer.PANES)}
-                            }
-                        }
-                        WorkspaceBottomBar(model,client,state,windows,activeWindowId,displayedSession,
-                        tabLayout.side,extendUnderNav,changingSession,!workspaceBackdrop,activityBadges.tabs,
-                        controlled,ready,keyboardVisible,keyTarget,toolbarHeight,
-                        onCloseTab={closeTarget=closeTabTarget(it)},onPaste=::pasteClipboard,onKeyboard=::toggleKeyboard,
-                        onQuickActions={if(composer!=null) closeComposer() else openQuickActions()},
-                        composer=composer,onSendPrompt=::sendPrompt,onCompose=if(canCompose) ::openPrompt else null,
-                        onSwitchWorkspace=switchWorkspace,
-                        actions={tabActions(false,false)})
-                    }
-                }
-                if(expressive && !unfoldedFullScreen) ExpressiveKeyboardButton(keyboardShown || composer!=null,::toggleKeyboard,Modifier.align(Alignment.TopEnd),ready,if(controlled) ({pasteClipboard()}) else null)
+            if(panelShown && !floatingControls) workspaceControls()
             }
+            if(floatingControls) Box(Modifier.align(Alignment.BottomCenter)) { workspaceControls() }
+
         }
         if(expressive && expressiveTabs && panelShown && !unfoldedFullScreen) {
             Box(Modifier.fillMaxSize().windowInsetsPadding(contentInsets)) {
