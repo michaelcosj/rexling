@@ -84,10 +84,12 @@ internal data class TerminalDrawerAction(
     expressive: Boolean = false,
 ) {
     val colors = MaterialTheme.colorScheme
-    val shape = RoundedCornerShape(if (expressive) 20.dp else 12.dp)
     val buttonColor = if (expressive) colors.surfaceVariant else colors.surfaceVariant.copy(alpha = .45f).compositeOver(colors.surface)
-    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        for (action in actions) {
+    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(if(expressive) 2.dp else 6.dp)) {
+        for ((index,action) in actions.withIndex()) {
+            val start=if(index==0) 24.dp else 6.dp
+            val end=if(index==actions.lastIndex) 24.dp else 6.dp
+            val shape=if(expressive) RoundedCornerShape(start,end,end,start) else RoundedCornerShape(12.dp)
             val tint = if (action.enabled) colors.onSurface else colors.onSurface.copy(alpha = .38f)
             Column(
                 Modifier.weight(1f).fillMaxHeight().heightIn(min = 48.dp)

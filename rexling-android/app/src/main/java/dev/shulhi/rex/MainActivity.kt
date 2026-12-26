@@ -882,7 +882,7 @@ private val settingsSections=SettingsCategory.entries.map {category->
         PromptComposer(composer,terminalHaze,liquidOverlayBackdrop,::closeComposer)
     }) else null
     CompositionLocalProvider(
-        LocalWorkspaceNoticeObstacles provides noticeObstacles.takeIf {trackNoticeObstacles},
+        LocalWorkspaceNoticeObstacles provides noticeObstacles.takeIf {trackNoticeObstacles || (expressive && composer!=null)},
         LocalKeyboardPopupBackdrop provides keyboardPopupBackdrop,
         LocalDrawerLiquidBackdrop provides windowLiquidBackdrop,
         LocalWorkspaceLiquidBackdrop provides liquidOverlayBackdrop,
@@ -1158,7 +1158,7 @@ private val settingsSections=SettingsCategory.entries.map {category->
                     .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))
                     .padding(top=4.dp,end=12.dp),
             )
-            if (floatingControls) Box(Modifier.align(Alignment.BottomCenter)) { workspaceControls() }
+            if (floatingControls) Box(Modifier.align(Alignment.BottomCenter).workspaceNoticeObstacle(FloatingControlsNoticeAnchor)) { workspaceControls() }
 
         }
         if(expressive && expressiveTabs && panelShown) {

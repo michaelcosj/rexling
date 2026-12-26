@@ -121,6 +121,7 @@ import kotlinx.coroutines.delay
 }
 
 internal val LocalWorkspaceNoticeObstacles=staticCompositionLocalOf<SnapshotStateMap<Any,Rect>?> {null}
+internal object FloatingControlsNoticeAnchor
 internal object PaneIndicatorNoticeAnchor
 
 @Composable internal fun Modifier.workspaceNoticeObstacle(anchor: Any?=null,verticalInset: Dp=0.dp): Modifier {

@@ -112,6 +112,40 @@ class KeyboardToolbarTest {
         ui.onNodeWithContentDescription("Send prompt").performClick()
         ui.runOnIdle { assertEquals(listOf(text), inserted) }
     }
+    @Test fun expressiveComposerAndUploadClearTheFloatingControls() {
+        val draft=PromptDraft(PromptPane("host","session","pane"))
+        val target=ImageTarget("host","https://fixture","session","pane",1,1,ProgramKind.CODEX,"Fixture")
+        var composing by mutableStateOf(true)
+        var controlsHeight by mutableStateOf(96.dp)
+        ui.setContent {
+            CompositionLocalProvider(LocalMaterial3Expressive provides true,
+                LocalWorkspaceNoticeObstacles provides remember { mutableStateMapOf<Any,androidx.compose.ui.geometry.Rect>() }) {
+                RexTheme(false,ThemeCatalog.defaults[1]) {
+                    val haze=remember { HazeState() }
+                    Box(Modifier.fillMaxSize().imePadding()) {
+                        if(composing) PromptComposer(draft,haze,null) {}
+                        else WorkspaceTransferNotices(haze) {
+                            ImageUploadOverlay(ImageUploadStatus(target,ImagePhase.UPLOADING,progress=.5f),
+                                {},{},Modifier.testTag("Upload"))
+                        }
+                        Spacer(Modifier.align(androidx.compose.ui.Alignment.BottomCenter).fillMaxWidth().height(controlsHeight)
+                            .workspaceNoticeObstacle(FloatingControlsNoticeAnchor).testTag("Controls"))
+                    }
+                }
+            }
+        }
+        fun assertClear(tag: String) {
+            ui.waitForIdle()
+            val controls=ui.onNodeWithTag("Controls").getUnclippedBoundsInRoot()
+            val panel=ui.onNodeWithTag(tag).assertIsDisplayed().getUnclippedBoundsInRoot()
+            assertTrue("$tag should sit above the controls",panel.bottom <= controls.top-7.dp)
+        }
+        assertClear("Prompt composer")
+        ui.runOnIdle {composing=false}
+        assertClear("Upload")
+        ui.runOnIdle {controlsHeight=60.dp}
+        assertClear("Upload")
+    }
     @Test fun complementaryActionReusesTheEnterSlot() {
         var action by mutableStateOf(ToolbarEnterAction.ENTER)
         val sent = mutableListOf<ToolbarEnterAction>()

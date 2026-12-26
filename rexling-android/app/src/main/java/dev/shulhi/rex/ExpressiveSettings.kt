@@ -30,7 +30,7 @@ import androidx.compose.ui.unit.sp
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(3.dp)) {
                 BoxWithConstraints(Modifier.fillMaxWidth().padding(bottom=8.dp)) {
                     val minTileWidth = with(androidx.compose.ui.platform.LocalDensity.current) { 86.sp.toDp() }
-                    val columns = ((maxWidth + 6.dp) / (minTileWidth + 6.dp)).toInt().coerceIn(1,buttons.size.coerceAtLeast(1))
+                    val columns = ((maxWidth + 2.dp) / (minTileWidth + 2.dp)).toInt().coerceIn(1,buttons.size.coerceAtLeast(1))
                     val rowCount = (buttons.size + columns - 1) / columns
                     val perRow = if (rowCount == 0) 1 else (buttons.size + rowCount - 1) / rowCount
                     Column(verticalArrangement=Arrangement.spacedBy(6.dp)) {

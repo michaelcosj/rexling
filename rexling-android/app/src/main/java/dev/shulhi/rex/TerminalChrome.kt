@@ -962,7 +962,7 @@ internal val activityButtonDiameter=41.dp
                 ToolbarKey.SHIFT->ShiftDockKey(terminalKeys,shift,Modifier.weight(1f),onShift,onShiftPress,onShiftRelease,readable=readable)
                 ToolbarKey.ARROWS->ArrowJoystickDockKey(controlled,Modifier.weight(1f),onKey,readable,inputKey,keyboardVisible,arrowJoystickEnabled,onPrompt)
                 ToolbarKey.QUICK_ACTIONS->DockKey(if(composer!=null) "Save draft" else item.label,
-                    enabled && onQuickActions!=null,active=composer!=null,
+                    enabled && onQuickActions!=null,active=composer!=null && !LocalMaterial3Expressive.current,
                     modifier=Modifier.weight(1f).then(if(enabled && terminalKeys && onCompose!=null)
                         Modifier.upwardFlick(inputKey,"Compose",onCompose) else Modifier),
                     icon=item.icon,readable=readable) {onQuickActions?.invoke()}
