@@ -941,7 +941,7 @@ internal val activityButtonDiameter=41.dp
     keyboardVisible: Boolean,onControl: ()->Unit,onAlt: ()->Unit,onShift: ()->Unit,onShiftPress: ()->Unit,onShiftRelease: (Boolean)->Unit,onKey: (String)->Unit,readable: Boolean=enabled,onControlShortcut: (String)->Unit={},inputKey: String="",shortcutGesture: ControlShortcutGesture=ControlShortcutGesture.HOLD,arrowJoystickEnabled: Boolean=true,onPaste: (() ->Unit)?=null,onPrompt: ((Int)->Unit)?=null,toolbarKeys: List<ToolbarKey> = ToolbarLayout.defaults,controlItems: List<ControlShortcut> = ControlShortcutConfig.defaults,showTopDivider: Boolean=true,
     enterAction: ToolbarEnterAction=ToolbarEnterAction.ENTER,onEnter: (ToolbarEnterAction)->Unit={onKey("enter")},onQuickActions: (() -> Unit)?=null,onKeyboard: (() ->Unit)?,
     composer: PromptDraft?=null,onCompose: (() -> Unit)?=null) {
-    val configuredKeys=if(LocalMaterial3Expressive.current) ToolbarLayout.defaults else if(composer==null) ToolbarLayout.normalize(toolbarKeys)
+    val configuredKeys=if(composer==null) ToolbarLayout.normalize(toolbarKeys)
         else (toolbarKeys+listOf(ToolbarKey.ARROWS,ToolbarKey.ENTER)).distinct()
     val terminalKeys=controlled && composer==null
     val toolbar=when {
@@ -978,13 +978,6 @@ internal val activityButtonDiameter=41.dp
                 }
             }
         }}
-    }
-    if(LocalMaterial3Expressive.current) {
-        Box(Modifier.fillMaxWidth(),contentAlignment=Alignment.Center) {
-            Row(Modifier.widthIn(max=760.dp).fillMaxWidth().height(44.dp),
-                verticalAlignment=Alignment.CenterVertically,content=keys)
-        }
-        return
     }
     Column(Modifier.fillMaxWidth()) {
         Spacer(Modifier.fillMaxWidth().height(1.dp).then(if(showTopDivider)
@@ -1043,8 +1036,8 @@ internal val activityButtonDiameter=41.dp
 }
 
 @Composable private fun DockKey(label: String,enabled: Boolean,active: Boolean=false,description: String=label,modifier: Modifier=Modifier.width(if(label=="ctrl") 47.dp else 40.dp),icon: ChromeIcon?=null,readable: Boolean=enabled,repeat: Boolean=false,inputKey: String="",onClick: ()->Unit) {
-    Box(modifier.fillMaxHeight().clip(RoundedCornerShape(if(LocalMaterial3Expressive.current) 21.dp else 11.dp))
-        .background(if(active) MaterialTheme.colorScheme.primary else if(LocalMaterial3Expressive.current) androidx.compose.ui.graphics.Color.Transparent else MaterialTheme.colorScheme.surfaceVariant)
+    Box(modifier.fillMaxHeight().clip(RoundedCornerShape(11.dp))
+        .background(if(active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant)
         .semantics(mergeDescendants=true) {contentDescription=description;selected=active}
         .then(if(repeat) Modifier.repeatKey(enabled,inputKey,onKey=onClick) else Modifier.clickable(enabled=enabled,role=Role.Button,onClick=onClick)),contentAlignment=Alignment.Center) {
         val color=(if(active) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface).copy(alpha=if(readable) 1f else .38f)
@@ -1058,8 +1051,8 @@ internal val activityButtonDiameter=41.dp
     onToggle: ()->Unit,onPress: ()->Unit,onRelease: (Boolean)->Unit,readable: Boolean=enabled) {
     val press by rememberUpdatedState(onPress)
     val release by rememberUpdatedState(onRelease)
-    Box(modifier.fillMaxHeight().clip(RoundedCornerShape(if(LocalMaterial3Expressive.current) 21.dp else 11.dp))
-        .background(if(active) MaterialTheme.colorScheme.primary else if(LocalMaterial3Expressive.current) androidx.compose.ui.graphics.Color.Transparent else MaterialTheme.colorScheme.surfaceVariant)
+    Box(modifier.fillMaxHeight().clip(RoundedCornerShape(11.dp))
+        .background(if(active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant)
         .semantics {
             contentDescription="Shift";selected=active;role=Role.Button
             stateDescription=if(active) "On" else "Off"

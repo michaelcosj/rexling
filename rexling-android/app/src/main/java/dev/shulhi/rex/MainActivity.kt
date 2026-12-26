@@ -770,7 +770,7 @@ private val settingsSections=SettingsCategory.entries.map {category->
         }
     val captureTabMenu=rememberBackdropCapture(tabMenuVisible)
     val workspaceBackdrop=rememberBackdropCapture(tabMenuVisible || routeChoice!=null || (drawer!=null && !fullPagePreferences) || model.activityVisible || dockFloatingPane!=null || closeTarget!=null || renameTab!=null || sidebarCloseTab!=null || renameSessionTarget!=null || closeSessionTarget!=null)
-    val captureKeyboardPopup=rememberBackdropCapture(keyboardPopupBackdrop.visiblePanels>0)
+    val captureKeyboardPopup=rememberBackdropCapture(LocalGlassEffects.current && keyboardPopupBackdrop.visiblePanels>0)
     val captureLiquidBackdrop=rememberBackdropCapture((windowLiquidBackdrop?.visibleSurfaces ?: 0)>0)
     val sidebarDrawerVisible=sidebarOpen && (!tabLayout.side || compactSidebar && blocks.isNotEmpty())
     val sidebarSide=if(tabLayout.side) tabLayout.position else TabBarPosition.LEFT
@@ -1144,7 +1144,7 @@ private val settingsSections=SettingsCategory.entries.map {category->
             }
             if(panelShown && !floatingControls) workspaceControls()
             }
-            if (floatingControls) {
+            if (floatingControls && !keyboardShown && !keyboardVisible && composer==null && keyboardPopupBackdrop.visiblePanels==0) {
                 ExpressiveIcon(
                     ChromeIcon.MORE, "Terminal menu", { pushDrawer(WorkspaceDrawer.ACTIONS) },
                     modifier = Modifier.align(Alignment.TopEnd)
@@ -1153,8 +1153,8 @@ private val settingsSections=SettingsCategory.entries.map {category->
                         .size(44.dp).shadow(3.dp, CircleShape),
                     shape = CircleShape, fill = MaterialTheme.colorScheme.surfaceContainerLowest, iconSize = 22.dp,
                 )
-                Box(Modifier.align(Alignment.BottomCenter)) { workspaceControls() }
             }
+            if (floatingControls) Box(Modifier.align(Alignment.BottomCenter)) { workspaceControls() }
 
         }
         if(expressive && expressiveTabs && panelShown) {
@@ -1500,13 +1500,7 @@ private val settingsSections=SettingsCategory.entries.map {category->
         model.enterSubmits,
         state.programs[state.selectedBlock].takeUnless { state.selectedBlock in state.cachedPrograms },
     )
-    val expressive=LocalMaterial3Expressive.current
-    val barBackground=when {
-        !expressive -> MaterialTheme.colorScheme.surface
-        model.toolbarSystemColors && Build.VERSION.SDK_INT>=Build.VERSION_CODES.S -> Color.Transparent
-        else -> MaterialTheme.colorScheme.background
-    }
-    Column(Modifier.fillMaxWidth().background(barBackground)
+    Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface)
         .then(if(extendUnderNav || toolbarCoversNavigation) Modifier else Modifier.windowInsetsPadding(navigation))) {
         if(!LocalMaterial3Expressive.current && !sideTabs) TerminalTabs(windows,activeWindowId,state.connected && !state.creating && !changingSession,client::selectWindow,
             panePrograms=client::tabPrograms,selectedPane=client::tabPaneIndex,
@@ -1522,7 +1516,7 @@ private val settingsSections=SettingsCategory.entries.map {category->
             },onNewTab=client::createTab,onSwitchWorkspace=onSwitchWorkspace,actions=actions)
         Box(Modifier.fillMaxWidth().then(if(!LocalMaterial3Expressive.current && model.toolbarWithKeyboardOnly && composer==null)
             Modifier.keyboardRevealed(WindowInsets.ime,WindowInsets.navigationBars) {toolbarHeight[0]=it} else Modifier)) {
-            val keys: @Composable () -> Unit = {
+            KeyboardToolbarTheme(model.toolbarSystemColors,coverNavigation=toolbarCoversNavigation) {
                 KeyboardBar(controlled,ready,client.controlModifier,client.altModifier,client.shiftModifier,keyboardVisible,
                     client::toggleControl,client::toggleAlt,client::toggleShift,client::pressShift,client::releaseShift,
                     {key->if(composer==null) client.keyForTarget(key,keyTarget)
@@ -1537,7 +1531,6 @@ private val settingsSections=SettingsCategory.entries.map {category->
                     composer=composer,onQuickActions=onQuickActions,onCompose=onCompose,
                     onKeyboard=onKeyboard.takeUnless {sideTabs || LocalMaterial3Expressive.current})
             }
-            KeyboardToolbarTheme(model.toolbarSystemColors,coverNavigation=!expressive && toolbarCoversNavigation,content=keys)
         }
     }
 }
