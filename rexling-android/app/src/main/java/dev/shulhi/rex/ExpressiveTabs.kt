@@ -22,7 +22,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 @Composable internal fun FannedPrograms(programs: List<ProgramIdentity>, focus: Int, backing: Color,
-    working: Boolean=false, selected: Boolean=false, useProgramColors: Boolean=false) {
+    working: Boolean=false, selected: Boolean=false, tabMenu: Boolean=false) {
     val colors=MaterialTheme.colorScheme
     val shape=RoundedCornerShape(14.dp)
     val fan=programs.size>1 && !working
@@ -34,12 +34,12 @@ import androidx.compose.ui.unit.dp
                 .then(if(fan) Modifier.border(2.dp,backing,shape) else Modifier))
             val program = programs.getOrNull(focus) ?: ProgramIdentity.Terminal
             val tint = when {
-                !useProgramColors -> colors.onSurface
+                !tabMenu -> colors.onSurface
                 program.kind == ProgramKind.CODEX || program.kind == ProgramKind.TERMINAL ->
                     if (LocalTerminalPalette.current.dark) colors.secondaryContainer else colors.onSecondaryContainer
                 else -> null
             }
-            ProgramIcon(program, Modifier.size(if (working) 16.dp else 21.dp), tint)
+            ProgramIcon(program, Modifier.size(if (tabMenu || working) 16.dp else 21.dp), tint)
         }
     }
 }
@@ -130,7 +130,7 @@ internal fun WindowItem.expressiveTabTitle(focus: Int, number: Int, state: AppSt
                     {onSelect(w.id);onDismiss()},listOf(
                         SwitcherRowAction("Rename tab",ChromeIcon.EDIT){onRename(w)},
                         SwitcherRowAction("Close tab",ChromeIcon.CLOSE,destructive=true){onClose(w)}
-                    ),icon={bg->FannedPrograms(programs,focus,bg,w.blocks.any {it.id in state.workingBlocks},w.id==selected,useProgramColors=true)},
+                    ),icon={bg->FannedPrograms(programs,focus,bg,w.blocks.any {it.id in state.workingBlocks},w.id==selected,tabMenu=true)},
                     options=reorderRowActions(windows.map {it.id},w.id,onMove))
             }
         }
