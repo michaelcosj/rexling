@@ -25,9 +25,11 @@ class ExpressiveTypingTest {
             CompositionLocalProvider(LocalMaterial3Expressive provides true) {
                 RexTheme(dark,ThemeCatalog.defaults[if(dark) 0 else 1]) {
                     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),contentAlignment=Alignment.BottomCenter) {
+                        ExpressiveTopActions(ActivityBadgePolicy.route(listOf(source.value),host,"other session",emptyList()).outsideTab("current")>0,
+                            false,{last="activity"},{},Modifier.align(Alignment.TopEnd))
                         Column(Modifier.width(360.dp).navigationBarsPadding()) {
                             Box {
-                                TypingControls(ActivityBadgePolicy.route(listOf(source.value),host,"other session",emptyList()).outsideTab("current")>0,{last="activity"},{last="keyboard"},true,null,tabTitle="Rexling client | rexling",onTabs={last="tabs"},onLatest={last="latest"},onCompose={last="compose"})
+                                TypingControls({last="keyboard"},true,null,tabTitle="Rexling client | rexling",onTabs={last="tabs"},onLatest={last="latest"},onCompose={last="compose"})
                             }
                             KeyboardBar(true,true,false,false,false,true,{},{},{},{},{},{last=it},
                                 onQuickActions={last="actions"},onKeyboard=null)

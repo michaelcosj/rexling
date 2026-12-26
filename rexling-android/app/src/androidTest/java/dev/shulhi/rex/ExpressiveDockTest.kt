@@ -39,8 +39,8 @@ class ExpressiveDockTest {
         var event=""
         ui.setContent {
             androidx.compose.runtime.CompositionLocalProvider(LocalMaterial3Expressive provides true) { RexTheme(dark,ThemeCatalog.defaults[if(dark) 0 else 1]) {
-                androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.widthIn(max=if(compact) 320.dp else 600.dp).fillMaxSize().background(androidx.compose.ui.graphics.Color(LocalTerminalPalette.current.background)),contentAlignment=androidx.compose.ui.Alignment.BottomCenter) { ExpressiveDock("Editor", "Session",2,1,false,false,{event="tabs"},{event="sidebar"},{event="previous"},
-                    {event="activity"},{event="keyboard"},onCompose={event="compose"}) {
+                androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.widthIn(max=if(compact) 320.dp else 600.dp).fillMaxSize().background(androidx.compose.ui.graphics.Color(LocalTerminalPalette.current.background)),contentAlignment=androidx.compose.ui.Alignment.BottomCenter) { ExpressiveDock("Editor", "Session",2,false,false,{event="tabs"},{event="sidebar"},{event="previous"},
+                    {event="keyboard"},onCompose={event="compose"}) {
                     ExpressivePanePill(listOf(BlockItem("a","fish"),BlockItem("b","nvim")),"b",mapOf("a" to ProgramIdentity.Terminal,"b" to ProgramIdentity.resolve(listOf("nvim"))),emptySet(),{},{})
                 }}
             } }
@@ -56,10 +56,7 @@ class ExpressiveDockTest {
             val layout=layouts.single()
             org.junit.Assert.assertTrue("$label (compact=$compact): box="+layout.size+" line="+layout.getLineBottom(0)+" right="+layout.getLineRight(0),layout.getLineBottom(0)<=layout.size.height+1 && !layout.isLineEllipsized(0))
         }
-        val pane=ui.onNodeWithContentDescription("nvim").assertIsSelected().fetchSemanticsNode().boundsInRoot
-        val eye=ui.onNodeWithContentDescription("Activity").fetchSemanticsNode().boundsInRoot
-        org.junit.Assert.assertTrue("Activity needs space after the selected pane",
-            eye.left-pane.right >= with(ui.density) { 6.dp.roundToPx() } - 1)
+        ui.onNodeWithContentDescription("Activity").assertDoesNotExist()
         ui.onRoot().captureToImage()
         captureExpressiveScreen("dock-$dark-"+if(compact) "Compact" else "Comfortable")
         tabs.performClick()
@@ -84,7 +81,7 @@ class ExpressiveDockTest {
                             AndroidView(factory = { android.view.View(it) }, modifier = Modifier.fillMaxSize(),
                                 update = { it.setBackgroundColor(backdrop.toArgb()) })
                         }
-                        ExpressiveDock("Editor", "Session", 1, 0, false, false, {}, {}, null, {}, {}, haze = haze) {}
+                        ExpressiveDock("Editor", "Session", 1, false, false, {}, {}, null, {}, haze = haze) {}
                     }
                 }
             }
@@ -111,7 +108,7 @@ class ExpressiveDockTest {
         ui.setContent {
             CompositionLocalProvider(LocalMaterial3Expressive provides true) {
                 RexTheme(false, ThemeCatalog.defaults[1]) {
-                    ExpressiveDock("Editor", "Session", 1, 0, menuOpen, false, { menuOpen = true }, {}, null, {}, {}) {
+                    ExpressiveDock("Editor", "Session", 1, menuOpen, false, { menuOpen = true }, {}, null, {}) {
                         ExpressivePanePill(listOf(BlockItem("a", "Shell"), BlockItem("b", "Editor")),
                             "a", emptyMap(), emptySet(), {}, {})
                     }
@@ -136,9 +133,12 @@ class ExpressiveDockTest {
         val badges=ActivityBadges(tabs=mapOf("editor" to 1),panes=mapOf("nvim" to 1))
         ui.setContent {
             RexTheme(false,ThemeCatalog.defaults[1]) {
-                ExpressiveDock(current,"Session",2,badges.outsideTab(current),false,false,{},{},null,{},{}) {
+                Box(Modifier.fillMaxSize()) {
+                ExpressiveTopActions(badges.outsideTab(current)>0,true,{},{},Modifier.align(Alignment.TopEnd))
+                Box(Modifier.align(Alignment.BottomCenter)) { ExpressiveDock(current,"Session",2,false,false,{},{},null,{}) {
                     val pane=if(current=="editor") "nvim" else "shell"
                     ExpressivePanePill(listOf(BlockItem(pane,pane)),pane,emptyMap(),emptySet(),{},{},badges.panes)
+                }}
                 }
             }
         }
@@ -146,7 +146,10 @@ class ExpressiveDockTest {
         ui.onNodeWithContentDescription("Activity").assertDoesNotExist()
         ui.runOnIdle {current="other"}
         ui.onNodeWithTag("Pane unread dot nvim",useUnmergedTree=true).assertDoesNotExist()
-        ui.onNodeWithContentDescription("Activity").assertIsDisplayed()
+        val eye=ui.onNodeWithContentDescription("Activity").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val menu=ui.onNodeWithContentDescription("Terminal menu").getUnclippedBoundsInRoot()
+        assertEquals(menu.top,eye.top)
+        org.junit.Assert.assertTrue(menu.left-eye.right in 1.dp..3.dp)
     }
 
     @Test fun workingPaneReplacesItsSelectionFill() {
@@ -198,7 +201,7 @@ class ExpressiveDockTest {
         ui.setContent {
             CompositionLocalProvider(LocalMaterial3Expressive provides true) {
                 RexTheme(false, ThemeCatalog.defaults[1]) {
-                    ExpressiveDock("Editor", "Session", 3, 0, false, working, {}, {}, null, {}, {}) {}
+                    ExpressiveDock("Editor", "Session", 3, false, working, {}, {}, null, {}) {}
                 }
             }
         }

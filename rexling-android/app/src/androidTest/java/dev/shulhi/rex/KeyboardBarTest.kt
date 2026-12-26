@@ -258,7 +258,7 @@ class KeyboardBarTest {
             CompositionLocalProvider(LocalMaterial3Expressive provides true, LocalConfiguration provides configuration) {
                 val open=WindowInsets(bottom=320)
                 Column(Modifier.width(320.dp).background(Color.Magenta).testTag("Typing rows")) {
-                    TypingControls(false,{}, {},true,null)
+                    TypingControls({},true,null)
                     KeyboardToolbarTheme(true,ime=open,source=open,target=open,navigation=WindowInsets(bottom=24)) {
                         KeyboardBar(true,true,false,false,false,true,{},{},{},{},{},{},onKeyboard=null)
                     }

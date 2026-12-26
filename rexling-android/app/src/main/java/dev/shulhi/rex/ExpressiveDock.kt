@@ -93,9 +93,23 @@ private val ColorScheme.dockHighlight: Color
     }
 }
 
-@Composable internal fun ExpressiveDock(tabTitle: String, session: String, tabs: Int, attention: Int, menuOpen: Boolean,
+@Composable internal fun ExpressiveTopActions(showEye: Boolean, showMenu: Boolean,
+    onActivity: () -> Unit, onMenu: () -> Unit, modifier: Modifier=Modifier) {
+    if(!showEye && !showMenu) return
+    val colors=MaterialTheme.colorScheme
+    Row(modifier.shadow(3.dp,CircleShape),horizontalArrangement=Arrangement.spacedBy(2.dp)) {
+        if(showEye) ExpressiveIcon(ChromeIcon.EYE,"Activity",onActivity,Modifier.size(44.dp),
+            fill=colors.secondaryContainer,ink=colors.onSecondaryContainer,iconSize=22.dp,
+            shape=if(showMenu) RoundedCornerShape(22.dp,7.dp,7.dp,22.dp) else CircleShape)
+        if(showMenu) ExpressiveIcon(ChromeIcon.MORE,"Terminal menu",onMenu,Modifier.size(44.dp),
+            fill=colors.surfaceContainerLowest,iconSize=22.dp,
+            shape=if(showEye) RoundedCornerShape(7.dp,22.dp,22.dp,7.dp) else CircleShape)
+    }
+}
+
+@Composable internal fun ExpressiveDock(tabTitle: String, session: String, tabs: Int, menuOpen: Boolean,
     anotherTabWorking: Boolean, onTabs: ()->Unit, onSessions: ()->Unit, onPrevious: (()->Unit)?,
-    onActivity: ()->Unit, onKeyboard: ()->Unit, wide: Boolean=false, haze: HazeState?=null, onLatest: (() -> Unit)?=null, onCompose: (() -> Unit)?=null, panes: @Composable ()->Unit) {
+    onKeyboard: ()->Unit, wide: Boolean=false, haze: HazeState?=null, onLatest: (() -> Unit)?=null, onCompose: (() -> Unit)?=null, panes: @Composable ()->Unit) {
     val colors=MaterialTheme.colorScheme
     Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(start=12.dp,end=12.dp,bottom=8.dp),
         verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
@@ -105,8 +119,7 @@ private val ColorScheme.dockHighlight: Color
                 else Modifier.chromeBlur(haze, colors.dockFill, opacity = .68f, radius = 18.dp, desaturate = false))
             .border(1.dp,colors.outlineVariant,CircleShape).padding(3.dp)) {
             val narrow = maxWidth < 260.dp
-            val eyeGap = 6.dp
-            val paneLimit=(maxWidth-96.dp-if(attention>0) 44.dp + eyeGap else 0.dp).coerceAtLeast(0.dp)
+            val paneLimit=(maxWidth-96.dp).coerceAtLeast(0.dp)
             Row(Modifier.fillMaxSize(),verticalAlignment=Alignment.CenterVertically) {
                 Row(Modifier.weight(1f).height(44.dp).clip(CircleShape)
                     .background(if(menuOpen) colors.dockHighlight else Color.Transparent)
@@ -135,11 +148,7 @@ private val ColorScheme.dockHighlight: Color
                     }
                 }
                 Box(Modifier.widthIn(max=paneLimit)) { panes() }
-                if(attention>0) {
-                    Spacer(Modifier.width(eyeGap))
-                    ExpressiveIcon(ChromeIcon.EYE,"Activity",onActivity,Modifier.size(44.dp),
-                        fill=colors.secondaryContainer,ink=colors.onSecondaryContainer,shape=CircleShape)
-                }
+
             }
         }
         if(wide) Spacer(Modifier.weight(1f))
@@ -153,8 +162,7 @@ private val ColorScheme.dockHighlight: Color
     }
 }
 
-@Composable internal fun TypingControls(showActivityEye: Boolean, onActivity: ()->Unit,
-    onKeyboard: ()->Unit, ready: Boolean, onPaste: (() -> Unit)?, tabTitle: String="",
+@Composable internal fun TypingControls(onKeyboard: ()->Unit, ready: Boolean, onPaste: (() -> Unit)?, tabTitle: String="",
     program: ProgramIdentity=ProgramIdentity.Terminal, onTabs: ()->Unit={}, onLatest: (() -> Unit)?=null, onCompose: (() -> Unit)?=null, panes: @Composable () -> Unit = {}) {
     val colors=MaterialTheme.colorScheme
     Row(Modifier.fillMaxWidth().padding(horizontal=12.dp).padding(bottom=8.dp),
@@ -172,19 +180,14 @@ private val ColorScheme.dockHighlight: Color
             }
             Box(Modifier.widthIn(max=132.dp)) { panes() }
         }
-        if(showActivityEye) {
-            ExpressiveIcon(ChromeIcon.EYE,"Activity",onActivity,Modifier.size(50.dp,44.dp),
-                colors.secondaryContainer,colors.onSecondaryContainer,shape=RoundedCornerShape(22.dp,7.dp,7.dp,22.dp))
-            Spacer(Modifier.width(2.dp))
-        }
         if(onLatest!=null) {
             ExpressiveIcon(ChromeIcon.CHEVRONS_DOWN,"Scroll to latest",onLatest,Modifier.size(50.dp,44.dp),
-                fill=colors.surfaceContainer,shape=if(showActivityEye) RoundedCornerShape(7.dp) else RoundedCornerShape(22.dp,7.dp,7.dp,22.dp))
+                fill=colors.surfaceContainer,shape=RoundedCornerShape(22.dp,7.dp,7.dp,22.dp))
             Spacer(Modifier.width(2.dp))
         }
         ExpressiveIcon(ChromeIcon.HIDE_KEYBOARD,"Hide keyboard",onKeyboard,Modifier.size(50.dp,44.dp)
             .then(if(ready && onCompose!=null) Modifier.upwardFlick("keyboard","Compose",onCompose) else Modifier),
             fill=colors.surfaceContainer,enabled=ready,onHold=onPaste,
-            shape=if(showActivityEye || onLatest!=null) RoundedCornerShape(7.dp,22.dp,22.dp,7.dp) else CircleShape)
+            shape=if(onLatest!=null) RoundedCornerShape(7.dp,22.dp,22.dp,7.dp) else CircleShape)
     }
 }

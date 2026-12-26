@@ -916,13 +916,12 @@ private val settingsSections=SettingsCategory.entries.map {category->
                 Column {
                     if(!showKeys) {
                         ExpressiveDock(tabTitle,sessionLabel ?: displayedSession,windows.size,
-                            outsideTabActivity,
                             expressiveTabs,windows.any { it.id!=activeWindowId && it.blocks.any { block->block.id in state.workingBlocks } },
                             onTabs={expressiveTabs=!expressiveTabs},onSessions={expressiveTabs=false;sidebarOpen=true},
-                            onPrevious=switchWorkspace,onActivity={model.showActivity(true)},onKeyboard=::toggleKeyboard,wide=unfoldedFullScreen,haze=dockHaze,onLatest=groupedLatest,onCompose=keyboardCompose,panes=paneIndicators)
+                            onPrevious=switchWorkspace,onKeyboard=::toggleKeyboard,wide=unfoldedFullScreen,haze=dockHaze,onLatest=groupedLatest,onCompose=keyboardCompose,panes=paneIndicators)
                     } else {
                         if(expressive) {
-                            TypingControls(outsideTabActivity>0,{model.showActivity(true)},::toggleKeyboard,ready,
+                            TypingControls(::toggleKeyboard,ready,
                                 onPaste=if(controlled) ({pasteClipboard()}) else null, tabTitle=tabTitle,
                                 program=state.programs[chosen] ?: ProgramIdentity.Terminal,
                                 onTabs={keyboard?.hide();expressiveTabs=true},onLatest=groupedLatest,onCompose=keyboardCompose) {
@@ -1151,16 +1150,14 @@ private val settingsSections=SettingsCategory.entries.map {category->
             }
             if(panelShown && !floatingControls) workspaceControls()
             }
-            if (floatingControls && !keyboardShown && !keyboardVisible && composer==null && keyboardPopupBackdrop.visiblePanels==0) {
-                ExpressiveIcon(
-                    ChromeIcon.MORE, "Terminal menu", { pushDrawer(WorkspaceDrawer.ACTIONS) },
-                    modifier = Modifier.align(Alignment.TopEnd)
-                        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))
-                        .padding(top = 4.dp, end = 12.dp)
-                        .size(44.dp).shadow(3.dp, CircleShape),
-                    shape = CircleShape, fill = MaterialTheme.colorScheme.surfaceContainerLowest, iconSize = 22.dp,
-                )
-            }
+            if (floatingControls) ExpressiveTopActions(
+                showEye=outsideTabActivity>0,
+                showMenu=!keyboardShown && !keyboardVisible && composer==null && keyboardPopupBackdrop.visiblePanels==0,
+                onActivity={model.showActivity(true)},onMenu={pushDrawer(WorkspaceDrawer.ACTIONS)},
+                modifier=Modifier.align(Alignment.TopEnd)
+                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))
+                    .padding(top=4.dp,end=12.dp),
+            )
             if (floatingControls) Box(Modifier.align(Alignment.BottomCenter)) { workspaceControls() }
 
         }

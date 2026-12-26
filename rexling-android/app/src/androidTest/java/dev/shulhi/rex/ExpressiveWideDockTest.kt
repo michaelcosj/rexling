@@ -39,7 +39,7 @@ class ExpressiveWideDockTest {
                                 onFocus={id,_->focus=id},onView={focusedView=it;it.screen=frame},onImage={_,_->false},onPaste={false},imeEnterSubmits=false,
                                 keyboardChrome={0},extendsUnderNavigation=true,hazeState=remember {HazeState()},captureBackdrop=false,
                                 splits=listOf(PaneSplitLine("split",true,.5f,0f,0f,1f,1f,"left","right")))
-                            ExpressiveDock("Editor", "Development",3,0,false,false,{},{},null,{},{},wide=true) {
+                            ExpressiveDock("Editor", "Development",3,false,false,{},{},null,{},wide=true) {
                                 ExpressivePanePill(blocks,focus,programs,emptySet(),{focus=it},{})
                             }
                         }
