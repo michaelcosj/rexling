@@ -265,7 +265,7 @@ internal class PaneSwipeBackdrop(val side: TabBarPosition) {
             }
         }
         }
-        if(blocks.size>1) {
+        if(blocks.size>1 && !LocalMaterial3Expressive.current) {
             val indicatorControl=Modifier.draggable(
                 state=rememberDraggableState {if(dragging && !settling) drag+=it},
                 orientation=Orientation.Horizontal,enabled=!settling,

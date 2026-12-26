@@ -473,7 +473,8 @@ private val settingsSections=SettingsCategory.entries.map {category->
     val multiplePanes=model.paneLayouts[paneOrientation]==true
     val hasHinge=remember(context) {context.packageManager.hasSystemFeature(PackageManager.FEATURE_SENSOR_HINGE_ANGLE)}
     val allowFloatingOverlay=unfoldedFullScreen && hasHinge
-    val tabLayout=model.tabLayout(tabWidth.first)
+    val expressive=LocalMaterial3Expressive.current
+    val tabLayout=if(expressive) TabBarLayout() else model.tabLayout(tabWidth.first)
     val compactSidebar=tabLayout.side && tabWidth.first!=TabWidthClass.WIDE
     var sidebarOpen by rememberSaveable(tabWidth.first,tabLayout.position,tabLayout.style) {
         mutableStateOf(compactSidebar && tabLayout.style==TabRailStyle.TITLES)
@@ -508,7 +509,7 @@ private val settingsSections=SettingsCategory.entries.map {category->
     val toolbarHeight=remember(keyboardDensity) {intArrayOf(with(keyboardDensity) {1.dp.roundToPx()+45.dp.roundToPx()})}
     val blocks=window?.blocks ?: if(state.phase=="preview") listOf(BlockItem("preview","Terminal")) else emptyList()
     val compactHeaderMode=model.compactHeaderMode
-    val keyboardHeader=compactHeaderMode!=CompactHeaderMode.NEVER && blocks.isNotEmpty()
+    val keyboardHeader=!expressive && compactHeaderMode!=CompactHeaderMode.NEVER && blocks.isNotEmpty()
     // The header is measured before the weighted workspace in the same layout pass.
     val headerHeightSaved=remember {intArrayOf(0)}
     val currentHeaderSavings: ()->Int={if(keyboardHeader) headerHeightSaved[0] else 0}
@@ -865,7 +866,7 @@ private val settingsSections=SettingsCategory.entries.map {category->
             }
         } else Column(Modifier.fillMaxSize().windowInsetsPadding(contentInsets).imePadding()
             .then(if(panelShown) Modifier else Modifier.windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom)))) {
-            SessionHeader(sessionStrip,currentSessionKey,state.connected,model.sessionTargets.isNotEmpty(),
+            if(!expressive || !panelShown) SessionHeader(sessionStrip,currentSessionKey,state.connected,model.sessionTargets.isNotEmpty(),
                 blocks.map {state.programs[it.id] ?: ProgramIdentity.Loading},blocks.indexOfFirst {it.id==chosen}.coerceAtLeast(0),null,model::selectSessionTarget,model::jumpLastSession,
                 serverIcons=model.sessionTargets.associate {it.key to it.server.icon}+(currentSessionKey to model.activeServer.icon),
                 offlineSessions=model.sessionTargets.filter {it.server.id in offlineHosts}.map {it.key}.toSet()
@@ -1055,7 +1056,16 @@ private val settingsSections=SettingsCategory.entries.map {category->
 
             }
             if(panelShown) {
-                WorkspaceBottomBar(model,client,state,windows,activeWindowId,displayedSession,
+                if(expressive && !keyboardShown && composer==null) {
+                    ExpressiveDock(paneTitle,listOfNotNull(sessionLabel,state.directories[chosen]?.trimEnd('/')?.substringAfterLast('/'))
+                        .filter {it.isNotBlank()}.joinToString(" · "),windows.size,
+                        model.activitySources.sumOf {ActivityCatalog.records(it,ActivityFilter.ATTENTION).size},
+                        onTabs={sidebarOpen=true},onSidebar={sidebarOpen=true},onPrevious=switchWorkspace,
+                        onNext={if(blocks.isNotEmpty()) openPane(blocks[(blocks.indexOfFirst {it.id==chosen}+1)%blocks.size].id)},
+                        onActivity={model.showActivity(true)},onSettings=::openSettings,onKeyboard=::toggleKeyboard) {
+                        ExpressivePanePill(blocks,chosen,state.programs,state.workingBlocks,::openPane) {pushDrawer(WorkspaceDrawer.PANES)}
+                    }
+                } else WorkspaceBottomBar(model,client,state,windows,activeWindowId,displayedSession,
                     tabLayout.side,extendUnderNav,changingSession,!workspaceBackdrop,activityBadges.tabs,
                     controlled,ready,keyboardVisible,keyTarget,toolbarHeight,
                     onCloseTab={closeTarget=closeTabTarget(it)},onPaste=::pasteClipboard,onKeyboard=::toggleKeyboard,

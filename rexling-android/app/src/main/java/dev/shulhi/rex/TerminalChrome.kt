@@ -976,7 +976,7 @@ internal val activityButtonDiameter=41.dp
                                 ToolbarKey.QUICK_ACTIONS->DockKey(if(composer!=null) "Save draft" else item.label,
                                     enabled && onQuickActions!=null,active=composer!=null,
                                     modifier=Modifier.weight(1f).then(if(enabled && terminalKeys && onCompose!=null)
-                                        Modifier.composeFlick(inputKey,onCompose) else Modifier),
+                                        Modifier.upwardFlick(inputKey,"Compose",onCompose) else Modifier),
                                     icon=item.icon,readable=readable) {onQuickActions?.invoke()}
                                 ToolbarKey.PASTE->DockKey("paste",controlled && onPaste!=null,description="Paste",modifier=Modifier.weight(1f),icon=ChromeIcon.PASTE,readable=readable) {onPaste?.invoke()}
                                 ToolbarKey.ENTER->DockKey(enterAction.label,controlled && (composer==null || composer.hasContent),modifier=Modifier.weight(1f),icon=enterAction.icon,readable=readable) {
@@ -1006,10 +1006,10 @@ internal val activityButtonDiameter=41.dp
     }
 }
 
-@Composable private fun Modifier.composeFlick(inputKey: String,onCompose: ()->Unit): Modifier {
+@Composable internal fun Modifier.upwardFlick(inputKey: String,label: String,onCompose: ()->Unit): Modifier {
     val latest by rememberUpdatedState(onCompose)
     return semantics {
-        customActions=listOf(CustomAccessibilityAction("Compose") {latest();true})
+        customActions=listOf(CustomAccessibilityAction(label) {latest();true})
     }.pointerInput(inputKey) {
         awaitEachGesture {
             val down=awaitFirstDown(requireUnconsumed=false)
