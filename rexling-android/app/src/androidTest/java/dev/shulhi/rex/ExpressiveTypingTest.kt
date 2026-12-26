@@ -48,6 +48,33 @@ class ExpressiveTypingTest {
         ui.onNodeWithContentDescription("Enter").assertIsDisplayed().performClick()
         ui.runOnIdle {assertEquals("enter",last)}
     }
+    @Test fun controlsReverseAnInterruptedKeyboardTransition() {
+        var typing by mutableStateOf(false)
+        val mounted = mutableSetOf<Boolean>()
+        ui.setContent {
+            CompositionLocalProvider(LocalMaterial3Expressive provides true) {
+                RexTheme(false, ThemeCatalog.defaults[1]) {
+                    ExpressiveKeyboardTransition(typing) { keys ->
+                        DisposableEffect(keys) { mounted.add(keys); onDispose { mounted.remove(keys) } }
+                        androidx.compose.material3.Text(if (keys) "Key row" else "Session bar")
+                    }
+                }
+            }
+        }
+        ui.mainClock.autoAdvance = false
+        ui.runOnIdle { assertEquals(setOf(false), mounted); typing = true }
+        ui.mainClock.advanceTimeBy(64)
+        ui.runOnIdle {
+            assertEquals(if (android.animation.ValueAnimator.areAnimatorsEnabled()) setOf(false, true) else setOf(true), mounted)
+            typing = false
+        }
+        ui.mainClock.advanceTimeBy(1200)
+        ui.runOnIdle { assertEquals(setOf(false), mounted); typing = true }
+        ui.mainClock.advanceTimeBy(1200)
+        ui.runOnIdle { assertEquals(setOf(true), mounted) }
+        ui.onNodeWithText("Key row").assertIsDisplayed()
+    }
+
     @Test fun lightTyping()=check(false)
     @Test fun darkTyping()=check(true)
 }

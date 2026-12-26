@@ -103,6 +103,12 @@ internal fun reorderRowActions(ids: List<String>,id: String,onMove: ((String,Str
     }
 }
 
+internal fun WindowItem.expressiveTabTitle(focus: Int, number: Int, state: AppState): String {
+    val block = blocks.getOrNull(focus)
+    val program = state.programs[block?.id] ?: ProgramIdentity.Terminal
+    return program.tabTitle(label, block?.label.orEmpty(), number, state.titles[block?.id].orEmpty())
+}
+
 @Composable internal fun ExpressiveTabs(windows: List<WindowItem>,selected: String,state: AppState,
     paneIndex: (WindowItem)->Int,onSelect: (String)->Unit,onNew: ()->Unit,onSidebar: ()->Unit,
     onDismiss: ()->Unit,onRename: (WindowItem)->Unit,onClose: (WindowItem)->Unit,onMove: ((String,String?)->Boolean)?=null) {
@@ -111,10 +117,8 @@ internal fun reorderRowActions(ids: List<String>,id: String,onMove: ((String,Str
         LazyColumn(Modifier.weight(1f,fill=false)) {
             itemsIndexed(windows,key={_,w->w.id}) {i,w->
                 val focus=paneIndex(w)
-                val block=w.blocks.getOrNull(focus)
                 val programs=w.blocks.map { state.programs[it.id] ?: ProgramIdentity.Terminal }
-                val title=(programs.getOrNull(focus) ?: ProgramIdentity.Terminal)
-                    .tabTitle(w.label,block?.label.orEmpty(),i+1,state.titles[block?.id].orEmpty())
+                val title=w.expressiveTabTitle(focus,i+1,state)
                 WorkspaceMenuRow(title,w.id==selected,revealed==w.id,{revealed=if(it) w.id else null},
                     {onSelect(w.id);onDismiss()},listOf(
                         SwitcherRowAction("Rename tab",ChromeIcon.EDIT){onRename(w)},

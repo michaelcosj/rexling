@@ -65,12 +65,18 @@ private val ColorScheme.dockHighlight: Color
     Row(Modifier.horizontalScroll(rememberScrollState())) {
         for (block in blocks) {
             val active = block.id == selected
+            val busy = block.id in working
             Box(Modifier.size(46.dp,44.dp).clip(CircleShape)
-                .background(if(active) colors.dockHighlight else Color.Transparent)
+                .background(if(active && !busy) colors.dockHighlight else Color.Transparent)
                 .combinedClickable(role=Role.Button, onLongClickLabel="Pane list", onLongClick=onList, onClick={onPane(block.id)})
-                .semantics { contentDescription=block.label.ifBlank { "Pane" }; this.selected=active },
+                .semantics {
+                    contentDescription = block.label.ifBlank { "Pane" }
+                    this.selected = active
+                    if (busy) stateDescription = "Working"
+                },
                 contentAlignment=Alignment.Center) {
-                if(block.id in working) WorkingTile(Modifier.size(36.dp),colors.surfaceContainerHighest)
+                if (busy) WorkingTile(Modifier.size(44.dp),
+                    if (active && colors.surface.luminance() < .5f) colors.dockHighlight else colors.surfaceContainerHighest)
                 ProgramIcon(programs[block.id] ?: ProgramIdentity.Terminal, Modifier.size(21.dp),
                     if(active) colors.onSurface else colors.secondary)
             }
@@ -78,7 +84,7 @@ private val ColorScheme.dockHighlight: Color
     }
 }
 
-@Composable internal fun ExpressiveDock(session: String, tabs: Int, attention: Int, menuOpen: Boolean,
+@Composable internal fun ExpressiveDock(tabTitle: String, session: String, tabs: Int, attention: Int, menuOpen: Boolean,
     anotherTabWorking: Boolean, onTabs: ()->Unit, onSessions: ()->Unit, onPrevious: (()->Unit)?,
     onActivity: ()->Unit, onKeyboard: ()->Unit, wide: Boolean=false, haze: HazeState?=null, panes: @Composable ()->Unit) {
     val colors=MaterialTheme.colorScheme
@@ -110,7 +116,13 @@ private val ColorScheme.dockHighlight: Color
                         Text(tabs.toString(), color = colors.onSurfaceVariant,
                             style = ExpressiveType.count.copy(fontWeight = FontWeight.Medium), maxLines = 1)
                     }
-                    Text(session,color=colors.onSurface,style=ExpressiveType.group,maxLines=1,overflow=TextOverflow.Ellipsis)
+                    Column(verticalArrangement = Arrangement.Center) {
+                        Text(tabTitle, color = colors.onSurface, style = ExpressiveType.group,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (session.isNotBlank()) Text(session, color = colors.secondary,
+                            style = ExpressiveType.detail.copy(fontSize = 12.sp, lineHeight = 16.sp),
+                            maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
                 }
                 Box(Modifier.widthIn(max=paneLimit)) { panes() }
                 if(attention>0) ExpressiveIcon(ChromeIcon.EYE,"Activity",onActivity,Modifier.size(44.dp),

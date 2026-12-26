@@ -884,7 +884,7 @@ private val settingsSections=SettingsCategory.entries.map {category->
     val liquidSource=if(captureLiquidBackdrop && LocalGlassEffects.current && !LocalThemeTransition.current)
         windowLiquidBackdrop?.source() ?: Modifier else Modifier
     val floatingControls = expressive && panelShown
-    val dockHaze = if (floatingControls && !keyboardShown && composer == null && model.glassEffects) remember { HazeState() } else null
+    val dockHaze = if (floatingControls && model.glassEffects) remember { HazeState() } else null
     val wideSidebar=expressive && unfoldedFullScreen
     BackHandler(enabled=wideSidebar && sidebarOpen) {sidebarOpen=false}
     SidebarWorkspace(sidebarSide,sidebarDrawerVisible && !expressive,{sidebarOpen=false},drawer=tabRail,backdropSource=liquidSource) {
@@ -895,10 +895,12 @@ private val settingsSections=SettingsCategory.entries.map {category->
         color=MaterialTheme.colorScheme.background) {
         // The workspace leaves the navigation inset to the lowest element. imePadding consumes
         // the keyboard first so that element's navigation padding shrinks when the keyboard opens.
-            val workspaceControls: @Composable () -> Unit = { Box(Modifier.fillMaxWidth()) {
+            val controlRow: @Composable (Boolean) -> Unit = { showKeys -> Box(Modifier.fillMaxWidth()) {
                 Column {
-                    if(expressive && !keyboardShown && composer==null) {
-                        ExpressiveDock(sessionLabel ?: displayedSession,windows.size,
+                    if(!showKeys) {
+                        val tabTitle = window?.expressiveTabTitle(client.tabPaneIndex(window),
+                            windows.indexOfFirst { it.id == activeWindowId } + 1, state).orEmpty()
+                        ExpressiveDock(tabTitle,sessionLabel ?: displayedSession,windows.size,
                             model.activitySources.filter { it.connected }.sumOf {ActivityCatalog.records(it,ActivityFilter.ATTENTION).size},
                             expressiveTabs,windows.any { it.id!=activeWindowId && it.blocks.any { block->block.id in state.workingBlocks } },
                             onTabs={expressiveTabs=!expressiveTabs},onSessions={expressiveTabs=false;sidebarOpen=true},
@@ -921,6 +923,10 @@ private val settingsSections=SettingsCategory.entries.map {category->
                     }
                 }
             } }
+            val workspaceControls: @Composable () -> Unit = {
+                if (expressive) ExpressiveKeyboardTransition(keyboardShown || composer != null, controlRow)
+                else controlRow(true)
+            }
         if(model.servers.isEmpty()) {
             Box(Modifier.fillMaxSize().imePadding()) {
                 EmptyServerContent(onAdd={pushDrawer(WorkspaceDrawer.ADD_SERVER)},
@@ -1491,7 +1497,7 @@ private val settingsSections=SettingsCategory.entries.map {category->
                 val block=window.blocks.getOrNull(client.tabPaneIndex(window))
                 block!=null && state.programs[block.id]?.pending==false
             },onNewTab=client::createTab,onSwitchWorkspace=onSwitchWorkspace,actions=actions)
-        Box(Modifier.fillMaxWidth().then(if(model.toolbarWithKeyboardOnly && composer==null)
+        Box(Modifier.fillMaxWidth().then(if(!LocalMaterial3Expressive.current && model.toolbarWithKeyboardOnly && composer==null)
             Modifier.keyboardRevealed(WindowInsets.ime,WindowInsets.navigationBars) {toolbarHeight[0]=it} else Modifier)) {
             KeyboardToolbarTheme(model.toolbarSystemColors && !LocalMaterial3Expressive.current,coverNavigation=toolbarCoversNavigation) {
                 KeyboardBar(controlled,ready,client.controlModifier,client.altModifier,client.shiftModifier,keyboardVisible,

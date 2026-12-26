@@ -7,6 +7,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.graphics.toPixelMap
@@ -38,7 +39,7 @@ class ExpressiveDockTest {
         var event=""
         ui.setContent {
             androidx.compose.runtime.CompositionLocalProvider(LocalMaterial3Expressive provides true) { RexTheme(dark,ThemeCatalog.defaults[if(dark) 0 else 1]) {
-                androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.widthIn(max=if(compact) 320.dp else 600.dp).fillMaxSize().background(androidx.compose.ui.graphics.Color(LocalTerminalPalette.current.background)),contentAlignment=androidx.compose.ui.Alignment.BottomCenter) { ExpressiveDock("Session",2,1,false,false,{event="tabs"},{event="sidebar"},{event="previous"},
+                androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.widthIn(max=if(compact) 320.dp else 600.dp).fillMaxSize().background(androidx.compose.ui.graphics.Color(LocalTerminalPalette.current.background)),contentAlignment=androidx.compose.ui.Alignment.BottomCenter) { ExpressiveDock("Editor", "Session",2,1,false,false,{event="tabs"},{event="sidebar"},{event="previous"},
                     {event="activity"},{event="keyboard"}) {
                     ExpressivePanePill(listOf(BlockItem("a","fish"),BlockItem("b","nvim")),"a",mapOf("a" to ProgramIdentity.Terminal,"b" to ProgramIdentity.resolve(listOf("nvim"))),emptySet(),{},{})
                 }}
@@ -47,7 +48,7 @@ class ExpressiveDockTest {
         val tabs=ui.onNodeWithContentDescription("Tabs, 2")
         ui.waitForIdle()
         tabs.assertIsDisplayed()
-        for (label in listOf("Session")) {
+        for (label in listOf("Editor", "Session")) {
             val layouts=mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
             ui.onNodeWithText(label,useUnmergedTree=true).performSemanticsAction(
                 androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult
@@ -77,7 +78,7 @@ class ExpressiveDockTest {
                             AndroidView(factory = { android.view.View(it) }, modifier = Modifier.fillMaxSize(),
                                 update = { it.setBackgroundColor(backdrop.toArgb()) })
                         }
-                        ExpressiveDock("Session", 1, 0, false, false, {}, {}, null, {}, {}, haze = haze) {}
+                        ExpressiveDock("Editor", "Session", 1, 0, false, false, {}, {}, null, {}, {}, haze = haze) {}
                     }
                 }
             }
@@ -104,7 +105,7 @@ class ExpressiveDockTest {
         ui.setContent {
             CompositionLocalProvider(LocalMaterial3Expressive provides true) {
                 RexTheme(false, ThemeCatalog.defaults[1]) {
-                    ExpressiveDock("Session", 1, 0, menuOpen, false, { menuOpen = true }, {}, null, {}, {}) {
+                    ExpressiveDock("Editor", "Session", 1, 0, menuOpen, false, { menuOpen = true }, {}, null, {}, {}) {
                         ExpressivePanePill(listOf(BlockItem("a", "Shell"), BlockItem("b", "Editor")),
                             "a", emptyMap(), emptySet(), {}, {})
                     }
@@ -121,12 +122,56 @@ class ExpressiveDockTest {
         assertEquals(expressiveLight.surfaceVariant.toArgb(), fill("Tabs, 1"))
     }
 
+    @Test fun workingPaneReplacesItsSelectionFill() {
+        var working by mutableStateOf(emptySet<String>())
+        ui.setContent {
+            CompositionLocalProvider(LocalMaterial3Expressive provides true) {
+                RexTheme(false, ThemeCatalog.defaults[1]) {
+                    Box(Modifier.background(Color.White)) {
+                        ExpressivePanePill(listOf(BlockItem("a", "Shell"), BlockItem("b", "Editor")), "a",
+                            emptyMap(), working, {}, {})
+                    }
+                }
+            }
+        }
+        val pane = ui.onNodeWithContentDescription("Shell")
+        fun count(color: Color): Int {
+            val pixels = pane.captureToImage().toPixelMap()
+            var total = 0
+            for (y in 0 until pixels.height) for (x in 0 until pixels.width)
+                if (pixels[x,y].toArgb() == color.toArgb()) total++
+            return total
+        }
+        val idleArea = count(expressiveLight.surfaceVariant)
+        org.junit.Assert.assertTrue(idleArea > 0)
+        ui.mainClock.autoAdvance = false
+        ui.runOnIdle { working = setOf("a") }
+        ui.mainClock.advanceTimeBy(160)
+        pane.assertIsSelected().assert(SemanticsMatcher.expectValue(androidx.compose.ui.semantics.SemanticsProperties.StateDescription, "Working"))
+        assertEquals(0, count(expressiveLight.surfaceVariant))
+        org.junit.Assert.assertTrue("Working shape should occupy most of the selected tile",
+            count(expressiveLight.surfaceContainerHighest) > idleArea / 2)
+        val initial = pane.captureToImage().asAndroidBitmap()
+        ui.mainClock.advanceTimeBy(240)
+        val later = pane.captureToImage().asAndroidBitmap()
+        assertEquals(!android.animation.ValueAnimator.areAnimatorsEnabled(), initial.sameAs(later))
+        val instrumentation = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation()
+        if (androidx.test.platform.app.InstrumentationRegistry.getArguments().getString("capturePaneMotion") == "true") {
+            repeat(16) { frame ->
+                ui.mainClock.advanceTimeBy(70)
+                java.io.File(instrumentation.targetContext.cacheDir, "working-pane-$frame.png").outputStream().use {
+                    pane.captureToImage().asAndroidBitmap().compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
+                }
+            }
+        }
+    }
+
     @Test fun workingTabCountMorphsAroundAStationaryNumber() {
         var working by mutableStateOf(false)
         ui.setContent {
             CompositionLocalProvider(LocalMaterial3Expressive provides true) {
                 RexTheme(false, ThemeCatalog.defaults[1]) {
-                    ExpressiveDock("Session", 3, 0, false, working, {}, {}, null, {}, {}) {}
+                    ExpressiveDock("Editor", "Session", 3, 0, false, working, {}, {}, null, {}, {}) {}
                 }
             }
         }
