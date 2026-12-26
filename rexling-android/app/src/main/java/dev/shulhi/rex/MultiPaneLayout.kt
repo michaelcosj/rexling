@@ -422,19 +422,20 @@ internal fun MultiPaneLayout(
                         modifier=otherOwnerNoticePosition({0},if(toolbarVisible) 44.dp else 0.dp)
                             .testTag("Takeover notice ${pane.id}"),hazeState=paneHaze,compact=true,backdrop=controlBackdrop)
                 }
+                val latestInset = if (expressive && touchesBottom) bottomChrome else 0.dp
                 if(!active) {
                     if(paneWaiting) {
                         val label=Modifier.align(Alignment.Center).background(scheme.surface).padding(6.dp)
                         if(paneFrame==null) OpeningTerminalLabel(scheme.onSurfaceVariant,label,mirrored=true)
                         else Text("Reconnecting…",label,color=scheme.onSurfaceVariant,style=ChromeType.detail)
                     } else if(showScrollToLatest) {
-                        ScrollToLatestButton(paneHaze,Modifier.align(Alignment.BottomEnd).padding(8.dp),
+                        ScrollToLatestButton(paneHaze,Modifier.align(Alignment.BottomEnd).padding(8.dp).padding(bottom=latestInset),
                             backdrop=controlBackdrop,
                             onClick={client.scrollMirror(session,window,pane.id,0,bottom=true)})
                     }
                 } else {
                     if(showScrollToLatest) {
-                        ScrollToLatestButton(paneHaze,Modifier.align(Alignment.BottomEnd).padding(8.dp),
+                        ScrollToLatestButton(paneHaze,Modifier.align(Alignment.BottomEnd).padding(8.dp).padding(bottom=latestInset),
                             launchDestination=true,backdrop=controlBackdrop,onClick=client::scrollToBottom)
                     } else if(paneFrame==null && (!live || display?.hasScreen!=true)) {
                         OpeningTerminalLabel(scheme.onSurfaceVariant,Modifier.align(Alignment.Center))

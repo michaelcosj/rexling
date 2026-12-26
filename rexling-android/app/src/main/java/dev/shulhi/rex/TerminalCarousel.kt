@@ -311,14 +311,15 @@ internal class PaneSwipeBackdrop(val side: TabBarPosition) {
             val hasRoomBesideIndicator=maxWidth>=programIndicatorWidth(blocks.size)+(scrollToLatestHitSize+edge*2)*2
             val alignWithIndicator=showProgramIndicator && hasRoomBesideIndicator && bottomControlsInset==0.dp
             val indicatorClearance=if(showProgramIndicator && !hasRoomBesideIndicator) 24.dp else 0.dp
-            val latestBottomInset=if(alignWithIndicator) 0.dp else edge+maxOf(bottomControlsInset,indicatorClearance)
+            val latestBottomInset=if(expressive) edge+maxOf(chromeClearance,bottomControlsInset)
+                else if(alignWithIndicator) 0.dp else edge+maxOf(bottomControlsInset,indicatorClearance)
             val indicatorSlack=paneIndicatorStripHeight-programIndicatorHeight
             val indicatorBottomInset=programIndicatorLift+if(keyboardOpen) indicatorSlack else indicatorSlack/2
             val latestGlassInset=(scrollToLatestHitSize-scrollToLatestGlassSize)/2
             // Align the glass edges while keeping the full button target inside the viewport.
             val latestOffset=if(alignWithIndicator) latestGlassInset-indicatorBottomInset else 0.dp
             ScrollToLatestButton(haze,Modifier.align(Alignment.BottomEnd)
-                .padding(end=edge,bottom=latestBottomInset+bottomOverlayInset),
+                .padding(end=edge,bottom=latestBottomInset+(if(expressive) 0.dp else bottomOverlayInset)),
                 launchDestination=visualId==liveBlock,visualOffset=latestOffset,backdrop=controlBackdrop,onClick=onBottom)
         }
         if(showSwitch && !expressive) {
