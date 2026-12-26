@@ -54,7 +54,9 @@ class ActivitySheetTest {
         ui.onNodeWithText("Building").assertIsDisplayed()
         captureExpressiveScreen("activity-$dark")
         ui.onNodeWithText("Reply").assertIsDisplayed()
-        ui.onNodeWithContentDescription("Activity").assertIsDisplayed()
+        val eye=ui.onNodeWithContentDescription("Activity").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val dot=ui.onNodeWithTag("Activity unread dot",useUnmergedTree=true).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        assertTrue(dot.center.x>eye.center.x && dot.center.y<eye.center.y && eye.contains(dot.center))
         ui.onNodeWithContentDescription("Sessions").assertIsDisplayed()
         ui.onNodeWithContentDescription("Mark Review seen").performClick()
         ui.runOnIdle {assertEquals("pane2",marked?.record?.block);assertEquals(null,opened)}

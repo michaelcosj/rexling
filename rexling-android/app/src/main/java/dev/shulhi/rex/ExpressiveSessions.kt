@@ -147,13 +147,10 @@ import androidx.compose.ui.unit.dp
                                 if (isActivity && unreadCount>0) stateDescription="Unread activity: $unreadCount"
                             },
                             contentAlignment=Alignment.Center) {
-                            BadgedBox(badge={
-                                if (isActivity && unreadCount>0) Badge(containerColor=if (LocalTerminalPalette.current.dark)
-                                    colors.secondaryContainer else colors.onSecondaryContainer)
-                            }) {
-                                ChromeSymbol(if (isActivity) ChromeIcon.EYE else ChromeIcon.WINDOW_STACK,
-                                    Modifier.size(22.dp),if (selected) colors.onSurface else colors.onSurfaceVariant)
-                            }
+                            ChromeSymbol(if (isActivity) ChromeIcon.EYE else ChromeIcon.WINDOW_STACK,
+                                Modifier.size(22.dp),if (selected) colors.onSurface else colors.onSurfaceVariant)
+                            if (isActivity && unreadCount>0) ExpressiveUnreadDot("Activity unread dot")
+
                         }
                     }
                 }

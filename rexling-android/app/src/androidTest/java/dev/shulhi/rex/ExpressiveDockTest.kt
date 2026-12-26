@@ -125,6 +125,24 @@ class ExpressiveDockTest {
         org.junit.Assert.assertTrue("Tabs and the selected pane need a visible gap", pane.left - tabs.right >= 3.5.dp)
     }
 
+    @Test fun unreadMovesBetweenPaneDotAndEyeWhenSwitchingTabs() {
+        var current by mutableStateOf("editor")
+        val badges=ActivityBadges(tabs=mapOf("editor" to 1),panes=mapOf("nvim" to 1))
+        ui.setContent {
+            RexTheme(false,ThemeCatalog.defaults[1]) {
+                ExpressiveDock(current,"Session",2,badges.outsideTab(current),false,false,{},{},null,{},{}) {
+                    val pane=if(current=="editor") "nvim" else "shell"
+                    ExpressivePanePill(listOf(BlockItem(pane,pane)),pane,emptyMap(),emptySet(),{},{},badges.panes)
+                }
+            }
+        }
+        ui.onNodeWithTag("Pane unread dot nvim",useUnmergedTree=true).assertIsDisplayed()
+        ui.onNodeWithContentDescription("Activity").assertDoesNotExist()
+        ui.runOnIdle {current="other"}
+        ui.onNodeWithTag("Pane unread dot nvim",useUnmergedTree=true).assertDoesNotExist()
+        ui.onNodeWithContentDescription("Activity").assertIsDisplayed()
+    }
+
     @Test fun workingPaneReplacesItsSelectionFill() {
         var working by mutableStateOf(emptySet<String>())
         ui.setContent {

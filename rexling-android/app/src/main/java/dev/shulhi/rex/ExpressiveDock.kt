@@ -59,9 +59,13 @@ private val ColorScheme.dockFill: Color
 private val ColorScheme.dockHighlight: Color
     get() = if (surface.luminance() > .5f) surfaceVariant else surfaceContainerHigh
 
+@Composable internal fun BoxScope.ExpressiveUnreadDot(tag: String) {
+    UnreadDot(tag, outline=Color.White, fill=expressiveLight.onSecondaryContainer)
+}
+
 @Composable internal fun ExpressivePanePill(blocks: List<BlockItem>, selected: String,
-    programs: Map<String,ProgramIdentity>, working: Set<String>, onPane: (String)->Unit,onList: ()->Unit) {
-    if (blocks.size < 2) return
+    programs: Map<String,ProgramIdentity>, working: Set<String>, onPane: (String)->Unit,onList: ()->Unit, unreadPanes: Map<String,Int> = emptyMap()) {
+    if (blocks.size < 2 && blocks.none { it.id in unreadPanes }) return
     val colors = MaterialTheme.colorScheme
     Row(Modifier.padding(start = 4.dp).horizontalScroll(rememberScrollState())) {
         for (block in blocks) {
@@ -73,13 +77,17 @@ private val ColorScheme.dockHighlight: Color
                 .semantics {
                     contentDescription = block.label.ifBlank { "Pane" }
                     this.selected = active
-                    if (busy) stateDescription = "Working"
+                    when {
+                        block.id in unreadPanes -> stateDescription = if (busy) "Working, unread activity" else "Unread activity"
+                        busy -> stateDescription = "Working"
+                    }
                 },
                 contentAlignment=Alignment.Center) {
                 if (busy) WorkingTile(Modifier.size(44.dp),
                     if (active && colors.surface.luminance() < .5f) colors.dockHighlight else colors.surfaceContainerHighest, glyphScale = 1.38f)
                 ProgramIcon(programs[block.id] ?: ProgramIdentity.Terminal, Modifier.size(if (busy) 16.dp else 21.dp),
                     if(active) colors.onSurface else colors.secondary)
+                if (block.id in unreadPanes) ExpressiveUnreadDot("Pane unread dot ${block.id}")
             }
         }
     }
@@ -153,18 +161,18 @@ private val ColorScheme.dockHighlight: Color
     }
 }
 
-@Composable internal fun TypingControls(sources: List<ActivitySource>, onActivity: ()->Unit,
-    onKeyboard: ()->Unit, ready: Boolean, onPaste: (() -> Unit)?) {
-    val needs=sources.any { it.connected && ActivityCatalog.records(it,ActivityFilter.ATTENTION).isNotEmpty() }
+@Composable internal fun TypingControls(showActivityEye: Boolean, onActivity: ()->Unit,
+    onKeyboard: ()->Unit, ready: Boolean, onPaste: (() -> Unit)?, panes: @Composable () -> Unit = {}) {
     val colors=MaterialTheme.colorScheme
     Row(Modifier.fillMaxWidth().padding(end=12.dp,bottom=8.dp),horizontalArrangement=Arrangement.End) {
-        if(needs) {
+        Box(Modifier.weight(1f), contentAlignment=Alignment.CenterEnd) { panes() }
+        if(showActivityEye) {
             ExpressiveIcon(ChromeIcon.EYE,"Activity",onActivity,Modifier.size(50.dp,44.dp),
                 colors.secondaryContainer,colors.onSecondaryContainer,shape=RoundedCornerShape(22.dp,7.dp,7.dp,22.dp))
             Spacer(Modifier.width(2.dp))
         }
         ExpressiveIcon(ChromeIcon.HIDE_KEYBOARD,"Hide keyboard",onKeyboard,Modifier.size(50.dp,44.dp),
             fill=colors.surfaceContainer,enabled=ready,onHold=onPaste,
-            shape=if(needs) RoundedCornerShape(7.dp,22.dp,22.dp,7.dp) else CircleShape)
+            shape=if(showActivityEye) RoundedCornerShape(7.dp,22.dp,22.dp,7.dp) else CircleShape)
     }
 }

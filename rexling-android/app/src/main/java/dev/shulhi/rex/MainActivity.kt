@@ -627,6 +627,7 @@ private val settingsSections=SettingsCategory.entries.map {category->
     val activityBadges=remember(model.activitySources,activityServer,displayedSession,windows,visibleActivityBlocks) {
         ActivityBadgePolicy.route(model.activitySources,activityServer,displayedSession,windows,visibleActivityBlocks)
     }
+    val outsideTabActivity=activityBadges.outsideTab(activeWindowId)
     SideEffect {
         model.setVisibleActivityPanes(visibleActivityBlocks.takeIf {it.isNotEmpty()}?.let {
             WatchedPanes(activityServer.id,activityServer.endpoint,displayedSession,state.selectedBlock,it)
@@ -900,22 +901,26 @@ private val settingsSections=SettingsCategory.entries.map {category->
         color=MaterialTheme.colorScheme.background) {
         // The workspace leaves the navigation inset to the lowest element. imePadding consumes
         // the keyboard first so that element's navigation padding shrinks when the keyboard opens.
+            val paneIndicators: @Composable () -> Unit = {
+                ExpressivePanePill(blocks,chosen,state.programs,state.workingBlocks,::openPane,
+                    {pushDrawer(WorkspaceDrawer.PANES)},activityBadges.panes)
+            }
             val controlRow: @Composable (Boolean) -> Unit = { showKeys -> Box(Modifier.fillMaxWidth()) {
                 Column {
                     if(!showKeys) {
                         val tabTitle = window?.expressiveTabTitle(client.tabPaneIndex(window),
                             windows.indexOfFirst { it.id == activeWindowId } + 1, state).orEmpty()
                         ExpressiveDock(tabTitle,sessionLabel ?: displayedSession,windows.size,
-                            model.activitySources.filter { it.connected }.sumOf {ActivityCatalog.records(it,ActivityFilter.ATTENTION).size},
+                            outsideTabActivity,
                             expressiveTabs,windows.any { it.id!=activeWindowId && it.blocks.any { block->block.id in state.workingBlocks } },
                             onTabs={expressiveTabs=!expressiveTabs},onSessions={expressiveTabs=false;sidebarOpen=true},
-                            onPrevious=switchWorkspace,onActivity={model.showActivity(true)},onKeyboard=::toggleKeyboard,wide=unfoldedFullScreen,haze=dockHaze) {
-                            ExpressivePanePill(blocks,chosen,state.programs,state.workingBlocks,::openPane) {pushDrawer(WorkspaceDrawer.PANES)}
-                        }
+                            onPrevious=switchWorkspace,onActivity={model.showActivity(true)},onKeyboard=::toggleKeyboard,wide=unfoldedFullScreen,haze=dockHaze,panes=paneIndicators)
                     } else {
                         if(expressive) {
-                            TypingControls(model.activitySources,{model.showActivity(true)},::toggleKeyboard,ready,
-                                onPaste=if(controlled) ({pasteClipboard()}) else null)
+                            TypingControls(outsideTabActivity>0,{model.showActivity(true)},::toggleKeyboard,ready,
+                                onPaste=if(controlled) ({pasteClipboard()}) else null) {
+                                    if(blocks.any {it.id in activityBadges.panes}) paneIndicators()
+                                }
                         }
                         WorkspaceBottomBar(model,client,state,windows,activeWindowId,displayedSession,
                         tabLayout.side,extendUnderNav,changingSession,!workspaceBackdrop,activityBadges.tabs,

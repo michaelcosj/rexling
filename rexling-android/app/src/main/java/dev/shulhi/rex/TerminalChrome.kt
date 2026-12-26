@@ -919,10 +919,10 @@ internal val activityButtonDiameter=41.dp
     }
 }
 
-@Composable internal fun BoxScope.UnreadDot(tag: String,outline: Color,yOffset: Dp=(-5.5).dp) {
+@Composable internal fun BoxScope.UnreadDot(tag: String,outline: Color,yOffset: Dp=(-5.5).dp,fill: Color=MaterialTheme.colorScheme.primary) {
     Box(Modifier.align(Alignment.Center).offset(x=7.dp,y=yOffset).size(10.dp)
         .border(1.5.dp,outline,CircleShape)
-        .background(MaterialTheme.colorScheme.primary,CircleShape).testTag(tag))
+        .background(fill,CircleShape).testTag(tag))
 }
 
 @Composable internal fun TerminalKeyboardButton(controlled: Boolean,enabled: Boolean,keyboardVisible: Boolean,

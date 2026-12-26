@@ -27,7 +27,7 @@ class ExpressiveTypingTest {
                     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),contentAlignment=Alignment.BottomCenter) {
                         Column(Modifier.width(360.dp).navigationBarsPadding()) {
                             Box {
-                                TypingControls(listOf(source.value),{last="activity"},{last="keyboard"},true,null)
+                                TypingControls(ActivityBadgePolicy.route(listOf(source.value),host,"other session",emptyList()).outsideTab("current")>0,{last="activity"},{last="keyboard"},true,null)
                             }
                             KeyboardBar(true,true,false,false,false,true,{},{},{},{},{},{last=it},
                                 onQuickActions={last="actions"},onKeyboard=null)
@@ -36,7 +36,7 @@ class ExpressiveTypingTest {
                 }
             }
         }
-        ui.onNodeWithContentDescription("Activity").assertDoesNotExist()
+        ui.onNodeWithContentDescription("Activity").assertIsDisplayed()
         ui.runOnIdle {source.value=source.value.copy(seen=setOf(record.key))}
         ui.onNodeWithContentDescription("Activity").assertDoesNotExist()
         ui.runOnIdle {source.value=source.value.copy(items=listOf(record.copy(state=ActivityState.WORKING)),seen=emptySet())}
