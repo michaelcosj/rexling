@@ -121,6 +121,43 @@ class ExpressiveDockTest {
         assertEquals(expressiveLight.surfaceVariant.toArgb(), fill("Tabs, 1"))
     }
 
+    @Test fun workingTabCountMorphsAroundAStationaryNumber() {
+        var working by mutableStateOf(false)
+        ui.setContent {
+            CompositionLocalProvider(LocalMaterial3Expressive provides true) {
+                RexTheme(false, ThemeCatalog.defaults[1]) {
+                    ExpressiveDock("Session", 3, 0, false, working, {}, {}, null, {}, {}) {}
+                }
+            }
+        }
+        val tabs = ui.onNodeWithContentDescription("Tabs, 3")
+        val number = ui.onNodeWithText("3", useUnmergedTree = true)
+        val initialBounds = number.fetchSemanticsNode().boundsInRoot
+        ui.mainClock.autoAdvance = false
+        fun pixels(): List<Int> {
+            val image = tabs.captureToImage().toPixelMap()
+            val center = initialBounds.center - tabs.fetchSemanticsNode().boundsInRoot.topLeft
+            val radius = with(ui.density) { 15.dp.roundToPx() }
+            return buildList {
+                for (y in center.y.toInt() - radius until center.y.toInt() + radius)
+                    for (x in center.x.toInt() - radius until center.x.toInt() + radius)
+                        add(image[x, y].toArgb())
+            }
+        }
+        val idle = pixels()
+        ui.mainClock.advanceTimeBy(300)
+        assertEquals(idle, pixels())
+        ui.runOnIdle { working = true }
+        ui.mainClock.advanceTimeByFrame()
+        tabs.assert(SemanticsMatcher.expectValue(androidx.compose.ui.semantics.SemanticsProperties.StateDescription, "Another tab is working"))
+        val first = pixels()
+        ui.mainClock.advanceTimeBy(380)
+        if (android.animation.ValueAnimator.areAnimatorsEnabled())
+            org.junit.Assert.assertNotEquals(first, pixels())
+        else assertEquals(first, pixels())
+        assertEquals(initialBounds, number.fetchSemanticsNode().boundsInRoot)
+    }
+
     @Test fun lightBarSamplesTheTerminalBackdrop() = checkHaze(false)
     @Test fun darkBarSamplesTheTerminalBackdrop() = checkHaze(true)
     @Test fun lightDock()=checkDock(false)

@@ -96,13 +96,19 @@ private val ColorScheme.dockHighlight: Color
                     .background(if(menuOpen) colors.dockHighlight else Color.Transparent)
                     .then(if(onPrevious!=null) Modifier.upwardFlick("tabs","Previous tab",onPrevious) else Modifier)
                     .combinedClickable(role=Role.Button,onLongClickLabel="Sessions",onLongClick=onSessions,onClick=onTabs)
-                    .semantics {contentDescription="Tabs, $tabs"}.padding(horizontal=if(narrow) 5.dp else 10.dp),
+                    .semantics {
+                        contentDescription="Tabs, $tabs"
+                        if (anotherTabWorking) stateDescription="Another tab is working"
+                    }.padding(horizontal=if(narrow) 5.dp else 10.dp),
                     verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(if(narrow) 4.dp else 8.dp)) {
-                    Box(contentAlignment=Alignment.Center) {
-                        if(anotherTabWorking) WorkingTile(Modifier.size(36.dp),colors.surfaceContainerHighest)
-                        Box(Modifier.size(23.dp).border(2.dp,colors.onSurface,RoundedCornerShape(7.dp)),contentAlignment=Alignment.Center) {
-                            Text(tabs.toString(),color=colors.onSurface,style=ExpressiveType.count,maxLines=1)
+                    Box(Modifier.size(30.dp), contentAlignment = Alignment.Center) {
+                        if (anotherTabWorking) {
+                            WorkingTile(Modifier.fillMaxSize(), colors.surfaceContainerHighest)
+                        } else {
+                            Spacer(Modifier.size(24.dp).background(colors.outlineVariant.copy(alpha = .65f), CircleShape))
                         }
+                        Text(tabs.toString(), color = colors.onSurfaceVariant,
+                            style = ExpressiveType.count.copy(fontWeight = FontWeight.Medium), maxLines = 1)
                     }
                     Text(session,color=colors.onSurface,style=ExpressiveType.group,maxLines=1,overflow=TextOverflow.Ellipsis)
                 }
