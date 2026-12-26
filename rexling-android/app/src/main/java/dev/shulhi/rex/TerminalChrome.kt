@@ -937,6 +937,15 @@ internal val activityButtonDiameter=41.dp
     }
 }
 
+private val LocalToolbarKeyShape = compositionLocalOf { RoundedCornerShape(11.dp) }
+
+@Composable internal fun Modifier.toolbarKeySurface(active: Boolean): Modifier =
+    clip(LocalToolbarKeyShape.current).background(
+        if(active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant)
+
+private fun ToolbarKey?.isGroupedControl() =
+    this != null && this != ToolbarKey.QUICK_ACTIONS && this != ToolbarKey.ENTER
+
 @Composable internal fun KeyboardBar(controlled: Boolean,enabled: Boolean,control: Boolean,alt: Boolean,shift: Boolean,
     keyboardVisible: Boolean,onControl: ()->Unit,onAlt: ()->Unit,onShift: ()->Unit,onShiftPress: ()->Unit,onShiftRelease: (Boolean)->Unit,onKey: (String)->Unit,readable: Boolean=enabled,onControlShortcut: (String)->Unit={},inputKey: String="",shortcutGesture: ControlShortcutGesture=ControlShortcutGesture.HOLD,arrowJoystickEnabled: Boolean=true,onPaste: (() ->Unit)?=null,onPrompt: ((Int)->Unit)?=null,toolbarKeys: List<ToolbarKey> = ToolbarLayout.defaults,controlItems: List<ControlShortcut> = ControlShortcutConfig.defaults,showTopDivider: Boolean=true,
     enterAction: ToolbarEnterAction=ToolbarEnterAction.ENTER,onEnter: (ToolbarEnterAction)->Unit={onKey("enter")},onQuickActions: (() -> Unit)?=null,onKeyboard: (() ->Unit)?,
@@ -954,33 +963,44 @@ internal val activityButtonDiameter=41.dp
     val keyScroll=rememberScrollState(initial=Int.MAX_VALUE)
     LaunchedEffect(keyboardVisible) {if(!keyboardVisible) {expanded=false;keyScroll.scrollTo(keyScroll.maxValue)}}
     LaunchedEffect(expanded,toolbar) {if(!expanded) keyScroll.scrollTo(keyScroll.maxValue)}
+    val expressive = LocalMaterial3Expressive.current
     val keys: @Composable RowScope.()->Unit={
-        toolbar.forEach {item->key(item.id) {
-            when(item) {
-                ToolbarKey.CONTROL->ControlDockKey(terminalKeys,control,readable,Modifier.weight(1f),onControl,onControlShortcut,shortcutGesture,controlItems,inputKey)
-                ToolbarKey.ALT->DockKey("alt",terminalKeys,alt,description="Alt",modifier=Modifier.weight(1f),icon=ChromeIcon.ALT,readable=readable,onClick=onAlt)
-                ToolbarKey.SHIFT->ShiftDockKey(terminalKeys,shift,Modifier.weight(1f),onShift,onShiftPress,onShiftRelease,readable=readable)
-                ToolbarKey.ARROWS->ArrowJoystickDockKey(controlled,Modifier.weight(1f),onKey,readable,inputKey,keyboardVisible,arrowJoystickEnabled,onPrompt)
-                ToolbarKey.QUICK_ACTIONS->DockKey(if(composer!=null) "Save draft" else item.label,
-                    enabled && onQuickActions!=null,active=composer!=null && !LocalMaterial3Expressive.current,
-                    modifier=Modifier.weight(1f).then(if(enabled && terminalKeys && onCompose!=null)
-                        Modifier.upwardFlick(inputKey,"Compose",onCompose) else Modifier),
-                    icon=item.icon,readable=readable) {onQuickActions?.invoke()}
-                ToolbarKey.PASTE->DockKey("paste",controlled && onPaste!=null,description="Paste",modifier=Modifier.weight(1f),icon=ChromeIcon.PASTE,readable=readable) {onPaste?.invoke()}
-                ToolbarKey.ENTER->DockKey(enterAction.label,controlled && (composer==null || composer.hasContent),modifier=Modifier.weight(1f),icon=enterAction.icon,readable=readable) {
-                    onEnter(enterAction)
-                }
-                else->DockKey(item.label,terminalKeys || (controlled && item in listOf(
-                    ToolbarKey.ESCAPE,ToolbarKey.UP,ToolbarKey.DOWN,ToolbarKey.LEFT,ToolbarKey.RIGHT)),description=if(item==ToolbarKey.TAB) "Tab key" else item.label,
-                    modifier=Modifier.weight(1f),icon=item.icon,readable=readable,
-                    repeat=item in listOf(ToolbarKey.BACKSPACE,ToolbarKey.DELETE,ToolbarKey.UP,ToolbarKey.DOWN,ToolbarKey.LEFT,ToolbarKey.RIGHT),inputKey=inputKey) {
-                    if(item.controlLetter.isNotBlank()) onControlShortcut(item.controlLetter) else onKey(item.terminal)
+        toolbar.forEachIndexed {index,item->key(item.id) {
+            val previous=toolbar.getOrNull(index-1)
+            val next=toolbar.getOrNull(index+1)
+            val joinsPrevious=item.isGroupedControl() && previous.isGroupedControl()
+            val joinsNext=item.isGroupedControl() && next.isGroupedControl()
+            if(expressive && index>0) Spacer(Modifier.width(if(joinsPrevious) 2.dp else 8.dp))
+            val start=if(joinsPrevious) 6.dp else 24.dp
+            val end=if(joinsNext) 6.dp else 24.dp
+            CompositionLocalProvider(LocalToolbarKeyShape provides
+                if(expressive) RoundedCornerShape(start,end,end,start) else RoundedCornerShape(11.dp)) {
+                when(item) {
+                    ToolbarKey.CONTROL->ControlDockKey(terminalKeys,control,readable,Modifier.weight(1f),onControl,onControlShortcut,shortcutGesture,controlItems,inputKey)
+                    ToolbarKey.ALT->DockKey("alt",terminalKeys,alt,description="Alt",modifier=Modifier.weight(1f),icon=ChromeIcon.ALT,readable=readable,onClick=onAlt)
+                    ToolbarKey.SHIFT->ShiftDockKey(terminalKeys,shift,Modifier.weight(1f),onShift,onShiftPress,onShiftRelease,readable=readable)
+                    ToolbarKey.ARROWS->ArrowJoystickDockKey(controlled,Modifier.weight(1f),onKey,readable,inputKey,keyboardVisible,arrowJoystickEnabled,onPrompt)
+                    ToolbarKey.QUICK_ACTIONS->DockKey(if(composer!=null) "Save draft" else item.label,
+                        enabled && onQuickActions!=null,active=composer!=null && !LocalMaterial3Expressive.current,
+                        modifier=Modifier.weight(1f).then(if(enabled && terminalKeys && onCompose!=null)
+                            Modifier.upwardFlick(inputKey,"Compose",onCompose) else Modifier),
+                        icon=item.icon,readable=readable) {onQuickActions?.invoke()}
+                    ToolbarKey.PASTE->DockKey("paste",controlled && onPaste!=null,description="Paste",modifier=Modifier.weight(1f),icon=ChromeIcon.PASTE,readable=readable) {onPaste?.invoke()}
+                    ToolbarKey.ENTER->DockKey(enterAction.label,controlled && (composer==null || composer.hasContent),modifier=Modifier.weight(1f),icon=enterAction.icon,readable=readable) {
+                        onEnter(enterAction)
+                    }
+                    else->DockKey(item.label,terminalKeys || (controlled && item in listOf(
+                        ToolbarKey.ESCAPE,ToolbarKey.UP,ToolbarKey.DOWN,ToolbarKey.LEFT,ToolbarKey.RIGHT)),description=if(item==ToolbarKey.TAB) "Tab key" else item.label,
+                        modifier=Modifier.weight(1f),icon=item.icon,readable=readable,
+                        repeat=item in listOf(ToolbarKey.BACKSPACE,ToolbarKey.DELETE,ToolbarKey.UP,ToolbarKey.DOWN,ToolbarKey.LEFT,ToolbarKey.RIGHT),inputKey=inputKey) {
+                        if(item.controlLetter.isNotBlank()) onControlShortcut(item.controlLetter) else onKey(item.terminal)
+                    }
                 }
             }
         }}
     }
-    if(LocalMaterial3Expressive.current) {
-        Row(Modifier.fillMaxWidth().height(44.dp),verticalAlignment=Alignment.CenterVertically,content=keys)
+    if(expressive) {
+        Row(Modifier.fillMaxWidth().height(44.dp).padding(horizontal=10.dp,vertical=3.dp),verticalAlignment=Alignment.CenterVertically,content=keys)
         return
     }
     Column(Modifier.fillMaxWidth()) {
@@ -1040,8 +1060,7 @@ internal val activityButtonDiameter=41.dp
 }
 
 @Composable private fun DockKey(label: String,enabled: Boolean,active: Boolean=false,description: String=label,modifier: Modifier=Modifier.width(if(label=="ctrl") 47.dp else 40.dp),icon: ChromeIcon?=null,readable: Boolean=enabled,repeat: Boolean=false,inputKey: String="",onClick: ()->Unit) {
-    Box(modifier.fillMaxHeight().clip(RoundedCornerShape(11.dp))
-        .background(if(active) MaterialTheme.colorScheme.primary else if(LocalMaterial3Expressive.current) androidx.compose.ui.graphics.Color.Transparent else MaterialTheme.colorScheme.surfaceVariant)
+    Box(modifier.fillMaxHeight().toolbarKeySurface(active)
         .semantics(mergeDescendants=true) {contentDescription=description;selected=active}
         .then(if(repeat) Modifier.repeatKey(enabled,inputKey,onKey=onClick) else Modifier.clickable(enabled=enabled,role=Role.Button,onClick=onClick)),contentAlignment=Alignment.Center) {
         val color=(if(active) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface).copy(alpha=if(readable) 1f else .38f)
@@ -1055,8 +1074,7 @@ internal val activityButtonDiameter=41.dp
     onToggle: ()->Unit,onPress: ()->Unit,onRelease: (Boolean)->Unit,readable: Boolean=enabled) {
     val press by rememberUpdatedState(onPress)
     val release by rememberUpdatedState(onRelease)
-    Box(modifier.fillMaxHeight().clip(RoundedCornerShape(11.dp))
-        .background(if(active) MaterialTheme.colorScheme.primary else if(LocalMaterial3Expressive.current) androidx.compose.ui.graphics.Color.Transparent else MaterialTheme.colorScheme.surfaceVariant)
+    Box(modifier.fillMaxHeight().toolbarKeySurface(active)
         .semantics {
             contentDescription="Shift";selected=active;role=Role.Button
             stateDescription=if(active) "On" else "Off"
