@@ -99,6 +99,28 @@ class ExpressiveDockTest {
         captureExpressiveScreen("dock-haze-$dark")
     }
 
+    @Test fun lightDockHasAWhiteBodyAndGraySelection() {
+        var menuOpen by mutableStateOf(false)
+        ui.setContent {
+            CompositionLocalProvider(LocalMaterial3Expressive provides true) {
+                RexTheme(false, ThemeCatalog.defaults[1]) {
+                    ExpressiveDock("Session", 1, 0, menuOpen, false, { menuOpen = true }, {}, null, {}, {}) {
+                        ExpressivePanePill(listOf(BlockItem("a", "Shell"), BlockItem("b", "Editor")),
+                            "a", emptyMap(), emptySet(), {}, {})
+                    }
+                }
+            }
+        }
+        fun fill(label: String): Int {
+            val pixels = ui.onNodeWithContentDescription(label).captureToImage().toPixelMap()
+            return pixels[(pixels.width * .75f).toInt(), (pixels.height * .40f).toInt()].toArgb()
+        }
+        assertEquals(Color.White.toArgb(), fill("Tabs, 1"))
+        assertEquals(expressiveLight.surfaceVariant.toArgb(), fill("Shell"))
+        ui.onNodeWithContentDescription("Tabs, 1").performClick()
+        assertEquals(expressiveLight.surfaceVariant.toArgb(), fill("Tabs, 1"))
+    }
+
     @Test fun lightBarSamplesTheTerminalBackdrop() = checkHaze(false)
     @Test fun darkBarSamplesTheTerminalBackdrop() = checkHaze(true)
     @Test fun lightDock()=checkDock(false)

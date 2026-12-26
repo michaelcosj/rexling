@@ -17,6 +17,7 @@ import androidx.compose.ui.zIndex
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -51,6 +52,12 @@ import androidx.compose.ui.unit.sp
     }
 }
 
+private val ColorScheme.dockFill: Color
+    get() = if (surface.luminance() > .5f) surface else surfaceContainer
+
+private val ColorScheme.dockHighlight: Color
+    get() = if (surface.luminance() > .5f) surfaceVariant else surfaceContainerHigh
+
 @Composable internal fun ExpressivePanePill(blocks: List<BlockItem>, selected: String,
     programs: Map<String,ProgramIdentity>, working: Set<String>, onPane: (String)->Unit,onList: ()->Unit) {
     if (blocks.size < 2) return
@@ -59,7 +66,7 @@ import androidx.compose.ui.unit.sp
         for (block in blocks) {
             val active = block.id == selected
             Box(Modifier.size(46.dp,44.dp).clip(CircleShape)
-                .background(if(active) colors.surfaceContainerHigh else Color.Transparent)
+                .background(if(active) colors.dockHighlight else Color.Transparent)
                 .combinedClickable(role=Role.Button, onLongClickLabel="Pane list", onLongClick=onList, onClick={onPane(block.id)})
                 .semantics { contentDescription=block.label.ifBlank { "Pane" }; this.selected=active },
                 contentAlignment=Alignment.Center) {
@@ -79,14 +86,14 @@ import androidx.compose.ui.unit.sp
         verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
         BoxWithConstraints((if(wide) Modifier.width(531.dp) else Modifier.weight(1f)).height(52.dp)
             .clip(CircleShape)
-            .then(if (haze == null) Modifier.background(colors.surfaceContainer)
-                else Modifier.chromeBlur(haze, colors.surfaceContainer, opacity = .68f, radius = 18.dp, desaturate = false))
+            .then(if (haze == null) Modifier.background(colors.dockFill)
+                else Modifier.chromeBlur(haze, colors.dockFill, opacity = .68f, radius = 18.dp, desaturate = false))
             .border(1.dp,colors.outlineVariant,CircleShape).padding(3.dp)) {
             val narrow = maxWidth < 260.dp
             val paneLimit=(maxWidth-96.dp-if(attention>0) 44.dp else 0.dp).coerceAtLeast(0.dp)
             Row(Modifier.fillMaxSize(),verticalAlignment=Alignment.CenterVertically) {
                 Row(Modifier.weight(1f).height(44.dp).clip(CircleShape)
-                    .background(if(menuOpen) colors.surfaceContainerHigh else Color.Transparent)
+                    .background(if(menuOpen) colors.dockHighlight else Color.Transparent)
                     .then(if(onPrevious!=null) Modifier.upwardFlick("tabs","Previous tab",onPrevious) else Modifier)
                     .combinedClickable(role=Role.Button,onLongClickLabel="Sessions",onLongClick=onSessions,onClick=onTabs)
                     .semantics {contentDescription="Tabs, $tabs"}.padding(horizontal=if(narrow) 5.dp else 10.dp),
