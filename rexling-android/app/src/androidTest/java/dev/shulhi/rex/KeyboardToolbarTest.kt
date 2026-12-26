@@ -44,6 +44,25 @@ class KeyboardToolbarTest {
         ui.onNodeWithText("Release control").performScrollTo().performClick()
         ui.runOnIdle {assertEquals(1,releases)}
     }
+    @Test fun expressiveQuickActionsUseConnectedShortcuts() {
+        val calls=mutableListOf<String>()
+        ui.setContent {
+            CompositionLocalProvider(LocalMaterial3Expressive provides true) {
+                RexTheme(true,ThemeCatalog.defaults[0]) {
+                    QuickActionsDrawer(true,true,null,{calls+="paste"},{calls+="photo"},{calls+="file"},
+                        {calls+="compose"},{})
+                }
+            }
+        }
+        val shortcuts=listOf(ui.onNode(hasText("Paste",substring=true) and hasClickAction()),
+            ui.onNodeWithText("Choose photo"),ui.onNodeWithText("Attach file"),ui.onNodeWithText("Compose"))
+        val bounds=shortcuts.map {it.assertIsDisplayed().getUnclippedBoundsInRoot()}
+        bounds.zipWithNext().forEach {(left,right)->assertTrue(right.left-left.right in 1.dp..3.dp)}
+        shortcuts.drop(1).forEach {it.performClick()}
+        ui.runOnIdle {assertEquals(listOf("photo","file","compose"),calls)}
+        captureExpressiveScreen("quick-action-group")
+    }
+
     @Test fun composeKeepsDraftAndUsesTheToolbarForInsertion() {
         val draft = PromptDraft(PromptPane("server", "session", "pane"))
         var open by mutableStateOf(false)
