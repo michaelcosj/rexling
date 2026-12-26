@@ -156,16 +156,36 @@ import androidx.compose.ui.unit.dp
             }
         }
     }
-    if(dock==null && expressive) ExpressivePanel(onClose,bar={
-        Column(Modifier.weight(1f).padding(horizontal=8.dp)) {
-            Text("${panes.size} panes",style=WorkspaceType.pane)
-            Text(sessionLabel,style=SettingsType.detail,maxLines=1,overflow=TextOverflow.Ellipsis)
+    if(dock==null && expressive) {
+        var openRow by remember(selectedWindow) {mutableStateOf<String?>(null)}
+        WorkspaceMenu(if(isUnfoldedFullScreen()) 531.dp else androidx.compose.ui.unit.Dp.Infinity,onClose) {
+            LazyColumn(Modifier.weight(1f,fill=false)) {
+                items(panes,key={it.id}) {block->
+                    val program=programs[block.id] ?: ProgramIdentity.Terminal
+                    val title=program.paneTitle(block.label,titles[block.id].orEmpty())
+                    val active=block.id==selectedBlock
+                    val floating=placements[block.id]?.floating==true
+                    val actions=listOf(
+                        SwitcherRowAction(PaneSplit.RIGHT.label,ChromeIcon.SPLIT_RIGHT,canCreatePane){onNewPane(block.id,PaneSplit.RIGHT)},
+                        SwitcherRowAction(PaneSplit.BELOW.label,ChromeIcon.SPLIT_BELOW,canCreatePane){onNewPane(block.id,PaneSplit.BELOW)},
+                        SwitcherRowAction("Rename pane",ChromeIcon.EDIT,enabled){rename=TerminalRenameTarget(selectedWindow,block.id,false,block.label)},
+                        if(floating) SwitcherRowAction("Dock pane",ChromeIcon.SPLIT,enabled && tiledCount>0){dock=block.id}
+                        else SwitcherRowAction("Float pane",ChromeIcon.FLOAT,enabled && tiledCount>1){onFloatPane(selectedWindow,block.id)},
+                        SwitcherRowAction("Close pane",ChromeIcon.CLOSE,enabled,destructive=true){onClosePane(block)}
+                    )
+                    WorkspaceMenuRow(title,active,openRow==block.id,{openRow=if(it) block.id else null},
+                        {if(enabled) onPane(block.id)},actions,icon={FannedPrograms(listOf(program),0,it,block.id in working,active)},
+                        trailing={PanePositionMap(window?.layout.orEmpty(),block.id,Modifier.size(34.dp,24.dp).testTag("Pane position: ${block.id}"),
+                            ink=MaterialTheme.colorScheme.onSurface,showOutline=false)})
+                }
+            }
+            MenuFooter(buildList {
+                add(SwitcherRowAction(PaneSplit.RIGHT.label,ChromeIcon.SPLIT_RIGHT,canCreatePane){onNewPane(selectedBlock,PaneSplit.RIGHT)})
+                add(SwitcherRowAction(PaneSplit.BELOW.label,ChromeIcon.SPLIT_BELOW,canCreatePane){onNewPane(selectedBlock,PaneSplit.BELOW)})
+                if(onAllPanes!=null) add(SwitcherRowAction("All panes",ChromeIcon.MULTI_PANE_LAYOUT,run=onAllPanes))
+            })
         }
-        if(onAllPanes!=null) TextButton(onClick=onAllPanes) {Text("All panes")}
-    },end={
-        ExpressiveIcon(ChromeIcon.ADD,"New pane",{if(canCreatePane) onNewPane(selectedBlock,PaneSplit.RIGHT)},
-            Modifier.size(64.dp),MaterialTheme.colorScheme.tertiaryContainer,MaterialTheme.colorScheme.onTertiaryContainer,32)
-    },content=paneRows)
+    }
     else if(dock==null) SettingsDrawer("Pane list","Close pane list",onClose,hazeState,
         onBack=onClose,backDescription="Back from pane list",showClose=false,headerActions={
         if(onAllPanes!=null) TextButton(onClick=onAllPanes) {Text("All panes",style=WorkspaceType.row)}

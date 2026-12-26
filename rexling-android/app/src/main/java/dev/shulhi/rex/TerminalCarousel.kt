@@ -95,10 +95,12 @@ internal class PaneSwipeBackdrop(val side: TabBarPosition) {
     LaunchedEffect(visualId,toast,dragging,settling) {
         if(toast && !dragging && !settling) {delay(1000);toast=false}
     }
+    val expressive = LocalMaterial3Expressive.current
+    val allowPaneSwipe = !expressive || !isUnfoldedFullScreen()
     BoxWithConstraints(if(swipeBackdrop==null) modifier.clipToBounds() else modifier) {
         val cardWidth=maxWidth.coerceAtLeast(80.dp)
         val cardLeft=0.dp
-        val stride=with(LocalDensity.current){(cardWidth+8.dp).toPx()}
+        val stride=with(LocalDensity.current){(cardWidth+if(expressive) 12.dp else 8.dp).toPx()}
         val leftPx=with(LocalDensity.current){cardLeft.toPx()}
         val revealDistance=with(LocalDensity.current) {24.dp.toPx()}
         DisposableEffect(swipeBackdrop,stride,revealDistance) {
@@ -116,8 +118,9 @@ internal class PaneSwipeBackdrop(val side: TabBarPosition) {
         }}
         val flingSpeed=with(LocalDensity.current){450.dp.toPx()}
         fun finish(dx: Float,velocity: Float) {
-            val step=if(dx < -stride*.18f || (dx< -20f && velocity < -flingSpeed)) 1 else if(dx > stride*.18f || (dx>20f && velocity>flingSpeed)) -1 else 0
-            val target=if(blocks.isEmpty()) 0 else Math.floorMod(index+step,blocks.size)
+            val threshold=if(expressive) with(density) {80.dp.toPx()} else stride*.18f
+            val step=if(dx < -threshold || (dx< -20f && velocity < -flingSpeed)) 1 else if(dx > threshold || (dx>20f && velocity>flingSpeed)) -1 else 0
+            val target=if(blocks.isEmpty()) 0 else if(expressive) (index+step).coerceIn(blocks.indices) else Math.floorMod(index+step,blocks.size)
             Snapshot.withMutableSnapshot {
                 settlingTarget=blocks.getOrNull(target)?.id;toast=target!=index;settling=true;dragging=false
             }
@@ -133,9 +136,8 @@ internal class PaneSwipeBackdrop(val side: TabBarPosition) {
         }
         // Two-pane rings share one neighbor: render it on the gesture side so
         // each real pane keeps one AndroidView and one stable key.
-        val offsets=when(blocks.size) {0->emptyList();1->listOf(0);2->listOf(0,if(drag>0) -1 else 1);else->listOf(-1,0,1)}
+        val offsets=if(expressive && blocks.isNotEmpty()) listOf(-1,0,1) else when(blocks.size) {0->emptyList();1->listOf(0);2->listOf(0,if(drag>0) -1 else 1);else->listOf(-1,0,1)}
         val showSwitch=(dragging || settling || toast) && blocks.size>1 && blocks.getOrNull(candidate)!=null
-        val expressive=LocalMaterial3Expressive.current
         val showProgramIndicator=!expressive && blocks.size>1 && paneIndicatorStyle==PaneIndicatorStyle.PROGRAM_ICONS
         val programIndicatorLift=if(showProgramIndicator) 4.dp else 0.dp
         val showScrollToLatest by remember(visualId,liveBlock,liveScreen,previewFrame) {
@@ -147,7 +149,7 @@ internal class PaneSwipeBackdrop(val side: TabBarPosition) {
         val floatingChrome = expressive && !isUnfoldedFullScreen()
         val chromeClearance = if(keyboardOpen) 106.dp else navigationInsets.asPaddingValues().calculateBottomPadding() + 60.dp
         val scrollbackBottomExtension=if(floatingChrome) with(density) { chromeClearance.toPx() } else if(showProgramIndicator) with(density) {paneIndicatorStripHeight.toPx()} else 0f
-        val pages=offsets.map {offset->blocks[Math.floorMod(index+offset,blocks.size)] to offset}
+        val pages=offsets.filter { !expressive || index+it in blocks.indices }.map {offset->blocks[Math.floorMod(index+offset,blocks.size)] to offset}
         val retained=imeHandoff.retainFor(pages.map {it.first})
         val minimizing=floatingMotion?.minimizing?.takeIf {snapshot->
             snapshot.carouselPane!=null && paneLayout.any {it.id==snapshot.id && it.minimized}
@@ -188,7 +190,7 @@ internal class PaneSwipeBackdrop(val side: TabBarPosition) {
             key(block.id) {
                 DisposableEffect(block.id,floatingMotion) {onDispose {imeHandoff.remove(block.id);floatingMotion?.forget(block.id)}}
                 val trackFloating=center && paneLayout.any {it.id==block.id && it.floating}
-                val shape=if(squareCorners) androidx.compose.ui.graphics.RectangleShape else RoundedCornerShape(21.dp)
+                val shape=if(expressive && motion) RoundedCornerShape(28.dp) else if(squareCorners) androidx.compose.ui.graphics.RectangleShape else RoundedCornerShape(21.dp)
                 var keyboardFocus by remember {mutableStateOf<TerminalKeyboardFocus?>(null)}
                 val keyboardPan=remember {TerminalImePanState()}
                 Box(Modifier.width(cardWidth).fillMaxHeight().graphicsLayer {
@@ -241,19 +243,20 @@ internal class PaneSwipeBackdrop(val side: TabBarPosition) {
                                     view.mouseTarget=mouseTarget
                                     view.onActivate=if(center && block.id==liveBlock) onActivate else ({})
                                     view.onWheel=if(center && block.id==liveBlock) onWheel else ({_,_,_,_,_->})
-                                    view.reservePaneSwipeEdges=center && blocks.size>1
+                                    view.reservePaneSwipeEdges=!expressive && center && blocks.size>1
+                                    view.expressivePaneGesture=expressive
                                     view.onHorizontalWheel = onHorizontalWheel.takeIf {
                                         center && block.id == liveBlock && programs[block.id]?.supportsHorizontalScroll == true
                                     }
                                     view.onScroll=if(center && block.id==liveBlock) onScroll else {_->}
-                                    view.onPaneDrag=if(center) {dx,active ->
+                                    view.onPaneDrag=if(center && allowPaneSwipe && (!expressive || blocks.size>1)) {dx,active ->
                                         if(!settling) {
                                             dragging=active;toast=false
-                                            drag=if(blocks.size<2) dx*.2f else dx
+                                            drag=if(blocks.size<2 || expressive && (index==0 && dx>0 || index==blocks.lastIndex && dx<0)) dx*.2f else dx
                                             if(!active) drag=0f
                                         }
                                     } else null
-                                    view.onPaneDragEnd=if(center) {dx,velocity->if(!settling) finish(dx,velocity)} else null
+                                    view.onPaneDragEnd=if(center && allowPaneSwipe && (!expressive || blocks.size>1)) {dx,velocity->if(!settling) finish(dx,velocity)} else null
                                     view.importantForAccessibility=if(center) View.IMPORTANT_FOR_ACCESSIBILITY_YES else View.IMPORTANT_FOR_ACCESSIBILITY_NO
                                     if(center) onView(view)
                                 })
@@ -317,7 +320,7 @@ internal class PaneSwipeBackdrop(val side: TabBarPosition) {
                 .padding(end=edge,bottom=latestBottomInset+bottomOverlayInset),
                 launchDestination=visualId==liveBlock,visualOffset=latestOffset,backdrop=controlBackdrop,onClick=onBottom)
         }
-        if(showSwitch) {
+        if(showSwitch && !expressive) {
             val block=blocks[candidate]
             val program=programs[block.id] ?: ProgramIdentity.Loading
             Column(Modifier.align(Alignment.BottomCenter).padding(bottom=34.dp+bottomOverlayInset+programIndicatorLift)

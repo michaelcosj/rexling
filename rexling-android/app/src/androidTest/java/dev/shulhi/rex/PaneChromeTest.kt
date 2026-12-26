@@ -51,14 +51,14 @@ class PaneChromeTest {
     private var opened=0
     private var scrolledToLatest=0
     private fun carousel(initial: String="a",count: Int=3,history: Boolean=false,titles: Map<String,String> = emptyMap(),directories: Map<String,String> = emptyMap(),colored: Boolean=false,dark: Boolean=false,
-        indicatorStyle: PaneIndicatorStyle=PaneIndicatorStyle.DOTS,glassLevel: Int=0) {
-        val blocks=listOf(BlockItem("a","shell"),BlockItem("b","shell"),BlockItem("c","shell")).take(count)
+        indicatorStyle: PaneIndicatorStyle=PaneIndicatorStyle.DOTS,glassLevel: Int=0,expressive: Boolean=false) {
+        val blocks=listOf(BlockItem("a","shell"),BlockItem("b","shell"),BlockItem("c","shell"),BlockItem("d","shell")).take(count)
         val cells=if(colored) (0 until 60).flatMap {y->(0 until 80).map {x->TerminalCell(x,y,"",-1,if(x%2==0) 0xffff0000.toInt() else 0xff0000ff.toInt(),0,1)}} else emptyList()
         val screen=TerminalScreen(if(colored) 80 else 20,if(colored) 60 else 10,null,null,-1,0,cells,if(history) TerminalScroll(80,10,10) else TerminalScroll())
         ui.setContent {
             var selected by remember {mutableStateOf(initial)}
             MaterialTheme(colorScheme=if(dark) darkColorScheme() else MaterialTheme.colorScheme) {
-                CompositionLocalProvider(LocalOverlayGlassLevel provides glassLevel) {
+                CompositionLocalProvider(LocalMaterial3Expressive provides expressive, LocalOverlayGlassLevel provides glassLevel) {
                     TerminalCarousel(blocks,selected,selected,screen,{screen},
                         mapOf("a" to ProgramIdentity(ProgramKind.TERMINAL,"fish"),
                             "b" to ProgramIdentity(ProgramKind.CODEX,"Codex"),"c" to ProgramIdentity(ProgramKind.NEOVIM,"Neovim")),
@@ -316,6 +316,22 @@ class PaneChromeTest {
         ui.runOnIdle {terminal.onPaneDragEnd?.invoke(dx,0f)}
         repeat(22) {ui.mainClock.advanceTimeByFrame();badge().assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription,expected))}
     }
+    private fun boundedSwipe(count: Int) {
+        carousel(count=count, expressive=true)
+        fun drag(forward: Boolean) {
+            val dx=terminal.width * if(forward) -.6f else .6f
+            ui.runOnIdle { terminal.onPaneDrag?.invoke(dx,true); terminal.onPaneDragEnd?.invoke(dx,0f) }
+            ui.mainClock.advanceTimeBy(600)
+            ui.waitForIdle()
+        }
+        drag(false)
+        repeat(count) {drag(true)}
+        repeat(count) {drag(false)}
+        val ids=listOf("a","b","c","d").take(count)
+        ui.runOnIdle {assertEquals(ids.drop(1)+ids.dropLast(1).reversed(),selected)}
+    }
+    @Test fun expressiveTwoPanesStopAtBothEnds()=boundedSwipe(2)
+    @Test fun expressiveFourPanesStopAtBothEnds()=boundedSwipe(4)
     @Test fun firstAndLastPanesWrapWithoutReversingTheAnimationTarget() {
         carousel();swipe(-1,"c");swipe(1,"a")
         ui.runOnIdle {assertEquals(listOf("c","a"),selected)}

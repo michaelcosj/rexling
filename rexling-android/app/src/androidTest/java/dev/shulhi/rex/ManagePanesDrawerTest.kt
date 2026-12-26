@@ -37,10 +37,10 @@ class ManagePanesDrawerTest {
     private fun checkExpressive(dark: Boolean) {
         show(dark=dark,expressive=true)
         ui.onNodeWithText("Show map").assertDoesNotExist()
-        row("Pane Plan next steps").assertIsSelected()
+        ui.onNodeWithText("Plan next steps").assertIsSelected()
         for(id in listOf("a","b","d")) ui.onNodeWithTag("Pane position: $id",useUnmergedTree=true).assertIsDisplayed()
-        capture(if(dark) "m3e-dark" else "m3e-light")
-        row("Pane nvim").swipeForSwitcherActions()
+        captureExpressiveScreen("panes-$dark")
+        ui.onNodeWithText("nvim").swipeForSwitcherActions()
         action("Rename pane").assertIsDisplayed()
         ui.onNodeWithTag("Pane position: d",useUnmergedTree=true).assertIsDisplayed().performTouchInput {click()}
         ui.runOnIdle {assertTrue(calls.isEmpty())}

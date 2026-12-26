@@ -46,7 +46,7 @@ import androidx.compose.ui.unit.dp
         layout.forEach {pane->
             val w=(pane.width*width-gap).coerceAtLeast(0f);val h=(pane.height*height-gap).coerceAtLeast(0f)
             val radius=minOf(2.dp.toPx(),w/2,h/2)
-            drawRoundRect(if(ink!=null) ink.copy(alpha=if(pane.id==active) 1f else .24f) else if(pane.id==active) highlighted else scheme.onSurface.copy(alpha=if(pane.floating) floatingOpacity else tiledOpacity),
+            drawRoundRect(if(ink!=null) ink.copy(alpha=if(pane.id==active) 1f else .28f) else if(pane.id==active) highlighted else scheme.onSurface.copy(alpha=if(pane.floating) floatingOpacity else tiledOpacity),
                 Offset(inset+pane.x*width+gap/2,inset+pane.y*height+gap/2),Size(w,h),CornerRadius(radius))
         }
         if(showOutline) drawRoundRect(outline,cornerRadius=CornerRadius(5.dp.toPx()),style=Stroke(.7.dp.toPx()))

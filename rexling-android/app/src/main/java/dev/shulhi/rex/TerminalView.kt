@@ -139,6 +139,7 @@ class TerminalView(context: Context) : View(context) {
     internal var onInputConnectionReady: ()->Unit = {}
     var onScroll: (Int) -> Unit = {}
     internal var onHorizontalWheel: ((Int, Int, Int, Int, Int) -> Unit)? = null
+    internal var expressivePaneGesture = false
     internal var reservePaneSwipeEdges = false
     var onWheel: (Int,Int,Int,Int,Int) -> Unit = {lines,_,_,_,_->onScroll(lines)}
     internal var keyboardPan: TerminalImePanState?=null
@@ -943,14 +944,19 @@ class TerminalView(context: Context) : View(context) {
                 else {
                     paneGesture.move(event.x,event.y)
                     val dx=event.rawX-startX;val dy=event.rawY-startY
-                    val slop=ViewConfiguration.get(context).scaledTouchSlop
+                    val slop=if(expressivePaneGesture) 10f*resources.displayMetrics.density else ViewConfiguration.get(context).scaledTouchSlop.toFloat()
                     if(kotlin.math.abs(dx)>slop || kotlin.math.abs(dy)>slop) removeCallbacks(longPress)
                     val applicationWheel = onHorizontalWheel.takeIf {
                         !fromMouse && screen?.let { it.mouseTracking && it.scrollsInApplication } == true
                     }
                     if (!scrolling && !dragging && !draggingApplicationHorizontally) {
                         if (kotlin.math.abs(dx) > slop && kotlin.math.abs(dx) > kotlin.math.abs(dy) * 1.5f) {
-                            if (applicationWheel == null || startsInPaneSwipeEdge()) dragging = true
+                            if (applicationWheel == null || startsInPaneSwipeEdge()) {
+                                val edges = if(expressivePaneGesture && android.os.Build.VERSION.SDK_INT>=29)
+                                    rootWindowInsets?.systemGestureInsets else null
+                                dragging = edges==null || pressX>=edges.left && pressX<width-edges.right
+                                if(!dragging) paneGesture.cancel()
+                            }
                             else {
                                 draggingApplicationHorizontally = true
                                 paneGesture.cancel()
