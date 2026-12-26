@@ -59,11 +59,17 @@ class PaneChromeTest {
             var selected by remember {mutableStateOf(initial)}
             MaterialTheme(colorScheme=if(dark) darkColorScheme() else MaterialTheme.colorScheme) {
                 CompositionLocalProvider(LocalMaterial3Expressive provides expressive, LocalOverlayGlassLevel provides glassLevel) {
+                    val swipeMap=remember {mutableStateOf<SwipeMap?>(null)}
+                    androidx.compose.foundation.layout.Column {
                     TerminalCarousel(blocks,selected,selected,screen,{screen},
                         mapOf("a" to ProgramIdentity(ProgramKind.TERMINAL,"fish"),
                             "b" to ProgramIdentity(ProgramKind.CODEX,"Codex"),"c" to ProgramIdentity(ProgramKind.NEOVIM,"Neovim")),
                         false,10f,{},{},{_,_,_,_,_->},{},{scrolledToLatest++},{_,_->},{selected=it;this@PaneChromeTest.selected.add(it)},{opened++},{terminal=it},Modifier.size(320.dp,480.dp).testTag("Terminal carousel"),paneLayout=listOf(PanePlacement("a",0f,0f,.5f,1f),PanePlacement("b",.5f,0f,.5f,.5f),PanePlacement("c",.5f,.5f,.5f,.5f)).filter {p->blocks.any {it.id==p.id}},titles=titles,directories=directories,
-                        paneIndicatorStyle=indicatorStyle)
+                        paneIndicatorStyle=indicatorStyle,dockSwipeMap=swipeMap)
+                    if(expressive) Box(Modifier.testTag("Dock pane slot")) {
+                        ExpressivePanePill(blocks,selected,emptyMap(),emptySet(),{},{},swipeMap=swipeMap.value)
+                    }
+                    }
                 }
             }
         }
@@ -327,22 +333,24 @@ class PaneChromeTest {
             expected+=ids[index]
             val dx=terminal.width * -.6f * step
             ui.runOnIdle {terminal.onPaneDrag?.invoke(dx,true)}
-            ui.mainClock.advanceTimeByFrame()
+            ui.mainClock.advanceTimeBy(32)
             ui.onNodeWithContentDescription("Pane switch caption",useUnmergedTree=true).assertDoesNotExist()
             val map=ui.onNodeWithContentDescription("Pane switch layout")
             if(count==2) {
                 map.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription,ids[index]))
                 val bounds=map.getUnclippedBoundsInRoot()
-                val viewport=ui.onNodeWithTag("Terminal carousel").getUnclippedBoundsInRoot()
-                assertTrue(bounds.left-viewport.left in 11.dp..13.dp)
-                assertTrue(bounds.top > (viewport.top+viewport.bottom)/2 && bounds.bottom < viewport.bottom)
+                val slot=ui.onNodeWithTag("Dock pane slot").getUnclippedBoundsInRoot()
+                assertTrue(bounds.left>=slot.left && bounds.right<=slot.right && bounds.top>=slot.top && bounds.bottom<=slot.bottom)
+                ui.onAllNodesWithContentDescription("shell").assertCountEquals(0)
             } else map.assertDoesNotExist()
             ui.runOnIdle {terminal.onPaneDragEnd?.invoke(dx,0f)}
             ui.mainClock.advanceTimeBy(650)
+            map.assertDoesNotExist()
+            ui.onAllNodesWithContentDescription("shell").assertCountEquals(count)
         }
         ui.runOnIdle {assertEquals(expected,selected)}
     }
-    @Test fun expressiveTwoPanesWrapWithLowerLeftMap()=expressiveWrap(2)
+    @Test fun expressiveTwoPanesWrapWithMapInDock()=expressiveWrap(2)
     @Test fun expressiveFourPanesWrapWithIncompleteMapGeometry()=expressiveWrap(4)
     @Test fun firstAndLastPanesWrapWithoutReversingTheAnimationTarget() {
         carousel();swipe(-1,"c");swipe(1,"a")

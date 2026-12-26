@@ -63,11 +63,23 @@ private val ColorScheme.dockHighlight: Color
     UnreadDot(tag, outline=Color.White, fill=expressiveLight.onSecondaryContainer)
 }
 
+internal data class SwipeMap(val layout: List<PanePlacement>, val pane: String)
+
 @Composable internal fun ExpressivePanePill(blocks: List<BlockItem>, selected: String,
-    programs: Map<String,ProgramIdentity>, working: Set<String>, onPane: (String)->Unit,onList: ()->Unit, unreadPanes: Map<String,Int> = emptyMap()) {
+    programs: Map<String,ProgramIdentity>, working: Set<String>, onPane: (String)->Unit,onList: ()->Unit, unreadPanes: Map<String,Int> = emptyMap(), swipeMap: SwipeMap?=null) {
     if (blocks.size < 2 && blocks.none { it.id in unreadPanes }) return
     val colors = MaterialTheme.colorScheme
-    Row(Modifier.padding(start = 4.dp).horizontalScroll(rememberScrollState())) {
+    val scroll=rememberScrollState()
+    if(swipeMap!=null) {
+        Box(Modifier.padding(start=4.dp).size(46.dp*blocks.size,44.dp),contentAlignment=Alignment.Center) {
+            PanePositionMap(swipeMap.layout,swipeMap.pane,Modifier.size(58.dp,36.dp).semantics {
+                contentDescription="Pane switch layout"
+                stateDescription=swipeMap.pane
+            }, highContrast=colors.surface.luminance()<.45f)
+        }
+        return
+    }
+    Row(Modifier.padding(start = 4.dp).horizontalScroll(scroll)) {
         for (block in blocks) {
             val active = block.id == selected
             val busy = block.id in working

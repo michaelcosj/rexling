@@ -39,6 +39,26 @@ class ExpressiveTabsTest {
         ui.onNodeWithText("Review").performClick()
         ui.runOnIdle {assertEquals("open Review",action)}
     }
+    @Test fun typingMenuOpensAboveMiniTitle() {
+        val open=androidx.compose.runtime.mutableStateOf(false)
+        ui.setContent {
+            RexTheme(false,ThemeCatalog.defaults[1]) {
+                Box(Modifier.size(320.dp,330.dp)) {
+                    Column(Modifier.align(androidx.compose.ui.Alignment.BottomCenter)) {
+                        TypingControls({}, true, null, tabTitle="Editor",onTabs={open.value=true})
+                        Spacer(Modifier.height(44.dp))
+                    }
+                    if(open.value) ExpressiveTabs(listOf(WindowItem("w","Editor",emptyList())),"w",AppState(),
+                        {0},{},{},{},{open.value=false},{},{},controlsClearance=104.dp)
+                }
+            }
+        }
+        val title=ui.onNodeWithText("Editor")
+        val anchor=title.getUnclippedBoundsInRoot()
+        title.performClick()
+        val footer=ui.onNodeWithContentDescription("All sessions").assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertTrue(footer.bottom < anchor.top)
+    }
     @Test fun lightHoldAndCancel()=checkTarget(false)
     @Test fun darkHoldAndCancel()=checkTarget(true)
 }

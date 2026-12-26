@@ -44,14 +44,15 @@ import androidx.compose.ui.unit.dp
     }
 }
 
-@Composable internal fun WorkspaceMenu(width: Dp,onDismiss: ()->Unit,content: @Composable ColumnScope.()->Unit) {
+@Composable internal fun WorkspaceMenu(width: Dp,onDismiss: ()->Unit,controlsClearance: Dp?=null,content: @Composable ColumnScope.()->Unit) {
     val colors=MaterialTheme.colorScheme
     val shape=RoundedCornerShape(28.dp)
     BackHandler(onBack=onDismiss)
     BoxWithConstraints(Modifier.fillMaxSize(),contentAlignment=Alignment.BottomStart) {
         val limit=maxHeight*.6f
         Spacer(Modifier.fillMaxSize().pointerInput(onDismiss) { detectTapGestures { onDismiss() } })
-        Column(Modifier.navigationBarsPadding().padding(start=12.dp,end=12.dp,bottom=68.dp)
+        Column(Modifier.then(if(controlsClearance==null) Modifier.navigationBarsPadding() else Modifier)
+            .padding(start=12.dp,end=12.dp,bottom=controlsClearance ?: 68.dp)
             .width(width).heightIn(max=limit).shadow(4.dp,shape).clip(shape)
             .background(colors.surface).border(1.dp,colors.outlineVariant,shape).padding(6.dp),content=content)
     }
@@ -118,9 +119,9 @@ internal fun WindowItem.expressiveTabTitle(focus: Int, number: Int, state: AppSt
 
 @Composable internal fun ExpressiveTabs(windows: List<WindowItem>,selected: String,state: AppState,
     paneIndex: (WindowItem)->Int,onSelect: (String)->Unit,onNew: ()->Unit,onSidebar: ()->Unit,
-    onDismiss: ()->Unit,onRename: (WindowItem)->Unit,onClose: (WindowItem)->Unit,onMove: ((String,String?)->Boolean)?=null) {
+    onDismiss: ()->Unit,onRename: (WindowItem)->Unit,onClose: (WindowItem)->Unit,onMove: ((String,String?)->Boolean)?=null,controlsClearance: Dp?=null) {
     var revealed by remember {mutableStateOf<String?>(null)}
-    WorkspaceMenu(324.dp,onDismiss) {
+    WorkspaceMenu(324.dp,onDismiss,controlsClearance) {
         LazyColumn(Modifier.weight(1f,fill=false)) {
             itemsIndexed(windows,key={_,w->w.id}) {i,w->
                 val focus=paneIndex(w)

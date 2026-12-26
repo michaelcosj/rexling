@@ -57,7 +57,7 @@ internal class PaneSwipeBackdrop(val side: TabBarPosition) {
     onMouseClick: (Int,Int,Int,Int)->Unit={_,_,_,_->},mouseTarget: ()->String={""},onImage: (android.net.Uri,()->Unit)->Boolean={_,release->release();false},onPaste: ()->Boolean={false},imageTarget: ()->String=mouseTarget,bottomControlsInset: androidx.compose.ui.unit.Dp=0.dp,paneLayout: List<PanePlacement> = emptyList(),titles: Map<String,String> = emptyMap(),directories: Map<String,String> = emptyMap(),hazeState: HazeState?=null,captureBackdrop: Boolean=false,imeEnterSubmits: Boolean=false,keyboardChrome: ()->Int={0},squareCorners: Boolean=false,extendsUnderNavigation: Boolean=false,
     navigationClearance: Dp=0.dp,bottomOverlayInset: Dp=0.dp,headerHeightSaved: ()->Int={0},headerOverlap: ()->Int={0},floatingMotion: FloatingPaneMotion?=null,swipeBackdrop: PaneSwipeBackdrop?=null,
     paneIndicatorStyle: PaneIndicatorStyle=PaneIndicatorStyle.DOTS,scrollbackHeaderPx: Int=0,drawUnderHeader: Boolean=false,fitToKeyboard: Boolean=false,
-    groupedLatestPane: String?=null,onHorizontalWheel: ((Int, Int, Int, Int, Int) -> Unit)? = null,typography: TerminalTypography=TerminalTypography()) {
+    dockSwipeMap: MutableState<SwipeMap?>?=null,groupedLatestPane: String?=null,onHorizontalWheel: ((Int, Int, Int, Int, Int) -> Unit)? = null,typography: TerminalTypography=TerminalTypography()) {
     val switchLayout=remember(paneLayout,blocks) {paneLayout.filter {p->blocks.any {it.id==p.id}}.sortedBy {it.layer}}
     val hasMinimap=blocks.all {b->switchLayout.any {it.id==b.id}}
     val localHaze=remember {HazeState()}
@@ -164,7 +164,7 @@ internal class PaneSwipeBackdrop(val side: TabBarPosition) {
         )
         val motion=dragging || settling
         val showLatestButton=visualId!=groupedLatestPane && showScrollToLatest && !motion && minimizing==null
-        val controlBackdrop=rememberPaneControlBackdrop(showProgramIndicator || showLatestButton || showSwitch,Color(palette.background))
+        val controlBackdrop=rememberPaneControlBackdrop(showProgramIndicator || showLatestButton || (!expressive && showSwitch),Color(palette.background))
         val railExtension=if(motion && swipeBackdrop!=null) Modifier.layout {measurable,constraints->
             // Give the haze source room behind the rail and report the original viewport width.
             val inset=swipeBackdrop.railWidth
@@ -325,13 +325,16 @@ internal class PaneSwipeBackdrop(val side: TabBarPosition) {
                 .padding(end=edge,bottom=latestBottomInset+(if(expressive) 0.dp else bottomOverlayInset)),
                 launchDestination=visualId==liveBlock,visualOffset=latestOffset,backdrop=controlBackdrop,onClick=onBottom)
         }
-        if(showSwitch) {
+        if(expressive && dockSwipeMap!=null) {
+            val target=blocks.getOrNull(candidate)?.id.takeIf {motion && hasMinimap && blocks.size>1}
+            DisposableEffect(dockSwipeMap,switchLayout,target) {
+                dockSwipeMap.value=target?.let {SwipeMap(switchLayout,it)}
+                onDispose {dockSwipeMap.value=null}
+            }
+        }
+        if(!expressive && showSwitch) {
             val block=blocks[candidate]
-            if(expressive) {
-                if(hasMinimap) PaneSwitchMinimap(switchLayout,block.id,
-                    Modifier.align(Alignment.BottomStart).padding(start=12.dp,bottom=maxOf(chromeClearance,bottomControlsInset)+4.dp)
-                        .size(74.dp,48.dp),hazeState=haze,backdrop=controlBackdrop)
-            } else Column(Modifier.align(Alignment.BottomCenter).padding(bottom=34.dp+bottomOverlayInset+programIndicatorLift)
+            Column(Modifier.align(Alignment.BottomCenter).padding(bottom=34.dp+bottomOverlayInset+programIndicatorLift)
                 .widthIn(max=(maxWidth-32.dp).coerceIn(80.dp,240.dp))
                 .semantics {contentDescription="Pane switch indicator";stateDescription=block.id},
                 horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(4.dp)) {
