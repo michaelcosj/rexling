@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.LinearProgressIndicator
@@ -136,7 +135,7 @@ internal class FileDownloads(private val context: Context,private val scope: Cor
         if(target!=null && destination!=null) downloads.start(target,destination)
     }
     downloads.prompt?.let {target->
-        AlertDialog(onDismissRequest={downloads.prompt=null},
+        RexAlertDialog(onDismissRequest={downloads.prompt=null},
             title={Text("Download from ${target.server.label}?",style=SettingsType.title)},
             text={
                 Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
@@ -163,7 +162,7 @@ internal class FileDownloads(private val context: Context,private val scope: Cor
             dismissButton={TextButton(onClick={downloads.prompt=null}) {Text("Cancel")}})
     }
     downloads.active?.let {target->
-        AlertDialog(onDismissRequest={},title={Text("Downloading file")},
+        RexAlertDialog(onDismissRequest={},title={Text("Downloading file")},
             text={
                 Column(verticalArrangement=Arrangement.spacedBy(12.dp)) {
                     Text(target.name)
@@ -174,6 +173,6 @@ internal class FileDownloads(private val context: Context,private val scope: Cor
             },
             confirmButton={TextButton(onClick=downloads::cancel) {Text("Cancel")}})
     }
-    if(downloads.notice.isNotBlank()) AlertDialog(onDismissRequest={downloads.notice=""},title={Text("File download")},
+    if(downloads.notice.isNotBlank()) RexAlertDialog(onDismissRequest={downloads.notice=""},title={Text("File download")},
         text={Text(downloads.notice)},confirmButton={TextButton(onClick={downloads.notice=""}) {Text("OK")}})
 }

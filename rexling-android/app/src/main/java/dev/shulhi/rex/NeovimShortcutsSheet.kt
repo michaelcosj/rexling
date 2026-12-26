@@ -184,7 +184,7 @@ private data class NeovimEditorRow(val id: String,val node: NeovimEditNode,val c
 @Composable private fun NeovimGroupDialog(initial: String,onClose: ()->Unit,onSave: (String)->String?) {
     var name by rememberSaveable {mutableStateOf(initial)}
     var error by remember {mutableStateOf<String?>(null)}
-    AlertDialog(onDismissRequest=onClose,title={Text(if(initial.isEmpty()) "Add group" else "Rename group",style=SettingsType.row)},text={
+    RexAlertDialog(onDismissRequest=onClose,title={Text(if(initial.isEmpty()) "Add group" else "Rename group",style=SettingsType.row)},text={
         Column {OutlinedTextField(name,{name=it;error=null},label={Text("Group name")},singleLine=true);error?.let {Text(it,style=SettingsType.detail,color=MaterialTheme.colorScheme.error)}}
     },confirmButton={TextButton(onClick={error=onSave(name)}) {Text("Done")}},dismissButton={TextButton(onClick=onClose) {Text("Cancel")}})
 }

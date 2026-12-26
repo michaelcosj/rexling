@@ -328,7 +328,7 @@ internal fun tailscalePeers(status: org.json.JSONObject?): List<TailscalePeerSta
     val host=status.optJSONArray("hosts")?.optJSONObject(0)
     var hidden by remember {mutableStateOf("")}
     val signature=host?.toString().orEmpty()
-    if(host!=null && hidden!=signature) AlertDialog(onDismissRequest={hidden=signature},title={Text(if(host.optString("previous").isEmpty()) "Trust SSH host?" else "SSH host key changed")},text={
+    if(host!=null && hidden!=signature) RexAlertDialog(onDismissRequest={hidden=signature},title={Text(if(host.optString("previous").isEmpty()) "Trust SSH host?" else "SSH host key changed")},text={
         Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
             Text(host.optString("host"));Text(host.optString("type"),style=SettingsType.detail);Text(host.optString("fingerprint"),style=SettingsType.detail)
             val profile=host.optString("tailnet")
@@ -343,7 +343,7 @@ internal fun tailscalePeers(status: org.json.JSONObject?): List<TailscalePeerSta
     }}) {Text("Trust host")}},dismissButton={TextButton(onClick={hidden=signature}) {Text("Cancel")}})
     else {
         val banners=status.optJSONObject("banners");val endpoint=banners?.keys()?.asSequence()?.firstOrNull();val message=endpoint?.let {banners.optString(it)}.orEmpty()
-        if(message.isNotBlank() && hidden!=message) AlertDialog(onDismissRequest={hidden=message},title={Text("SSH sign-in")},text={Text(message)},confirmButton={
+        if(message.isNotBlank() && hidden!=message) RexAlertDialog(onDismissRequest={hidden=message},title={Text("SSH sign-in")},text={Text(message)},confirmButton={
             TextButton(onClick={(context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("SSH sign-in",message))}) {Text("Copy message")}
         },dismissButton={
             val link=Regex("https?://[^\\s<>]+").find(message)?.value

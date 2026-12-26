@@ -102,7 +102,7 @@ private enum class KeySource { PASTE,FILE }
     editing?.let {item->
         var name by remember(item.id) {mutableStateOf(item.name)}
         var renameError by remember(item.id) {mutableStateOf<String?>(null)}
-        AlertDialog(onDismissRequest={if(!busy) editing=null},title={Text("Rename SSH key",style=SettingsType.title)},text={Column {
+        RexAlertDialog(onDismissRequest={if(!busy) editing=null},title={Text("Rename SSH key",style=SettingsType.title)},text={Column {
             OutlinedTextField(name,{name=it;renameError=null},singleLine=true,label={Text("Name")},textStyle=SettingsType.body,enabled=!busy)
             renameError?.let {Text(it,style=SettingsType.detail,color=MaterialTheme.colorScheme.error)}
         }},confirmButton={TextButton(enabled=!busy && name.isNotBlank(),onClick={busy=true;scope.launch {
@@ -111,7 +111,7 @@ private enum class KeySource { PASTE,FILE }
     }
     removing?.let {item->
         val endpoints=NetworkSettings.keyEndpoints(item.id)
-        AlertDialog(onDismissRequest={if(!busy) removing=null},title={Text("Delete SSH key?",style=SettingsType.title)},text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
+        RexAlertDialog(onDismissRequest={if(!busy) removing=null},title={Text("Delete SSH key?",style=SettingsType.title)},text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
             Text(item.name,style=SettingsType.row)
             Text(if(endpoints.isEmpty()) "This removes the key from this phone." else "${endpoints.size} ${if(endpoints.size==1) "server uses" else "servers use"} this key. Their saved key selection will be cleared.",style=SettingsType.body)
         }},confirmButton={TextButton(enabled=!busy,onClick={busy=true;scope.launch {
@@ -150,7 +150,7 @@ private enum class KeySource { PASTE,FILE }
             require(contents.toByteArray().size<=131072) {"SSH key is too large"};text=contents
         }.onFailure {error=it.message}
     }
-    AlertDialog(onDismissRequest={if(!busy) onClose()},title={Text(if(mode==KeySource.PASTE) "Paste SSH key" else "Import SSH key",style=SettingsType.title)},text={
+    RexAlertDialog(onDismissRequest={if(!busy) onClose()},title={Text(if(mode==KeySource.PASTE) "Paste SSH key" else "Import SSH key",style=SettingsType.title)},text={
         Column(Modifier.settingsVerticalScroll(),verticalArrangement=Arrangement.spacedBy(10.dp)) {
             OutlinedTextField(name,{name=it;error=null},Modifier.fillMaxWidth(),label={Text("Key name")},placeholder={Text("Work key")},singleLine=true,textStyle=SettingsType.body,enabled=!busy)
             if(mode==KeySource.PASTE) OutlinedTextField(text,{value->if(value.toByteArray().size<=131072) {text=value;error=null} else error="SSH key is too large"},Modifier.fillMaxWidth(),label={Text("Private key")},supportingText={Text("Include the BEGIN and END lines.",style=SettingsType.detail)},minLines=3,maxLines=5,enabled=!busy,textStyle=SettingsType.detail,visualTransformation=PasswordVisualTransformation(),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Password,autoCorrectEnabled=false))

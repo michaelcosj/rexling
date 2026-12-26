@@ -206,6 +206,12 @@ private fun TopNoticePill(
     minimumTint: Float=0f,content: @Composable ()->Unit,
 ) {
     val localHaze=remember {dev.chrisbanes.haze.HazeState()}
+    if(LocalMaterial3Expressive.current) {
+        val colors=MaterialTheme.colorScheme
+        Surface(modifier,shape=CircleShape,color=tint ?: colors.surfaceContainerLowest,contentColor=ink,
+            border=BorderStroke(1.dp,colors.outlineVariant),shadowElevation=2.dp,content=content)
+        return
+    }
     Box(modifier,contentAlignment=Alignment.Center) {
         Box(Modifier.matchParentSize()
             .paneControlGlass(hazeState ?: localHaze,backdrop,tint=tint,readable=frosted,minimumTint=minimumTint))
@@ -294,10 +300,10 @@ internal fun noticeActionInk(scheme: ColorScheme,dark: Boolean): Color =
     }
 }
 
-internal fun BoxScope.otherOwnerNoticePosition(headerOverlap: ()->Int,cornerClearance: Dp): Modifier =
-    Modifier.align(Alignment.TopEnd)
+internal fun BoxScope.otherOwnerNoticePosition(headerOverlap: ()->Int,cornerClearance: Dp,start: Boolean=false): Modifier =
+    Modifier.align(if(start) Alignment.TopStart else Alignment.TopEnd)
         .offset {IntOffset(0,headerOverlap())}
-        .padding(top=cornerClearance+6.dp,end=10.dp)
+        .padding(top=cornerClearance+6.dp,start=if(start) 12.dp else 0.dp,end=10.dp)
 
 @Composable internal fun OtherOwnerNotice(block: String,otherOwner: Boolean,ready: Boolean,dimensions: Pair<Int,Int>?,onTake: ()->Unit,modifier: Modifier=Modifier,hazeState: dev.chrisbanes.haze.HazeState?=null,compact: Boolean=false,backdrop: Backdrop?=LocalWorkspaceLiquidBackdrop.current,onVisibleChange: (Boolean)->Unit={}) {
     var visible by remember(block) {mutableStateOf(false)}

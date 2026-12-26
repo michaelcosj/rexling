@@ -88,6 +88,31 @@ class ConnectionChromeTest {
         assertEquals(pill.top+with(ui.density) {44.dp.toPx()},belowControls.top,1f)
         assertEquals(pill.right,belowControls.right,1f)
     }
+    private fun expressiveTakeover(dark: Boolean) {
+        val inset=with(ui.density) {32.dp.roundToPx()}
+        var takes=0
+        ui.setContent {
+            CompositionLocalProvider(LocalMaterial3Expressive provides true) {
+                RexTheme(dark,ThemeCatalog.defaults[if(dark) 0 else 1]) {
+                    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).testTag("Workspace")) {
+                        OtherOwnerNotice("a",true,true,80 to 24,{takes++},
+                            otherOwnerNoticePosition({inset},0.dp,start=true).testTag("Takeover"))
+                    }
+                }
+            }
+        }
+        ui.mainClock.advanceTimeBy(500)
+        val workspace=ui.onNodeWithTag("Workspace").getUnclippedBoundsInRoot()
+        val notice=ui.onNodeWithTag("Takeover").getUnclippedBoundsInRoot()
+        assertTrue(notice.top-workspace.top in 37.dp..39.dp)
+        assertTrue(notice.left-workspace.left in 11.dp..13.dp)
+        captureExpressiveScreen("takeover-$dark")
+        ui.onNodeWithText("Take over").performClick()
+        ui.runOnIdle {assertEquals(1,takes)}
+    }
+    @Test fun lightExpressiveTakeoverClearsStatusBar()=expressiveTakeover(false)
+    @Test fun darkExpressiveTakeoverClearsStatusBar()=expressiveTakeover(true)
+
     @Test fun cancelledOwnershipNoticeDoesNotResurrectAfterItsDelay() {
         val other=mutableStateOf(true)
         ui.setContent {MaterialTheme {OtherOwnerNotice("b",other.value,true,67 to 25,{})}}

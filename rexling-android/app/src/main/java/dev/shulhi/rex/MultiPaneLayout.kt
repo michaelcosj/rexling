@@ -420,7 +420,8 @@ internal fun MultiPaneLayout(
                     val reportedSize=if(live) client.screenDimensions else paneFrame?.let {it.columns to it.rows}
                     OtherOwnerNotice(pane.id,true,paneActionsEnabled,reportedSize,
                         onTake={onTakePane(pane.id,sizes[pane.id])},
-                        modifier=otherOwnerNoticePosition({0},if(toolbarVisible) 44.dp else 0.dp)
+                        modifier=otherOwnerNoticePosition({if(expressive) (statusGutter-with(density) { y.roundToPx() }).coerceAtLeast(0) else 0},
+                            if(toolbarVisible) 44.dp else 0.dp,start=expressive)
                             .testTag("Takeover notice ${pane.id}"),hazeState=paneHaze,compact=true,backdrop=controlBackdrop)
                 }
                 val latestInset = if (expressive && touchesBottom) bottomChrome else 0.dp

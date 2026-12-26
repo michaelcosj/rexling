@@ -311,7 +311,7 @@ private val LocalDeviceDark=compositionLocalOf<Boolean?> {null}
             )
         }
     }
-    if(model.notificationNotice.isNotBlank()) AlertDialog(onDismissRequest={model.notificationNotice=""},title={Text("Notification")},text={Text(model.notificationNotice)},confirmButton={TextButton(onClick={model.notificationNotice=""}) {Text("OK")}})
+    if(model.notificationNotice.isNotBlank()) RexAlertDialog(onDismissRequest={model.notificationNotice=""},title={Text("Notification")},text={Text(model.notificationNotice)},confirmButton={TextButton(onClick={model.notificationNotice=""}) {Text("OK")}})
 }
 
 private data class TerminalCloseTarget(val session: String,val id: String,val label: String,val tab: Boolean,val blocks: List<String>)
@@ -890,6 +890,8 @@ private val settingsSections=SettingsCategory.entries.map {category->
     val liquidSource=if(captureLiquidBackdrop && LocalGlassEffects.current && !LocalThemeTransition.current)
         windowLiquidBackdrop?.source() ?: Modifier else Modifier
     val floatingControls = expressive && panelShown
+    val safeTop = if(floatingControls) WindowInsets.safeDrawing.getTop(keyboardDensity) else 0
+    val overlayTop = { maxOf(safeTop, workspaceHeaderOverlap()) }
     val groupedLatestPane = chosen.takeIf { floatingControls && ready && chosen==liveBlock && headerScrollback }
     val groupedLatest = if(groupedLatestPane!=null) client::scrollToBottom else null
     val dockHaze = if (floatingControls && model.glassEffects) remember { HazeState() } else null
@@ -1080,7 +1082,7 @@ private val settingsSections=SettingsCategory.entries.map {category->
                             val placement=window.layout.firstOrNull {it.id==singlePane.id}
                             val tiledCount=window.layout.count {!it.floating}
                             PaneCornerActions(
-                                Modifier.align(Alignment.TopEnd).offset {IntOffset(0,workspaceHeaderOverlap())}.padding(6.dp),
+                                Modifier.align(Alignment.TopEnd).offset {IntOffset(0,overlayTop())}.padding(6.dp),
                                 enabled=true,hazeState=terminalHaze,
                                 onSplit={showSinglePaneActions=false;client.createPane(it,singlePane.id)},
                                 onFloat=if(placement?.floating==false && tiledCount>1) ({
@@ -1092,10 +1094,10 @@ private val settingsSections=SettingsCategory.entries.map {category->
                             )
                         }
                         if(connectionNotice!=null) ConnectionNotice(connectionNotice,::retryConnection,
-                            Modifier.align(Alignment.TopCenter).offset {IntOffset(0,workspaceHeaderOverlap())}.padding(8.dp),
+                            Modifier.align(Alignment.TopCenter).offset {IntOffset(0,overlayTop())}.padding(8.dp),
                             hazeState=terminalHaze)
                         if(tiles==null) OtherOwnerNotice(chosen,state.otherOwner && !controlled,ready,client.screenDimensions,{client.takeControl()},
-                            otherOwnerNoticePosition(workspaceHeaderOverlap,if(showSinglePaneActions && singlePane!=null) paneCornerSize else 0.dp),
+                            otherOwnerNoticePosition(overlayTop,if(showSinglePaneActions && singlePane!=null) paneCornerSize else 0.dp, start=floatingControls),
                             hazeState=terminalHaze,onVisibleChange={ownerBackdrop=it})
                         if(showNeovimShortcuts) {
                             NeovimShortcutButton(model.neovimShortcuts,keyTarget,controlled,
@@ -1191,7 +1193,7 @@ private val settingsSections=SettingsCategory.entries.map {category->
     }
     if(!expressive && model.activityVisible) ActivitySheet(model.activitySources,model::refreshActivity,model::openActivity,onClose={model.showActivity(false)},onSeen=model::markActivitySeen,onMarkAll=model::markAllActivitySeen,hazeState=workspaceHaze)
     NetworkPrompts()
-    if(model.images.notice.isNotEmpty()) AlertDialog(onDismissRequest={model.images.notice=""},title={Text("File upload")},text={Text(model.images.notice)},confirmButton={TextButton(onClick={model.images.notice=""}) {Text("OK")}})
+    if(model.images.notice.isNotEmpty()) RexAlertDialog(onDismissRequest={model.images.notice=""},title={Text("File upload")},text={Text(model.images.notice)},confirmButton={TextButton(onClick={model.images.notice=""}) {Text("OK")}})
     FileDownloadDialogs(model.downloads) {action->
         withUploadNetwork(action) {model.downloads.notice="Allow local network access to download from this server."}
     }
@@ -1470,7 +1472,7 @@ private val settingsSections=SettingsCategory.entries.map {category->
                 if(!model.editSidebarTab(target,null)) model.sidebarTabError="This tab changed or is unavailable. Review it before closing."
             })
     }
-    if(model.sidebarTabError.isNotBlank()) AlertDialog(onDismissRequest={model.sidebarTabError=""},
+    if(model.sidebarTabError.isNotBlank()) RexAlertDialog(onDismissRequest={model.sidebarTabError=""},
         title={Text("Tab action failed")},text={Text(model.sidebarTabError)},
         confirmButton={TextButton(onClick={model.sidebarTabError=""}) {Text("OK")}})
     closeTarget?.let {target->

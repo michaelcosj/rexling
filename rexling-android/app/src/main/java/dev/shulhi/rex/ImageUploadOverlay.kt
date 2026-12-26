@@ -153,6 +153,13 @@ private fun uploadTextTransition() =
     container: Color?=null,ink: Color=MaterialTheme.colorScheme.onSurface,title: String?,
     shape: Shape=CircleShape,outline: Color?=null,content: @Composable ()->Unit) {
     val localHaze=remember {dev.chrisbanes.haze.HazeState()}
+    if(LocalMaterial3Expressive.current) {
+        val colors=MaterialTheme.colorScheme
+        Surface(modifier.widthIn(max=280.dp).then(if(title!=null) Modifier.semantics {paneTitle=title} else Modifier),
+            shape=shape,color=container ?: colors.surfaceContainerLowest,contentColor=ink,
+            border=BorderStroke(1.dp,outline ?: colors.outlineVariant),shadowElevation=2.dp,content=content)
+        return
+    }
     val lightGlass=LocalGlassEffects.current && MaterialTheme.colorScheme.surface.luminance()>=.45f
     Surface(modifier.widthIn(max=280.dp)
         .paneControlGlass(hazeState ?: localHaze,LocalWorkspaceLiquidBackdrop.current,shape,tint=container,
