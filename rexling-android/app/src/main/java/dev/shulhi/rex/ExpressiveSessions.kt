@@ -32,13 +32,15 @@ import androidx.compose.ui.unit.dp
     var query by rememberSaveable(activity) {mutableStateOf("")}
     var collapsed by rememberSaveable {mutableStateOf(listOf<String>())}
     var revealed by remember {mutableStateOf<String?>(null)}
-    val host=hosts.firstOrNull {it.id==filters.expressiveHost}
+    val selectedHosts=hosts.filter {it.id in filters.expressiveHosts}
+    val host=selectedHosts.singleOrNull()
+    val hostLabel=if(selectedHosts.size>1) "${selectedHosts.size} hosts" else host?.label
     val programs=targets.flatMap {it.tabItems.orEmpty()}.map {it.program}.distinctBy {it.label}.sortedBy {it.label}
     val program=filters.expressiveProgram
     val title=when {
         activity -> "Activity"
-        program!=null && host!=null -> "$program on ${host.label}"
-        else -> program ?: host?.label ?: "Sessions"
+        program!=null && hostLabel!=null -> "$program on $hostLabel"
+        else -> program ?: hostLabel ?: "Sessions"
     }
     fun back() {
         when {
@@ -60,8 +62,8 @@ import androidx.compose.ui.unit.dp
             } else Text(title,Modifier.weight(1f).padding(horizontal=10.dp),color=colors.onSurface,style=ExpressiveType.header,maxLines=1,overflow=TextOverflow.Ellipsis)
             if(!activity) {
                 ExpressiveIcon(ChromeIcon.FILTER,"Filter",{filtering=!filtering},Modifier.size(46.dp,44.dp),
-                    if(host!=null || program!=null) colors.primary else colors.surfaceContainerLowest,
-                    if(host!=null || program!=null) colors.onPrimary else colors.onSurface,shape=RoundedCornerShape(22.dp,7.dp,7.dp,22.dp))
+                    if(hostLabel!=null || program!=null) colors.primary else colors.surfaceContainerLowest,
+                    if(hostLabel!=null || program!=null) colors.onPrimary else colors.onSurface,shape=RoundedCornerShape(22.dp,7.dp,7.dp,22.dp))
 
             }
             Spacer(Modifier.width(2.dp))
@@ -74,18 +76,30 @@ import androidx.compose.ui.unit.dp
                     containerColor=colors.surface,border=BorderStroke(1.dp,colors.outlineVariant)) {
                     Column(Modifier.padding(horizontal=6.dp)) {
                         for(h in listOf<ServerProfile?>(null)+hosts) {
-                            val active=h==host && (h!=null || program==null)
-                            Box(Modifier.fillMaxWidth().height(52.dp).clip(RoundedCornerShape(22.dp)).background(if(active) colors.surfaceVariant else colors.surface)
-                                .clickable {filters.expressiveHost=if(h==host) null else h?.id;if(h==null) filters.expressiveProgram=null;filtering=false}
-                                .padding(horizontal=12.dp),contentAlignment=Alignment.CenterStart) {
-                                Text(h?.label ?: "All sessions",color=colors.onSurface,style=if(active) ExpressiveType.selected else ExpressiveType.row)
+                            val active=if(h==null) selectedHosts.isEmpty() && program==null else h in selectedHosts
+                            Row(Modifier.fillMaxWidth().height(52.dp).clip(RoundedCornerShape(22.dp)).background(if(active) colors.surfaceVariant else colors.surface)
+                                .selectable(selected=active,role=Role.Checkbox) {
+                                    if(h==null) {
+                                        filters.expressiveHosts=emptySet()
+                                        filters.expressiveProgram=null
+                                        filtering=false
+                                    } else {
+                                        filters.expressiveHosts=if(active) filters.expressiveHosts-h.id else filters.expressiveHosts+h.id
+                                    }
+                                }
+                                .padding(horizontal=12.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+                                if(h==null) ChromeSymbol(ChromeIcon.WINDOW_STACK,Modifier.size(21.dp),colors.onSurface)
+                                Text(h?.label ?: "All sessions",Modifier.weight(1f),color=colors.onSurface,style=if(active) ExpressiveType.selected else ExpressiveType.row)
+                                if(active && h!=null) ChromeSymbol(ChromeIcon.CHECK,Modifier.size(18.dp),colors.onSurface)
                             }
                         }
                         Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(2.dp)) {
-                            for(item in programs) Box(Modifier.size(44.dp).clip(CircleShape)
+                            for(item in programs) Box(Modifier.heightIn(min=44.dp).clip(CircleShape)
                                 .background(if(program==item.label) colors.primary else colors.surfaceVariant)
                                 .clickable {filters.expressiveProgram=item.label.takeUnless {it==program};filtering=false}
-                                .semantics {contentDescription="Filter by ${item.label}"},contentAlignment=Alignment.Center) {ProgramIcon(item,Modifier.size(21.dp))}
+                                .semantics {contentDescription="Filter by ${item.label}"}.padding(horizontal=12.dp),contentAlignment=Alignment.Center) {
+                                Text(item.label, style=ExpressiveType.detail, color=if(program==item.label) colors.onPrimary else colors.onSurface)
+                            }
                         }
                     }
                 }
@@ -95,7 +109,7 @@ import androidx.compose.ui.unit.dp
             Box(Modifier.weight(1f)) {
                 if(activity) activityList(query) else {
                     val matches=SessionCatalog.sidebarGroups(hosts,targets,current,query).flatMap {it.sessions}
-                        .filter {host==null || it.server==host}.mapNotNull {target->
+                        .filter {selectedHosts.isEmpty() || it.server.id in filters.expressiveHosts}.mapNotNull {target->
                             val tabs=target.tabItems.orEmpty().filter { program==null || it.program.label==program }
                             if(program!=null && tabs.isEmpty()) null else target to tabs
                         }
@@ -154,7 +168,7 @@ import androidx.compose.ui.unit.dp
                                 if (isActivity && unreadCount>0) Badge(containerColor=if (LocalTerminalPalette.current.dark)
                                     colors.secondaryContainer else colors.onSecondaryContainer)
                             }) {
-                                ChromeSymbol(if (isActivity) ChromeIcon.EYE else ChromeIcon.SESSIONS,
+                                ChromeSymbol(if (isActivity) ChromeIcon.EYE else ChromeIcon.WINDOW_STACK,
                                     Modifier.size(22.dp),if (selected) colors.onSurface else colors.onSurfaceVariant)
                             }
                         }

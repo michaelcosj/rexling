@@ -45,7 +45,7 @@ class ActivitySheetTest {
         ui.setContent { androidx.compose.runtime.CompositionLocalProvider(LocalMaterial3Expressive provides true) {
             RexTheme(dark,ThemeCatalog.defaults[if(dark) 0 else 1]) {
                 ExpressiveSessions(emptyList(),listOf(host),"","",SessionTreeActions({},{_,_->}),
-                    androidx.compose.runtime.remember {SidebarNavigationState().apply {expressiveHost="another-host"}},true,1,emptyMap(),{},{},{},{}) {query->
+                    androidx.compose.runtime.remember {SidebarNavigationState().apply {expressiveHosts=setOf("another-host")}},true,1,emptyMap(),{},{},{},{}) {query->
                     ExpressiveActivityList(listOf(ActivitySource(host,true,false,"",false,records)),query,{opened=it},{},{_,_->},onSeen={marked=it})
                 }
             }

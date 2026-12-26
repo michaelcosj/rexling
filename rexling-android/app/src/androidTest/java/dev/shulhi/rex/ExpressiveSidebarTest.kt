@@ -12,6 +12,7 @@ class ExpressiveSidebarTest {
     @get:Rule val ui=createComposeRule()
     private fun checkRows(dark: Boolean) {
         val host=ServerProfile.create("Workstation","https://work.example","work")
+        val second=ServerProfile.create("Laptop","https://laptop.example","laptop")
         val panes=listOf(BlockItem("editor","nvim"),BlockItem("shell","fish"))
         val window=WindowItem("tab","Editor",panes)
         val tab=SessionTab("tab","Editor","editor",directory="/dev/rexling",blocks=panes.map {it.id})
@@ -20,7 +21,7 @@ class ExpressiveSidebarTest {
         ui.setContent {
             CompositionLocalProvider(LocalMaterial3Expressive provides true,LocalGlassEffects provides false) {
                 RexTheme(dark,ThemeCatalog.defaults[if(dark) 0 else 1]) {
-                    ExpressiveSessions(listOf(session),listOf(host),session.key,window.id,
+                    ExpressiveSessions(listOf(session),listOf(host,second),session.key,window.id,
                         SessionTreeActions({},{_,_->action="open"},tabActions={listOf(
                             SwitcherRowAction("Rename tab",ChromeIcon.EDIT){action="rename"},
                             SwitcherRowAction("Close tab",ChromeIcon.CLOSE,destructive=true){action="close"})}),
@@ -35,8 +36,10 @@ class ExpressiveSidebarTest {
         captureExpressiveScreen("sidebar-$dark")
         ui.onNodeWithContentDescription("Filter").performClick()
         ui.onAllNodesWithText("Workstation").onLast().performClick()
-        ui.onNodeWithText("Workstation").assertIsDisplayed()
-        ui.onNodeWithContentDescription("Filter").performClick()
+        ui.onNodeWithText("Laptop").performClick()
+        ui.onNodeWithText("Laptop").assertIsSelected()
+        ui.onAllNodesWithText("Workstation").onLast().assertIsSelected()
+        ui.onNodeWithText("Laptop").performClick()
         ui.onNodeWithContentDescription("Filter by ${tab.program.label}").performClick()
         ui.onNodeWithText("${tab.program.label} on Workstation").assertIsDisplayed()
         ui.onNodeWithContentDescription("Filter").performClick()

@@ -35,7 +35,7 @@ import androidx.compose.ui.unit.dp
             val program = programs.getOrNull(focus) ?: ProgramIdentity.Terminal
             val tint = when {
                 !useProgramColors -> colors.onSurface
-                program.kind == ProgramKind.CODEX || program.kind == ProgramKind.TERMINAL ->
+                program.kind == ProgramKind.TERMINAL ->
                     if (LocalTerminalPalette.current.dark) colors.secondaryContainer else colors.onSecondaryContainer
                 else -> null
             }
@@ -135,6 +135,6 @@ internal fun WindowItem.expressiveTabTitle(focus: Int, number: Int, state: AppSt
             }
         }
         MenuFooter(listOf(SwitcherRowAction("New tab",ChromeIcon.ADD){onDismiss();onNew()},
-            SwitcherRowAction("All sessions",ChromeIcon.SESSIONS,run=onSidebar)))
+            SwitcherRowAction("All sessions",ChromeIcon.WINDOW_STACK,run=onSidebar)))
     }
 }
