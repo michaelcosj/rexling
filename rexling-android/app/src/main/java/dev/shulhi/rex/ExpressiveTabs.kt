@@ -62,15 +62,33 @@ import androidx.compose.ui.unit.dp
     }
 }
 
+internal fun reorderRowActions(ids: List<String>,id: String,onMove: ((String,String?)->Boolean)?): List<CustomAccessibilityAction> {
+    val index=ids.indexOf(id)
+    if(onMove==null || index<0) return emptyList()
+    return buildList {
+        if(index>0) add(CustomAccessibilityAction("Move up"){onMove(id,ids[index-1])})
+        if(index<ids.lastIndex) add(CustomAccessibilityAction("Move down"){onMove(id,ids.getOrNull(index+2))})
+    }
+}
+
+@Composable internal fun RowOptions(open: Boolean,onClose: ()->Unit,options: List<CustomAccessibilityAction>) {
+    DropdownMenu(open,onClose,containerColor=MaterialTheme.colorScheme.surface) {
+        options.forEach {option->DropdownMenuItem(text={Text(option.label,style=ExpressiveType.row)},onClick={onClose();option.action()})}
+    }
+}
+
 @Composable internal fun WorkspaceMenuRow(title: String,active: Boolean,revealed: Boolean,onReveal: (Boolean)->Unit,
     onOpen: ()->Unit,actions: List<SwitcherRowAction>,icon: @Composable (Color)->Unit,
-    subtitle: String?=null,trailing: @Composable ()->Unit={}) {
+    subtitle: String?=null,options: List<CustomAccessibilityAction> = emptyList(),trailing: @Composable ()->Unit={}) {
     val colors=MaterialTheme.colorScheme
     val bg=if(active) colors.surfaceVariant else colors.surface
+    var menu by remember {mutableStateOf(false)}
+    Box {
     SwitcherSwipeRow(revealed,onReveal,actions,true,shape=RoundedCornerShape(22.dp),actionHeight=44.dp,transparentAtRest=true) {
         Row(Modifier.fillMaxWidth().height(if(subtitle==null) 52.dp else 60.dp).clip(RoundedCornerShape(22.dp)).background(bg)
-            .clickable(role=Role.Button) {if(revealed) onReveal(false) else onOpen()}
-            .semantics {selected=active;customActions=actions.filter {it.enabled}.map {action->
+            .combinedClickable(role=Role.Button,onClick={if(revealed) onReveal(false) else onOpen()},
+                onLongClick=if(options.isEmpty()) null else ({menu=true}))
+            .semantics {selected=active;customActions=options+actions.filter {it.enabled}.map {action->
                 CustomAccessibilityAction(action.label) {onReveal(false);action.run();true}
             }}.padding(horizontal=8.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
             icon(bg)
@@ -81,11 +99,13 @@ import androidx.compose.ui.unit.dp
             trailing()
         }
     }
+    if(menu) RowOptions(true,{menu=false},options)
+    }
 }
 
 @Composable internal fun ExpressiveTabs(windows: List<WindowItem>,selected: String,state: AppState,
     paneIndex: (WindowItem)->Int,onSelect: (String)->Unit,onNew: ()->Unit,onSidebar: ()->Unit,
-    onDismiss: ()->Unit,onRename: (WindowItem)->Unit,onClose: (WindowItem)->Unit) {
+    onDismiss: ()->Unit,onRename: (WindowItem)->Unit,onClose: (WindowItem)->Unit,onMove: ((String,String?)->Boolean)?=null) {
     var revealed by remember {mutableStateOf<String?>(null)}
     WorkspaceMenu(324.dp,onDismiss) {
         LazyColumn(Modifier.weight(1f,fill=false)) {
@@ -99,7 +119,8 @@ import androidx.compose.ui.unit.dp
                     {onSelect(w.id);onDismiss()},listOf(
                         SwitcherRowAction("Rename tab",ChromeIcon.EDIT){onRename(w)},
                         SwitcherRowAction("Close tab",ChromeIcon.CLOSE,destructive=true){onClose(w)}
-                    ),icon={bg->FannedPrograms(programs,focus,bg,w.blocks.any {it.id in state.workingBlocks},w.id==selected)})
+                    ),icon={bg->FannedPrograms(programs,focus,bg,w.blocks.any {it.id in state.workingBlocks},w.id==selected)},
+                    options=reorderRowActions(windows.map {it.id},w.id,onMove))
             }
         }
         MenuFooter(listOf(SwitcherRowAction("New tab",ChromeIcon.ADD){onDismiss();onNew()},

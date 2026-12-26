@@ -3,7 +3,6 @@ package dev.shulhi.rex
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.unit.dp
 
 internal val expressiveLight = lightColorScheme(
     background = Color(0xFFE4E6EB),
@@ -56,19 +55,3 @@ internal val expressiveDark = darkColorScheme(
     onSurfaceVariant = Color(0xFFB9BCC5),
     secondary = Color(0xFF9699A3),
 )
-
-internal enum class ExpressiveSpacing(val compact: Boolean) {
-    Comfortable(false), Compact(true);
-    val barHeight get()=if(compact) 52.dp else 64.dp
-    val button get()=if(compact) 44.dp else 52.dp
-    val padding get()=if(compact) 4.dp else 6.dp
-    val margin get()=if(compact) 8.dp else 12.dp
-    val bottom get()=if(compact) 16.dp else 20.dp
-    val pill get()=if(compact) 28.dp else 32.dp
-    val reserved get()=if(compact) 98.dp else 118.dp
-    val tabRow get()=if(compact) 40.dp else 46.dp
-    val sessionRow get()=if(compact) 38.dp else 44.dp
-    val paneGap get()=if(compact) 5.dp else 8.dp
-}
-
-internal val LocalExpressiveSpacing=androidx.compose.runtime.compositionLocalOf<ExpressiveSpacing?> {null}

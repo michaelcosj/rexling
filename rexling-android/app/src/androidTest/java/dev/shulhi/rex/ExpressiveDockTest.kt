@@ -1,6 +1,8 @@
 package dev.shulhi.rex
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.test.*
@@ -22,11 +24,11 @@ internal fun captureExpressiveScreen(name: String) {
 
 class ExpressiveDockTest {
     @get:Rule val ui=createComposeRule()
-    private fun checkDock(dark: Boolean,spacing: ExpressiveSpacing=ExpressiveSpacing.Comfortable) {
+    private fun checkDock(dark: Boolean,compact: Boolean=false) {
         var event=""
         ui.setContent {
-            androidx.compose.runtime.CompositionLocalProvider(LocalMaterial3Expressive provides true,LocalExpressiveSpacing provides spacing) { RexTheme(dark,ThemeCatalog.defaults[if(dark) 0 else 1]) {
-                androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color(LocalTerminalPalette.current.background)),contentAlignment=androidx.compose.ui.Alignment.BottomCenter) { ExpressiveDock("Session",2,1,false,false,{event="tabs"},{event="sidebar"},{event="previous"},
+            androidx.compose.runtime.CompositionLocalProvider(LocalMaterial3Expressive provides true) { RexTheme(dark,ThemeCatalog.defaults[if(dark) 0 else 1]) {
+                androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.widthIn(max=if(compact) 320.dp else 600.dp).fillMaxSize().background(androidx.compose.ui.graphics.Color(LocalTerminalPalette.current.background)),contentAlignment=androidx.compose.ui.Alignment.BottomCenter) { ExpressiveDock("Session",2,1,false,false,{event="tabs"},{event="sidebar"},{event="previous"},
                     {event="activity"},{event="keyboard"}) {
                     ExpressivePanePill(listOf(BlockItem("a","fish"),BlockItem("b","nvim")),"a",mapOf("a" to ProgramIdentity.Terminal,"b" to ProgramIdentity.resolve(listOf("nvim"))),emptySet(),{},{})
                 }}
@@ -41,10 +43,10 @@ class ExpressiveDockTest {
                 androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult
             ) { it(layouts) }
             val layout=layouts.single()
-            org.junit.Assert.assertTrue("$label at $spacing: box="+layout.size+" line="+layout.getLineBottom(0)+" right="+layout.getLineRight(0),layout.getLineBottom(0)<=layout.size.height+1 && !layout.isLineEllipsized(0))
+            org.junit.Assert.assertTrue("$label (compact=$compact): box="+layout.size+" line="+layout.getLineBottom(0)+" right="+layout.getLineRight(0),layout.getLineBottom(0)<=layout.size.height+1 && !layout.isLineEllipsized(0))
         }
         ui.onRoot().captureToImage()
-        captureExpressiveScreen("dock-$dark-"+spacing.name)
+        captureExpressiveScreen("dock-$dark-"+if(compact) "Compact" else "Comfortable")
         tabs.performClick()
         ui.runOnIdle {assertEquals("tabs",event)}
         tabs.performTouchInput {longClick()}
@@ -55,6 +57,6 @@ class ExpressiveDockTest {
         ui.runOnIdle {assertEquals("keyboard",event)}
     }
     @Test fun lightDock()=checkDock(false)
-    @Test fun compactDock()=checkDock(false,ExpressiveSpacing.Compact)
+    @Test fun compactDock()=checkDock(false,compact=true)
     @Test fun darkDock()=checkDock(true)
 }

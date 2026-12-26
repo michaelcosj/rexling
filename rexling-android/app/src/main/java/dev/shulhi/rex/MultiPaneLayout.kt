@@ -60,6 +60,7 @@ import androidx.compose.ui.zIndex
 import androidx.core.app.MultiWindowModeChangedInfo
 import androidx.core.util.Consumer
 import kotlin.math.ceil
+import kotlin.math.roundToInt
 
 internal const val PaneOutlineFadeMillis=230
 
@@ -218,7 +219,10 @@ internal fun MultiPaneLayout(
     // a thin accent outline on the focused one.
     val shape=androidx.compose.foundation.shape.RoundedCornerShape(10.dp)
     val expressive=LocalMaterial3Expressive.current
-    val paneInset=if(expressive) (if(mountedPanes.size>=3) 2.5.dp else 4.dp) else 2.dp
+    val paneInset=if(expressive) 0.dp else 2.dp
+    @OptIn(ExperimentalLayoutApi::class) val keyboardOpen=WindowInsets.isImeVisible
+    val bottomChrome=if(keyboardOpen) 106.dp else navigation.asPaddingValues().calculateBottomPadding()+60.dp
+    val statusGutter=WindowInsets.statusBars.getTop(density)
     val captureFloatingGrip=selectedFloat!=null && selectedFloat.id==menuFor
     val resizeBackdrop=rememberPaneControlBackdrop(captureFloatingGrip,Color(palette.background))
     BoxWithConstraints(Modifier.fillMaxSize().clipToBounds()
@@ -260,13 +264,18 @@ internal fun MultiPaneLayout(
             val heightFraction=if(floating) pane.height else pane.height/spanY
             val height=visibleHeight*heightFraction
             val active=!retiring && pane.id==focused
-            val radius=if(expressive) (if(active) 28.dp else 14.dp) else 10.dp
+            val radius=if(expressive) (if(shownPanes.size>1) 18.dp else 0.dp) else 10.dp
+            val leftInset=if(expressive && !floating && x>0.5.dp) 3.dp else inset
+            val rightInset=if(expressive && !floating && x+width<maxWidth-0.5.dp) 3.dp else inset
+            val topInset=if(expressive && !floating && y>0.5.dp) 3.dp else inset
+            val touchesBottom=y+height>=visibleHeight-0.5.dp
+            val bottomInset=if(expressive && !floating && !touchesBottom) 3.dp else inset
             val shape=RoundedCornerShape(radius)
             val dropPosition=move?.drop?.takeIf {it.target==pane.id}?.position
             val moveSource=move?.source==pane.id
             val focusOutline=animateFloatAsState(if(active) 1f else 0f,tween(PaneOutlineFadeMillis,easing=LinearEasing),label="Pane focus outline")
-            val trim=inset*2
-            Box(Modifier.offset(x+inset,y+inset).size((width-inset*2).coerceAtLeast(0.dp),(height-trim).coerceAtLeast(0.dp))
+            val trim=topInset+bottomInset
+            Box(Modifier.offset(x+leftInset,y+topInset).size((width-leftInset-rightInset).coerceAtLeast(0.dp),(height-trim).coerceAtLeast(0.dp))
                 .then(if(floating && !retiring) Modifier.floatingPaneViewport(pane.id,floatingMotion,shape) else Modifier)
                 .then(if(retiring) Modifier.alpha(0f) else if(floating) Modifier.zIndex(layerZ(pane.layer)+1f)
                     .then(if((pane.layerBounds==null || floatingMotion?.restoring==pane.id) && zoomedFloat==null) Modifier.shadow(16.dp,shape,clip=false) else Modifier)
@@ -276,12 +285,12 @@ internal fun MultiPaneLayout(
                 .clip(shape).background(Color(palette.background))
                 .drawWithContent {
                     drawContent()
-                    val border=ceil((if(expressive && active) 3.dp else 1.5.dp).toPx())
-                    if(size.width>border && size.height>border) {
+                    val border=ceil((if(expressive && active) 2.dp else 1.5.dp).toPx())
+                    if((!expressive || active && showFocusOutline) && size.width>border && size.height>border) {
                         val opacity=if(!showFocusOutline) 0f else if(moveSource) 1f
                             else focusOutline.value*tabOutlineOpacity()
                         val half=border/2
-                        drawRoundRect(if(expressive && active) scheme.primary else lerp(scheme.outline.copy(alpha=.25f),scheme.primary,opacity),
+                        drawRoundRect(if(expressive && active) scheme.outline else lerp(scheme.outline.copy(alpha=.25f),scheme.primary,opacity),
                             topLeft=Offset(half,half),size=Size(size.width-border,size.height-border),
                             cornerRadius=CornerRadius((radius.toPx()-half).coerceAtLeast(0f)),style=Stroke(border))
                     }
@@ -298,7 +307,7 @@ internal fun MultiPaneLayout(
                     }
                 }
                 // Keep the padding fixed while the outline animates so the PTY grid stays the same.
-                .padding(1.5.dp)) {
+                .padding(if(expressive) 0.dp else 1.5.dp)) {
                 val live=active && pane.id==liveBlock
                 val paneFrame by remember(client,pane.id) {
                     derivedStateOf(referentialEqualityPolicy()) { client.paneFrames[pane.id] }
@@ -361,7 +370,13 @@ internal fun MultiPaneLayout(
                         view.palette=palette
                         view.textSp=fontSize
                         view.typography=typography
-                        view.setTerminalPaddingDp(12,8,if(floating) 8 else bottomPaddingDp)
+                        if(expressive) {
+                            val gutter=if(y<=0.5.dp) statusGutter else 0
+                            view.setTerminalPaddingDp(12,if(gutter==0) 8 else 0,
+                                if(touchesBottom) bottomChrome.value.roundToInt() else 6,headerGutter=gutter)
+                            view.drawUnderHeader=gutter>0
+                            view.scrollbackBottomExtension=if(touchesBottom) with(density){bottomChrome.toPx()} else 0f
+                        } else view.setTerminalPaddingDp(12,8,if(floating) 8 else bottomPaddingDp)
                         view.interactive=live
                         view.onFocusTap=focusPane
                         view.keepAwakeMode=if(live) keepAwake else KeepScreenAwake.SYSTEM
@@ -561,8 +576,8 @@ internal fun MultiPaneLayout(
                     if(horizontal) detectHorizontalDragGestures(start,end,cancel,adjust)
                     else detectVerticalDragGestures(start,end,cancel,adjust)
                 },contentAlignment=androidx.compose.ui.Alignment.Center) {
-                Box(Modifier.background(if(dragging) scheme.primary else scheme.outline.copy(alpha=.5f),androidx.compose.foundation.shape.RoundedCornerShape(2.dp))
-                    .then(if(horizontal) Modifier.size(2.dp,36.dp) else Modifier.size(36.dp,2.dp)))
+                Box(Modifier.background(if(expressive) scheme.outline else if(dragging) scheme.primary else scheme.outline.copy(alpha=.5f),androidx.compose.foundation.shape.RoundedCornerShape(2.dp))
+                    .then(if(expressive && horizontal) Modifier.size(4.dp,44.dp) else if(expressive) Modifier.size(44.dp,4.dp) else if(horizontal) Modifier.size(2.dp,36.dp) else Modifier.size(36.dp,2.dp)))
             }
         }
     }
@@ -689,10 +704,10 @@ internal fun fullWorkspaceWindow(window: IntSize,screen: IntSize,density: Float,
         window.width>=screen.width*.95f && window.height>=screen.height*.95f
 
 /** The tiled surface remains mounted when [focused] is one of the tab's floating panes. */
-internal fun multiPaneTiles(window: WindowItem?,focused: String,allowFloatingOverlay: Boolean=false): List<PanePlacement>? {
+internal fun multiPaneTiles(window: WindowItem?,focused: String,allowFloatingOverlay: Boolean=false,allPanes: Boolean=false): List<PanePlacement>? {
     val placements=window?.layout.orEmpty().filter {it.width>0f && it.height>0f}
     val tiled=placements.filterNot {it.floating}
     val hasOverlay=allowFloatingOverlay && placements.any {it.floating}
     val focusable=if(hasOverlay) placements.filterNot {it.minimized} else tiled
-    return tiled.takeIf {it.size in 1..4 && focusable.any {pane->pane.id==focused}}
+    return tiled.takeIf {it.isNotEmpty() && (allPanes || it.size<=4) && focusable.any {pane->pane.id==focused}}
 }

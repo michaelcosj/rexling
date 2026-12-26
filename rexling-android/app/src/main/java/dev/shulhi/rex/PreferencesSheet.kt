@@ -46,7 +46,7 @@ import androidx.compose.ui.unit.dp
     toolbarSystemColors: Boolean=false,onToolbarSystemColors: (Boolean)->Unit={},
     hideKeyboardAfterSending: Boolean=false,onHideKeyboardAfterSending: (Boolean)->Unit={},
     separateSendAndNewline: Boolean=false,onSeparateSendAndNewline: (Boolean)->Unit={},
-    material3Expressive: Boolean=false,onMaterial3Expressive: (Boolean)->Unit={},onExpressiveSpacing: (ExpressiveSpacing?)->Unit={},
+    material3Expressive: Boolean=false,onMaterial3Expressive: (Boolean)->Unit={},
 ) {
     val scroll=rememberScrollState()
     SettingsPage(section.title,onBack=onClose,scrollUnderHeader=true) {
@@ -193,14 +193,6 @@ import androidx.compose.ui.unit.dp
                     .padding(horizontal=16.dp,vertical=10.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
                     Text("Material 3 Expressive",Modifier.weight(1f),style=WorkspaceType.row)
                     Switch(checked=material3Expressive,onCheckedChange=null)
-                }
-                if(material3Expressive) {
-                    Text("Control spacing",Modifier.padding(horizontal=16.dp),style=SettingsType.detail)
-                    Row(Modifier.fillMaxWidth().padding(horizontal=12.dp),horizontalArrangement=Arrangement.spacedBy(4.dp)) {
-                        listOf(null to "Auto",ExpressiveSpacing.Comfortable to "Comfortable",ExpressiveSpacing.Compact to "Compact").forEach {(value,label)->
-                            FilterChip(selected=LocalExpressiveSpacing.current==value,onClick={onExpressiveSpacing(value)},label={Text(label)})
-                        }
-                    }
                 }
                 SettingsDivider()
                 Row(Modifier.fillMaxWidth().toggleable(value=codexTitleAttention,role=androidx.compose.ui.semantics.Role.Switch,onValueChange=onCodexTitleAttention)

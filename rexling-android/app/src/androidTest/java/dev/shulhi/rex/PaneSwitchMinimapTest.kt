@@ -27,8 +27,11 @@ class PaneSwitchMinimapTest {
         val active=mutableStateOf("b");val dark=mutableStateOf(false);var primary=Color.Unspecified
         val layout=listOf(PanePlacement("a",0f,0f,.5f,1f),PanePlacement("b",.5f,0f,.5f,.5f),PanePlacement("c",.5f,.5f,.5f,.5f))
         ui.setContent {RexTheme(dark.value,ThemeCatalog.defaults[if(dark.value) 0 else 1]) {
-            primary=MaterialTheme.colorScheme.primary
-            PaneSwitchMinimap(layout,active.value,Modifier.size(112.dp,72.dp))
+            primary=if(dark.value) androidx.compose.ui.graphics.lerp(MaterialTheme.colorScheme.primary,MaterialTheme.colorScheme.onSurface,.2f) else MaterialTheme.colorScheme.primary
+            // This test samples the map itself. The isolated scene has no glass backdrop source.
+            androidx.compose.runtime.CompositionLocalProvider(LocalGlassEffects provides false) {
+                PaneSwitchMinimap(layout,active.value,Modifier.size(112.dp,72.dp))
+            }
         }}
         val node=ui.onNodeWithContentDescription("Pane switch layout")
         for(isDark in listOf(false,true)) {

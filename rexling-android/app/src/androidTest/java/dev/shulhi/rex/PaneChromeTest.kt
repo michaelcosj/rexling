@@ -798,10 +798,12 @@ class PaneChromeTest {
         val initialTab=top(firstTab)
         val initialButton=top(newTab)
         ui.mainClock.autoAdvance=false
-        ui.runOnIdle {height=380.dp}
+        // Android delivers intermediate viewport heights during the IME animation.
+        ui.runOnIdle {height=300.dp}
         ui.mainClock.advanceTimeBy(64)
         val movingTab=top(firstTab)
         val movingButton=top(newTab)
+        ui.runOnIdle {height=380.dp}
         ui.mainClock.advanceTimeBy(1000)
         assertTrue("The tab should animate toward its new position",movingTab>initialTab && movingTab<top(firstTab))
         assertEquals(movingTab-initialTab,movingButton-initialButton,1f)

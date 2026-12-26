@@ -62,9 +62,9 @@ internal data class SwitcherRowAction(
     val notify by rememberUpdatedState(onReveal)
     val canSwipe = enabled && actions.any { it.enabled }
     val (regular, destructive) = actions.partition { !it.destructive }
-    val islandGap = if(expressive && sidebarActions) 2.dp else if (regular.isNotEmpty() && destructive.isNotEmpty()) 6.dp else 0.dp
+    val islandGap = if(expressive && regular.isNotEmpty() && destructive.isNotEmpty()) 2.dp else if (regular.isNotEmpty() && destructive.isNotEmpty()) 6.dp else 0.dp
     val colors = MaterialTheme.colorScheme
-    val actionWidth = if (sidebarActions && !expressive) 40.dp else 46.dp
+    val actionWidth = if(expressive) 44.dp else if(sidebarActions) 40.dp else 46.dp
     val threshold = with(LocalDensity.current) { 36.dp.toPx() }
     val fling = AnchoredDraggableDefaults.flingBehavior(state, positionalThreshold = { minOf(threshold, it / 2) })
 
@@ -93,7 +93,7 @@ internal data class SwitcherRowAction(
             alpha = if (state.offset.isNaN() || state.offset == 0f) 0f else 1f
         } else Modifier), contentAlignment = Alignment.CenterEnd) {
             Row(
-                Modifier.width(actionWidth * actions.size + islandGap + 12.dp + (if(expressive && !sidebarActions && destructive.isNotEmpty()) 6.dp else 0.dp)).onSizeChanged { size ->
+                Modifier.width(actionWidth * actions.size + islandGap + 12.dp + (if(expressive) 2.dp*(regular.size-1).coerceAtLeast(0) else 0.dp)).onSizeChanged { size ->
                     state.updateAnchors(DraggableAnchors {
                         false at 0f
                         if (actions.isNotEmpty() && size.width > 0) true at -size.width.toFloat()
@@ -105,14 +105,14 @@ internal data class SwitcherRowAction(
                 val visible = state.settledValue && revealed
                 if (regular.isNotEmpty()) {
                     SwipeActionIsland(
-                        regular, if(sidebarActions && !expressive) colors.surfaceContainerHighest else colors.primaryContainer,
+                        regular, if(expressive) colors.surfaceVariant else if(sidebarActions && !expressive) colors.surfaceContainerHighest else colors.primaryContainer,
                         if(sidebarActions && !expressive) colors.onSurface else colors.onPrimaryContainer,
                         visible, enabled, onReveal, actionHeight, Modifier.weight(regular.size.toFloat()), sidebarActions,
                     )
                 }
                 if (destructive.isNotEmpty()) {
                     SwipeActionIsland(
-                        destructive, if(sidebarActions && !expressive) lerp(colors.surface,colors.error,.13f) else colors.errorContainer,
+                        destructive, if(expressive) colors.surfaceVariant else if(sidebarActions && !expressive) lerp(colors.surface,colors.error,.13f) else colors.errorContainer,
                         if(sidebarActions && !expressive) colors.error else colors.onErrorContainer,
                         visible, enabled, onReveal, actionHeight, Modifier.weight(destructive.size.toFloat()), sidebarActions,
                     )
@@ -151,9 +151,9 @@ internal data class SwitcherRowAction(
     if(LocalMaterial3Expressive.current) {
         Row(modifier.height(height),horizontalArrangement=Arrangement.spacedBy(2.dp)) {
             actions.forEachIndexed {index,action->
-                val outer=if(circleButtons) 20.dp else 28.dp
-                val start=if(index==0 && (!circleButtons || !action.destructive)) outer else 8.dp
-                val end=if(index==actions.lastIndex && (!circleButtons || action.destructive)) outer else 8.dp
+                val outer=20.dp
+                val start=if(index==0 && !action.destructive) outer else 6.dp
+                val end=if(index==actions.lastIndex && action.destructive) outer else 6.dp
                 Box(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(topStart=start,bottomStart=start,topEnd=end,bottomEnd=end))
                     .background(background).then(if(visible) Modifier.clickable(enabled && action.enabled,role=Role.Button) {
                         onReveal(false);action.run()

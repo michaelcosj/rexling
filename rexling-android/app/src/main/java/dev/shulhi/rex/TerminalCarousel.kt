@@ -96,6 +96,7 @@ internal class PaneSwipeBackdrop(val side: TabBarPosition) {
         if(toast && !dragging && !settling) {delay(1000);toast=false}
     }
     val expressive = LocalMaterial3Expressive.current
+    val settleSpec = if (expressive) MaterialTheme.motionScheme.fastSpatialSpec<Float>() else tween(190)
     val allowPaneSwipe = !expressive || !isUnfoldedFullScreen()
     BoxWithConstraints(if(swipeBackdrop==null) modifier.clipToBounds() else modifier) {
         val cardWidth=maxWidth.coerceAtLeast(80.dp)
@@ -127,7 +128,7 @@ internal class PaneSwipeBackdrop(val side: TabBarPosition) {
             if(target!=index) blocks.getOrNull(target)?.let {latestSelect(it.id)}
             scope.launch {
                 val animation=Animatable(drag)
-                animation.animateTo(if(target==index) 0f else if(step>0) -stride else stride,tween(190)) {drag=value}
+                animation.animateTo(if(target==index) 0f else if(step>0) -stride else stride,settleSpec) {drag=value}
                 Snapshot.withMutableSnapshot {
                     if(target!=index) visualId=blocks[target].id
                     drag=0f;settling=false
@@ -146,7 +147,7 @@ internal class PaneSwipeBackdrop(val side: TabBarPosition) {
                 (frame?.scroll?.below ?: 0)>0
             }
         }
-        val floatingChrome = expressive && !isUnfoldedFullScreen()
+        val floatingChrome = expressive
         val chromeClearance = if(keyboardOpen) 106.dp else navigationInsets.asPaddingValues().calculateBottomPadding() + 60.dp
         val scrollbackBottomExtension=if(floatingChrome) with(density) { chromeClearance.toPx() } else if(showProgramIndicator) with(density) {paneIndicatorStripHeight.toPx()} else 0f
         val pages=offsets.filter { !expressive || index+it in blocks.indices }.map {offset->blocks[Math.floorMod(index+offset,blocks.size)] to offset}

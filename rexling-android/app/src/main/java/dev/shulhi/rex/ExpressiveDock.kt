@@ -23,23 +23,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-@Composable internal fun WorkingWave(modifier: Modifier) {
-    val phase=if(android.animation.ValueAnimator.areAnimatorsEnabled()) {
-        androidx.compose.animation.core.rememberInfiniteTransition(label="Working wave").animateFloat(
-            0f,1f,androidx.compose.animation.core.infiniteRepeatable(
-                androidx.compose.animation.core.tween(1600,easing=androidx.compose.animation.core.LinearEasing)),label="Wave phase")
-    } else remember {mutableFloatStateOf(0f)}
-    val ink=MaterialTheme.colorScheme.primary
-    Canvas(modifier.semantics {stateDescription="Working"}) {
-        val path=androidx.compose.ui.graphics.Path()
-        for(x in 0..size.width.toInt()) {
-            val y=size.height*(.5f+.28f*kotlin.math.sin((x/size.width*3f-phase.value)*2f*Math.PI.toFloat()))
-            if(x==0) path.moveTo(0f,y) else path.lineTo(x.toFloat(),y)
-        }
-        drawPath(path,ink,style=androidx.compose.ui.graphics.drawscope.Stroke(1.5.dp.toPx()))
-    }
-}
-
 @Composable internal fun ExpressiveIcon(icon: ChromeIcon, label: String, onClick: ()->Unit,
     modifier: Modifier=Modifier.size(52.dp), fill: Color=MaterialTheme.colorScheme.surfaceContainerLowest,
     ink: Color=MaterialTheme.colorScheme.onSurface, radius: Int=20, badge: Int=0,showDot: Boolean=false,enabled: Boolean=true,onHold: (() -> Unit)?=null,
@@ -95,14 +78,15 @@ import androidx.compose.ui.unit.sp
         verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
         BoxWithConstraints((if(wide) Modifier.width(531.dp) else Modifier.weight(1f)).height(52.dp)
             .clip(CircleShape).background(colors.surfaceContainer).border(1.dp,colors.outlineVariant,CircleShape).padding(3.dp)) {
+            val narrow = maxWidth < 260.dp
             val paneLimit=(maxWidth-96.dp-if(attention>0) 44.dp else 0.dp).coerceAtLeast(0.dp)
             Row(Modifier.fillMaxSize(),verticalAlignment=Alignment.CenterVertically) {
                 Row(Modifier.weight(1f).height(44.dp).clip(CircleShape)
                     .background(if(menuOpen) colors.surfaceContainerHigh else Color.Transparent)
                     .then(if(onPrevious!=null) Modifier.upwardFlick("tabs","Previous tab",onPrevious) else Modifier)
                     .combinedClickable(role=Role.Button,onLongClickLabel="Sessions",onLongClick=onSessions,onClick=onTabs)
-                    .semantics {contentDescription="Tabs, $tabs"}.padding(horizontal=10.dp),
-                    verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                    .semantics {contentDescription="Tabs, $tabs"}.padding(horizontal=if(narrow) 5.dp else 10.dp),
+                    verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(if(narrow) 4.dp else 8.dp)) {
                     Box(contentAlignment=Alignment.Center) {
                         if(anotherTabWorking) WorkingTile(Modifier.size(36.dp),colors.surfaceContainerHighest)
                         Box(Modifier.size(23.dp).border(2.dp,colors.onSurface,RoundedCornerShape(7.dp)),contentAlignment=Alignment.Center) {

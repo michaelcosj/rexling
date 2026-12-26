@@ -133,16 +133,6 @@ class RexModel @JvmOverloads constructor(application: Application, preferenceNam
         material3Expressive = enabled
     }
 
-    internal var expressiveSpacing by mutableStateOf(ExpressiveSpacing.entries.firstOrNull {
-        it.name==preferences.getString("experimental_m3_spacing",null)
-    })
-        private set
-
-    internal fun changeExpressiveSpacing(value: ExpressiveSpacing?) {
-        expressiveSpacing=value
-        preferences.edit {putString("experimental_m3_spacing",value?.name)}
-    }
-
     internal var experimentalCodexAttention by mutableStateOf(CodexAttentionPolicy.enabled(preferences))
         private set
     internal fun changeCodexAttention(enabled: Boolean) {

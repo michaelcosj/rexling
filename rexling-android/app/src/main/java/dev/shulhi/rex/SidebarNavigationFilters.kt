@@ -49,8 +49,14 @@ internal enum class SidebarHostFilter { ALL, ONLINE, CURRENT, CUSTOM }
 }
 
 @Composable internal fun rememberSidebarNavigationState(): SidebarNavigationState = rememberSaveable(saver=listSaver(
-    save={listOf(it.mode.name,it.query)+it.hosts},
-    restore={SidebarNavigationState(SidebarHostFilter.valueOf(it[0]),it.drop(2),it[1])},
+    save={listOf(it.mode.name,it.query)+it.hosts+listOf("",it.expressiveHost.orEmpty(),it.expressiveProgram.orEmpty())},
+    restore={values->
+        val hosts=values.drop(2).takeWhile {it.isNotEmpty()}
+        SidebarNavigationState(SidebarHostFilter.valueOf(values[0]),hosts,values[1]).apply {
+            expressiveHost=values.getOrNull(hosts.size+3)?.ifEmpty {null}
+            expressiveProgram=values.getOrNull(hosts.size+4)?.ifEmpty {null}
+        }
+    },
 )) {SidebarNavigationState()}
 
 @Composable internal fun SidebarNavigationFilters(
@@ -62,10 +68,9 @@ internal enum class SidebarHostFilter { ALL, ONLINE, CURRENT, CUSTOM }
     val scheme=MaterialTheme.colorScheme
     val menuLabel=SettingsType.menuLabel
     val focus=LocalFocusManager.current
-    val expressive=LocalMaterial3Expressive.current
     val filterButton: @Composable ()->Unit = {
         val filtered=filter!=SidebarHostFilter.ALL
-        Box(Modifier.size(if(expressive) 52.dp else sidebarActionSize).clip(CircleShape)
+        Box(Modifier.size(sidebarActionSize).clip(CircleShape)
             .clickable(role=Role.Button) {focus.clearFocus();onMenuOpen(true)}
             .semantics {
                 contentDescription="Filter hosts"
@@ -81,9 +86,9 @@ internal enum class SidebarHostFilter { ALL, ONLINE, CURRENT, CUSTOM }
                 val stroke=1.35.dp.toPx()
                 val radius=(size.minDimension-stroke)/2
                 if(filtered) drawCircle(scheme.primary,radius)
-                else if(!expressive) drawCircle(ink,radius,style=Stroke(stroke))
+                else drawCircle(ink,radius,style=Stroke(stroke))
                 fun line(y: Float,length: Float) {
-                    val halfWidth=size.width*length*(if(expressive) .9f else .5f)
+                    val halfWidth=size.width*length/2
                     val centerY=size.height*y
                     drawLine(ink,Offset(center.x-halfWidth,centerY),Offset(center.x+halfWidth,centerY),
                         strokeWidth=stroke,cap=StrokeCap.Round)
@@ -96,13 +101,12 @@ internal enum class SidebarHostFilter { ALL, ONLINE, CURRENT, CUSTOM }
     }
     Row(modifier.fillMaxWidth().padding(start=2.dp),
         verticalAlignment=Alignment.CenterVertically) {
-        if(!expressive) filterButton()
-        SwitcherSearchField(query,onQuery,"Search",Modifier.weight(1f).then(if(expressive) Modifier.height(52.dp).clip(CircleShape).background(scheme.surfaceContainerLowest) else Modifier).onFocusChanged {onSearchFocus(it.isFocused)},
+        filterButton()
+        SwitcherSearchField(query,onQuery,"Search",Modifier.weight(1f).onFocusChanged {onSearchFocus(it.isFocused)},
             keyboardOptions=KeyboardOptions(imeAction=ImeAction.Done),
             keyboardActions=KeyboardActions(onDone={focus.clearFocus()}),containerColor=Color.Transparent) {
             if(query.isNotEmpty()) ChromeButton(ChromeIcon.CLOSE,"Clear sidebar search",modifier=Modifier.size(22.dp)) {onQuery("")}
         }
-        if(expressive) filterButton()
     }
     if (menuOpen) SettingsDrawer("Filter hosts", "Close host filter", { onMenuOpen(false) }, hazeState) {
         val dismiss = LocalDrawerDismiss.current ?: { onMenuOpen(false) }

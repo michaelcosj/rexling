@@ -47,7 +47,7 @@ import androidx.compose.ui.unit.dp
     val expressive=LocalMaterial3Expressive.current
     val paneRows: @Composable ColumnScope.()->Unit={
         BoxWithConstraints(Modifier.fillMaxWidth().weight(1f,fill=false)) {
-            Column(Modifier.fillMaxWidth().height(minOf(if(expressive) 16.dp+70.dp*panes.size.coerceAtLeast(1) else preferredHeight,maxHeight))) {
+            Column(Modifier.fillMaxWidth().height(minOf(preferredHeight,maxHeight))) {
                 if(error.isNotBlank()) Text(error,Modifier.padding(horizontal=16.dp,vertical=4.dp),
                     style=SettingsType.detail,color=MaterialTheme.colorScheme.error,maxLines=2,overflow=TextOverflow.Ellipsis)
                 val ids=panes.map {it.id}
@@ -90,7 +90,7 @@ import androidx.compose.ui.unit.dp
                         if(velocity!=0f) {list.scrollBy(velocity*speed*dt);drag.cross(velocity,list)}
                     }
                 }
-                if(hasLayout && !expressive) FilterChip(
+                if(hasLayout) FilterChip(
                     selected=showLayout,onClick={
                         showLayout=!showLayout
                         if(showLayout) list.requestScrollToItem(0)
@@ -144,11 +144,10 @@ import androidx.compose.ui.unit.dp
                                 add(SwitcherRowAction("Close pane",ChromeIcon.CLOSE,destructive=true) {onClosePane(block)})
                             },
                             trailing={
-                                if(expressive && block.id in working) WorkingWave(Modifier.size(28.dp,8.dp))
                                 if(placement!=null) PanePositionMap(
                                     window?.layout.orEmpty(),block.id,
-                                    (if(expressive) Modifier.size(44.dp,32.dp) else Modifier.size(34.dp,22.dp)).testTag("Pane position: ${block.id}"),
-                                    ink=if(expressive) (if(block.id==selectedBlock) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface) else null,showOutline=!expressive,
+                                    Modifier.size(34.dp,22.dp).testTag("Pane position: ${block.id}"),
+                                    ink=null,showOutline=true,
                                 )
                             })
                     }
@@ -175,6 +174,7 @@ import androidx.compose.ui.unit.dp
                     )
                     WorkspaceMenuRow(title,active,openRow==block.id,{openRow=if(it) block.id else null},
                         {if(enabled) onPane(block.id)},actions,icon={FannedPrograms(listOf(program),0,it,block.id in working,active)},
+                        options=if(enabled) reorderRowActions(panes.map {it.id},block.id){id,before->onMovePane(selectedWindow,id,before)} else emptyList(),
                         trailing={PanePositionMap(window?.layout.orEmpty(),block.id,Modifier.size(34.dp,24.dp).testTag("Pane position: ${block.id}"),
                             ink=MaterialTheme.colorScheme.onSurface,showOutline=false)})
                 }

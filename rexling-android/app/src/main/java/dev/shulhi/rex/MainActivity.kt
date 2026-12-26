@@ -163,7 +163,6 @@ class MainActivity : ComponentActivity() {
             LaunchedEffect(immersive) {window.applyImmersiveStatusBar(immersive)}
             CompositionLocalProvider(
                 LocalMaterial3Expressive provides model.material3Expressive,
-                LocalExpressiveSpacing provides model.expressiveSpacing,
                 LocalImmersiveStatusBar provides immersive,
                 LocalLaunchCursorVisible provides launchCursorVisible,
                 LocalLaunchLoadingPosition provides recordLaunchLoadingPosition,
@@ -474,7 +473,7 @@ private val settingsSections=SettingsCategory.entries.map {category->
     val expressive=LocalMaterial3Expressive.current
     val multiplePanes=if(expressive) model.expressiveMultiplePanes(paneOrientation) else model.paneLayouts[paneOrientation]==true
     val hasHinge=remember(context) {context.packageManager.hasSystemFeature(PackageManager.FEATURE_SENSOR_HINGE_ANGLE)}
-    val allowFloatingOverlay=unfoldedFullScreen && hasHinge
+    val allowFloatingOverlay=unfoldedFullScreen && (hasHinge || expressive)
     val tabLayout=if(expressive) TabBarLayout() else model.tabLayout(tabWidth.first)
     val compactSidebar=tabLayout.side && tabWidth.first!=TabWidthClass.WIDE
     var sidebarOpen by rememberSaveable(tabWidth.first,tabLayout.position,tabLayout.style) {
@@ -519,7 +518,7 @@ private val settingsSections=SettingsCategory.entries.map {category->
     val visibleBlocks=window?.visiblePanes() ?: blocks
     val chosen=displayedBlock.takeUnless {it.isBlank() || requested?.minimized==true}
         ?: visibleBlocks.firstOrNull {it.id==state.selectedBlock}?.id.orEmpty().ifBlank {visibleBlocks.firstOrNull()?.id.orEmpty()}
-    val tiles=if(multiplePanes && unfoldedFullScreen) multiPaneTiles(window,chosen,allowFloatingOverlay) else null
+    val tiles=if(multiplePanes && unfoldedFullScreen) multiPaneTiles(window,chosen,allowFloatingOverlay,allPanes=expressive) else null
     val alignHeaderToRail=tabLayout.position==TabBarPosition.LEFT && blocks.isNotEmpty()
     val headerIconSlot=if(alignHeaderToRail) tabRailWidth(TabRailStyle.ICONS) else HeaderIconSlotWidth
     val showAllFloating=model.minimizeFloatingPanes || (allowFloatingOverlay && tiles!=null)
@@ -539,7 +538,7 @@ private val settingsSections=SettingsCategory.entries.map {category->
     val activeFloating=window?.layout?.firstOrNull {it.id==chosen && it.floating && !it.minimized}
         ?.takeIf {pane->floating.any {it.id==pane.id}}
     val flushSinglePane=tabLayout.side && tiles==null
-    val tiledNavigationClearance=if(tiles!=null) navigationClearance else 0.dp
+    val tiledNavigationClearance=if(tiles!=null && !expressive) navigationClearance else 0.dp
     val singlePaneNavigationClearance=if(flushSinglePane) navigationClearance else 0.dp
     val bottomOverlayInset=if(keyboardShown) 0.dp else singlePaneNavigationClearance
     val floatingOverlay=if(allowFloatingOverlay && tiles!=null) window?.visibleFloatingPlacements().orEmpty()
@@ -645,7 +644,7 @@ private val settingsSections=SettingsCategory.entries.map {category->
         val pane=tab.layout.firstOrNull {it.id==id && it.floating && !it.minimized} ?: return
         val tiled=tab.tiledPanes().firstOrNull()
         val returnsToCarousel=tiled!=null && (!multiplePanes || !unfoldedFullScreen ||
-            multiPaneTiles(tab,tiled.id,allowFloatingOverlay)==null)
+            multiPaneTiles(tab,tiled.id,allowFloatingOverlay,allPanes=expressive)==null)
         if(client.minimizeFloating(displayedSession,tab.id,pane)) {
             floatingMotion.capture(id,singlePane?.takeIf {it.id==id && returnsToCarousel})
         }
@@ -884,34 +883,25 @@ private val settingsSections=SettingsCategory.entries.map {category->
     ) {
     val liquidSource=if(captureLiquidBackdrop && LocalGlassEffects.current && !LocalThemeTransition.current)
         windowLiquidBackdrop?.source() ?: Modifier else Modifier
-    val floatingControls = expressive && panelShown && !unfoldedFullScreen
+    val floatingControls = expressive && panelShown
     val wideSidebar=expressive && unfoldedFullScreen
     BackHandler(enabled=wideSidebar && sidebarOpen) {sidebarOpen=false}
     SidebarWorkspace(sidebarSide,sidebarDrawerVisible && !expressive,{sidebarOpen=false},drawer=tabRail,backdropSource=liquidSource) {
     Surface(Modifier.fillMaxSize()
         .then(if(captureTabMenu || (captureKeyboardPopup && keyboardPopupBackdrop.liquid==null) ||
             (palette.dark && model.glassEffects && workspaceBackdrop)) Modifier.captureHaze(workspaceHaze) else Modifier)
-        .then(if(fullPagePreferences) Modifier.semantics {hideFromAccessibility()} else Modifier),
+        .then(if(fullPagePreferences || (expressive && (sidebarOpen || model.activityVisible))) Modifier.semantics {hideFromAccessibility()} else Modifier),
         color=MaterialTheme.colorScheme.background) {
         // The workspace leaves the navigation inset to the lowest element. imePadding consumes
         // the keyboard first so that element's navigation padding shrinks when the keyboard opens.
             val workspaceControls: @Composable () -> Unit = { Box(Modifier.fillMaxWidth()) {
                 Column {
                     if(expressive && !keyboardShown && composer==null) {
-                        if(unfoldedFullScreen) ExpressiveWideDock(windows,activeWindowId,chosen,
-                            title={w->val block=w.blocks.getOrNull(client.tabPaneIndex(w))
-                                (state.programs[block?.id] ?: ProgramIdentity.Terminal).paneTitle(block?.label.orEmpty(),state.titles[block?.id].orEmpty())},
-                            programs=client::tabPrograms,paneIndex=client::tabPaneIndex,onSelect=client::selectWindow,
-                            onRename=::renameExpressiveTab,onClose={closeTarget=closeTabTarget(it)},onNew=client::createTab,
-                            onSidebar={sidebarOpen=!sidebarOpen},onActivity={model.showActivity(true)},
-                            attention=model.activitySources.sumOf {ActivityCatalog.records(it,ActivityFilter.ATTENTION).size},
-                            onSettings={pushDrawer(WorkspaceDrawer.ACTIONS)},onKeyboard=::toggleKeyboard,
-                            multiple=multiplePanes,onLayout={model.changePaneLayout(paneOrientation,it)})
-                        else ExpressiveDock(sessionLabel ?: displayedSession,windows.size,
+                        ExpressiveDock(sessionLabel ?: displayedSession,windows.size,
                             model.activitySources.filter { it.connected }.sumOf {ActivityCatalog.records(it,ActivityFilter.ATTENTION).size},
                             expressiveTabs,windows.any { it.id!=activeWindowId && it.blocks.any { block->block.id in state.workingBlocks } },
                             onTabs={expressiveTabs=!expressiveTabs},onSessions={expressiveTabs=false;sidebarOpen=true},
-                            onPrevious=switchWorkspace,onActivity={model.showActivity(true)},onKeyboard=::toggleKeyboard) {
+                            onPrevious=switchWorkspace,onActivity={model.showActivity(true)},onKeyboard=::toggleKeyboard,wide=unfoldedFullScreen) {
                             ExpressivePanePill(blocks,chosen,state.programs,state.workingBlocks,::openPane) {pushDrawer(WorkspaceDrawer.PANES)}
                         }
                     } else {
@@ -952,7 +942,7 @@ private val settingsSections=SettingsCategory.entries.map {category->
                 statusBarInsets=headerStatusInsets,scrollbackHaze=scrollbackHaze,menu={
                     ChromeButton(ChromeIcon.MORE,"Terminal menu") {pushDrawer(WorkspaceDrawer.ACTIONS)}
                 })
-            WorkspacePaneArea(false,tabRail,Modifier.weight(1f).fillMaxWidth()
+            Box(Modifier.weight(1f).fillMaxWidth()
                 .then(if(scrollbackHeaderPx>0) Modifier.underWorkspaceHeader(workspaceHeaderOverlap) else Modifier)
                 .then(if(scrollbackHaze) Modifier.captureHaze(headerHaze) else Modifier)) {
                 Column(Modifier.fillMaxSize()) {
@@ -1064,7 +1054,7 @@ private val settingsSections=SettingsCategory.entries.map {category->
                             Spacer(Modifier.align(Alignment.TopCenter).fillMaxWidth().height(top).background(
                                 Brush.verticalGradient(0f to color, .45f to color, 1f to color.copy(alpha = 0f))))
                         }
-                        if(floatingControls && !keyboardShown) PaneNameNotice(activeWindowId to chosen,paneTitle,
+                        if(floatingControls && !unfoldedFullScreen && !keyboardShown) PaneNameNotice(activeWindowId to chosen,paneTitle,
                             Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top=8.dp))
                         if(showSinglePaneActions && window!=null && singlePane!=null) {
                             val placement=window.layout.firstOrNull {it.id==singlePane.id}
@@ -1141,17 +1131,18 @@ private val settingsSections=SettingsCategory.entries.map {category->
             if(floatingControls) Box(Modifier.align(Alignment.BottomCenter)) { workspaceControls() }
 
         }
-        if(expressive && expressiveTabs && panelShown && !unfoldedFullScreen) {
+        if(expressive && expressiveTabs && panelShown) {
             Box(Modifier.fillMaxSize().windowInsetsPadding(contentInsets)) {
                 ExpressiveTabs(windows,activeWindowId,state,client::tabPaneIndex,client::selectWindow,client::createTab,
                     onSidebar={expressiveTabs=false;sidebarOpen=true},onDismiss={expressiveTabs=false},
-                    onRename=::renameExpressiveTab,onClose={closeTarget=closeTabTarget(it)})
+                    onRename=::renameExpressiveTab,onClose={closeTarget=closeTabTarget(it)},onMove=client::moveTab)
             }
         }
     }
     }
     }
-    if(expressive && (sidebarOpen || model.activityVisible)) ExpressiveSessions(model.sessionTargets,model.servers,currentSessionKey,activeWindowId,
+    if(expressive && (sidebarOpen || model.activityVisible)) ExpressiveCatalogPanel(unfoldedFullScreen,{sidebarOpen=false;model.showActivity(false)}) {
+        ExpressiveSessions(model.sessionTargets,model.servers,currentSessionKey,activeWindowId,
         sessionTreeActions,sidebarNavigation,model.activityVisible,model.activitySources.sumOf {ActivityCatalog.records(it,ActivityFilter.ATTENTION).size},
         sidebarActivity,onActivity={sidebarOpen=true;model.showActivity(it)},onClose={sidebarOpen=false;model.showActivity(false)},
         onMore={sidebarOpen=false;model.showActivity(false);pushDrawer(WorkspaceDrawer.ACTIONS)},
@@ -1163,9 +1154,10 @@ private val settingsSections=SettingsCategory.entries.map {category->
                 val request=model.activeClient.navigationRequest
                 if(request.session==target.record.session && request.block==target.record.block && model.activeServer.id==target.server.id)
                     sidebarNavigation.activityCommand=ActivityCommand(target,kind,request.id)
-            },onRefresh=model::refreshActivity,selected={it.server.id==model.activeServerId && it.record.session==displayedSession && it.record.block==chosen},
+            },onSeen=model::markActivitySeen,onRefresh=model::refreshActivity,selected={it.server.id==model.activeServerId && it.record.session==displayedSession && it.record.block==chosen},
             floating={it.server.id==model.activeServerId && it.record.session==displayedSession &&
                 state.windows.any {w->w.layout.any {p->p.id==it.record.block && p.floating}}})
+    }
     }
     if(!expressive && model.activityVisible) ActivitySheet(model.activitySources,model::refreshActivity,model::openActivity,onClose={model.showActivity(false)},onSeen=model::markActivitySeen,onMarkAll=model::markAllActivitySeen,hazeState=workspaceHaze)
     NetworkPrompts()
@@ -1212,7 +1204,7 @@ private val settingsSections=SettingsCategory.entries.map {category->
                     tabLayouts=model.tabLayouts,tabWidth=tabWidth,onTabLayout=model::changeTabLayout,
                     paneLayouts=model.paneLayouts,paneOrientation=paneOrientation,onPaneLayout=model::changePaneLayout,
                     paneIndicatorStyle=model.paneIndicatorStyle,onPaneIndicatorStyle=model::changePaneIndicatorStyle,
-                    material3Expressive=model.material3Expressive,onMaterial3Expressive=model::changeMaterial3Expressive,onExpressiveSpacing=model::changeExpressiveSpacing,
+                    material3Expressive=model.material3Expressive,onMaterial3Expressive=model::changeMaterial3Expressive,
                     codexTitleAttention=model.experimentalCodexAttention,onCodexTitleAttention=model::changeCodexAttention,
                     minimizeFloatingPanes=model.minimizeFloatingPanes,onMinimizeFloatingPanes=model::changeMinimizeFloatingPanes,
                     keepScreenAwake=model.keepScreenAwake,onKeepScreenAwake=model::changeKeepScreenAwake,onToolbar={pushDrawer(WorkspaceDrawer.KEYBOARD)},onControlItems={pushDrawer(WorkspaceDrawer.CONTROL)})
@@ -1465,21 +1457,6 @@ private val settingsSections=SettingsCategory.entries.map {category->
             })
     }
 
-}
-
-@Composable private fun WorkspacePaneArea(docked: Boolean,sidebar: @Composable (Dp?,HazeState?)->Unit,
-    modifier: Modifier,content: @Composable BoxScope.()->Unit) {
-    if (!LocalMaterial3Expressive.current) {
-        Box(modifier, content = content)
-        return
-    }
-    // Keep the terminal in the same composition as the sidebar opens, including its IME connection.
-    Row(modifier) {
-        if(docked) Box(Modifier.width(368.dp).fillMaxHeight().background(MaterialTheme.colorScheme.background)) {
-            sidebar(368.dp,null)
-        }
-        Box(Modifier.weight(1f).fillMaxHeight(),content=content)
-    }
 }
 
 @Composable private fun WorkspaceBottomBar(

@@ -52,13 +52,22 @@ import androidx.compose.ui.unit.dp
             if(searching) {
                 val focus=remember {FocusRequester()}
                 BasicTextField(query,{query=it},Modifier.weight(1f).padding(horizontal=10.dp).focusRequester(focus)
-                    .semantics {contentDescription="Search"},singleLine=true,textStyle=ExpressiveType.row.copy(color=colors.onSurface))
+                    .semantics {contentDescription="Search"},singleLine=true,textStyle=ExpressiveType.row.copy(color=colors.onSurface),
+                    decorationBox={field->Box {if(query.isEmpty()) Text("Search",style=ExpressiveType.row,color=colors.onSurfaceVariant);field()}})
                 LaunchedEffect(Unit) {focus.requestFocus()}
             } else Text(title,Modifier.weight(1f).padding(horizontal=10.dp),color=colors.onSurface,style=ExpressiveType.header,maxLines=1,overflow=TextOverflow.Ellipsis)
-            if(!activity) Box {
+            if(!activity) {
                 ExpressiveIcon(ChromeIcon.FILTER,"Filter",{filtering=!filtering},Modifier.size(46.dp,44.dp),
                     if(host!=null || program!=null) colors.primary else colors.surfaceContainerLowest,
                     if(host!=null || program!=null) colors.onPrimary else colors.onSurface,shape=RoundedCornerShape(22.dp,7.dp,7.dp,22.dp))
+
+            }
+            Spacer(Modifier.width(2.dp))
+            ExpressiveIcon(ChromeIcon.SEARCH,"Search",{searching=!searching;query=""},Modifier.size(46.dp,44.dp),
+                shape=RoundedCornerShape(if(activity) 22.dp else 7.dp,7.dp,7.dp,if(activity) 22.dp else 7.dp))
+            Spacer(Modifier.width(2.dp))
+            Box {
+                ExpressiveIcon(ChromeIcon.MORE,"More",onMore,Modifier.size(46.dp,44.dp),shape=RoundedCornerShape(7.dp,22.dp,22.dp,7.dp))
                 DropdownMenu(filtering,{filtering=false},modifier=Modifier.width(252.dp),shape=RoundedCornerShape(28.dp),
                     containerColor=colors.surface,border=BorderStroke(1.dp,colors.outlineVariant)) {
                     Column(Modifier.padding(horizontal=6.dp)) {
@@ -79,11 +88,6 @@ import androidx.compose.ui.unit.dp
                     }
                 }
             }
-            Spacer(Modifier.width(2.dp))
-            ExpressiveIcon(ChromeIcon.SEARCH,"Search",{searching=!searching;query=""},Modifier.size(46.dp,44.dp),
-                shape=RoundedCornerShape(if(activity) 22.dp else 7.dp,7.dp,7.dp,if(activity) 22.dp else 7.dp))
-            Spacer(Modifier.width(2.dp))
-            ExpressiveIcon(ChromeIcon.MORE,"More",onMore,Modifier.size(46.dp,44.dp),shape=RoundedCornerShape(7.dp,22.dp,22.dp,7.dp))
         }
         Column(Modifier.padding(top=6.dp).fillMaxSize().clip(RoundedCornerShape(topStart=32.dp,topEnd=32.dp)).background(colors.surface)) {
             Box(Modifier.weight(1f)) {
@@ -98,11 +102,20 @@ import androidx.compose.ui.unit.dp
                         for((target,tabs) in matches) {
                             item(key=target.key) {
                                 LaunchedEffect(target.key,target.tabItems==null) {if(target.tabItems==null) actions.refreshTabs(target)}
-                                Row(Modifier.fillMaxWidth().heightIn(min=36.dp).clickable {
+                                var rowMenu by remember {mutableStateOf(false)}
+                                val options=buildList {
+                                    actions.newTab?.let {add(CustomAccessibilityAction("New tab"){it(target);true})}
+                                    actions.renameSession?.let {add(CustomAccessibilityAction("Rename session"){it(target);true})}
+                                    actions.closeSession?.let {add(CustomAccessibilityAction("Close session"){it(target);true})}
+                                }
+                                Box {
+                                Row(Modifier.fillMaxWidth().heightIn(min=36.dp).combinedClickable(onLongClick={rowMenu=true},onClick={
                                     collapsed=if(target.key in collapsed) collapsed-target.key else collapsed+target.key
-                                }.padding(horizontal=8.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                                }).semantics {customActions=options}.padding(horizontal=8.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)) {
                                     Text(target.session.label,color=colors.onSurfaceVariant,style=ExpressiveType.group)
                                     if(host==null) Text(target.server.label,color=colors.secondary,style=ExpressiveType.detail)
+                                }
+                                if(rowMenu) RowOptions(true,{rowMenu=false},options)
                                 }
                             }
                             if(target.key !in collapsed) itemsIndexed(tabs,key={_,tab->sidebarTabKey(target,tab)}) {i,tab->
@@ -112,7 +125,9 @@ import androidx.compose.ui.unit.dp
                                     {actions.openTab(target,tab)},actions.tabActions(SidebarTabTarget(target,tab)),icon={bg->
                                         FannedPrograms(List((tab.blocks?.size ?: 1).coerceIn(1,2)){tab.program},0,bg,
                                             working[target.server]?.get(target.session.id to tab.id)?.working==true,active)
-                                    })
+                                    },options=reorderRowActions(target.tabItems.orEmpty().map {it.id},tab.id, actions.moveTab?.let {move->
+                                        {_,before->move(SidebarTabTarget(target,tab),before)}
+                                    }))
                             }
                         }
                     }
@@ -134,5 +149,21 @@ import androidx.compose.ui.unit.dp
                 ExpressiveIcon(ChromeIcon.ADD,"New session",{onNew(host)},Modifier.size(56.dp,52.dp),colors.primary,colors.onPrimary,18)
             }
         }
+    }
+}
+
+@Composable internal fun ExpressiveCatalogPanel(wide: Boolean,onDismiss: ()->Unit,content: @Composable ()->Unit) {
+    if (!wide) {
+        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) { content() }
+        return
+    }
+    Box(Modifier.fillMaxSize()) {
+        Spacer(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black.copy(alpha=.4f))
+            .clickable(indication=null,interactionSource=null,onClick=onDismiss))
+        Surface(
+            modifier = Modifier.width(440.dp).fillMaxHeight(),
+            shape = RoundedCornerShape(topEnd = 32.dp, bottomEnd = 32.dp),
+            color = MaterialTheme.colorScheme.background,
+        ) { content() }
     }
 }
