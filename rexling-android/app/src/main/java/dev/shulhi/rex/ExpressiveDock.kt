@@ -105,7 +105,8 @@ private val ColorScheme.dockHighlight: Color
                 else Modifier.chromeBlur(haze, colors.dockFill, opacity = .68f, radius = 18.dp, desaturate = false))
             .border(1.dp,colors.outlineVariant,CircleShape).padding(3.dp)) {
             val narrow = maxWidth < 260.dp
-            val paneLimit=(maxWidth-96.dp-if(attention>0) 44.dp else 0.dp).coerceAtLeast(0.dp)
+            val eyeGap = 6.dp
+            val paneLimit=(maxWidth-96.dp-if(attention>0) 44.dp + eyeGap else 0.dp).coerceAtLeast(0.dp)
             Row(Modifier.fillMaxSize(),verticalAlignment=Alignment.CenterVertically) {
                 Row(Modifier.weight(1f).height(44.dp).clip(CircleShape)
                     .background(if(menuOpen) colors.dockHighlight else Color.Transparent)
@@ -134,8 +135,11 @@ private val ColorScheme.dockHighlight: Color
                     }
                 }
                 Box(Modifier.widthIn(max=paneLimit)) { panes() }
-                if(attention>0) ExpressiveIcon(ChromeIcon.EYE,"Activity",onActivity,Modifier.size(44.dp),
-                    fill=colors.secondaryContainer,ink=colors.onSecondaryContainer,shape=CircleShape)
+                if(attention>0) {
+                    Spacer(Modifier.width(eyeGap))
+                    ExpressiveIcon(ChromeIcon.EYE,"Activity",onActivity,Modifier.size(44.dp),
+                        fill=colors.secondaryContainer,ink=colors.onSecondaryContainer,shape=CircleShape)
+                }
             }
         }
         if(wide) Spacer(Modifier.weight(1f))

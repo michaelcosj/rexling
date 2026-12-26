@@ -41,7 +41,7 @@ class ExpressiveDockTest {
             androidx.compose.runtime.CompositionLocalProvider(LocalMaterial3Expressive provides true) { RexTheme(dark,ThemeCatalog.defaults[if(dark) 0 else 1]) {
                 androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.widthIn(max=if(compact) 320.dp else 600.dp).fillMaxSize().background(androidx.compose.ui.graphics.Color(LocalTerminalPalette.current.background)),contentAlignment=androidx.compose.ui.Alignment.BottomCenter) { ExpressiveDock("Editor", "Session",2,1,false,false,{event="tabs"},{event="sidebar"},{event="previous"},
                     {event="activity"},{event="keyboard"}) {
-                    ExpressivePanePill(listOf(BlockItem("a","fish"),BlockItem("b","nvim")),"a",mapOf("a" to ProgramIdentity.Terminal,"b" to ProgramIdentity.resolve(listOf("nvim"))),emptySet(),{},{})
+                    ExpressivePanePill(listOf(BlockItem("a","fish"),BlockItem("b","nvim")),"b",mapOf("a" to ProgramIdentity.Terminal,"b" to ProgramIdentity.resolve(listOf("nvim"))),emptySet(),{},{})
                 }}
             } }
         }
@@ -56,6 +56,10 @@ class ExpressiveDockTest {
             val layout=layouts.single()
             org.junit.Assert.assertTrue("$label (compact=$compact): box="+layout.size+" line="+layout.getLineBottom(0)+" right="+layout.getLineRight(0),layout.getLineBottom(0)<=layout.size.height+1 && !layout.isLineEllipsized(0))
         }
+        val pane=ui.onNodeWithContentDescription("nvim").assertIsSelected().fetchSemanticsNode().boundsInRoot
+        val eye=ui.onNodeWithContentDescription("Activity").fetchSemanticsNode().boundsInRoot
+        org.junit.Assert.assertTrue("Activity needs space after the selected pane",
+            eye.left-pane.right >= with(ui.density) { 6.dp.roundToPx() } - 1)
         ui.onRoot().captureToImage()
         captureExpressiveScreen("dock-$dark-"+if(compact) "Compact" else "Comfortable")
         tabs.performClick()
