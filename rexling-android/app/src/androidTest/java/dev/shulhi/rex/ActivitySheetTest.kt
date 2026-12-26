@@ -37,6 +37,25 @@ class ActivitySheetTest {
             instrumentation.uiAutomation.takeScreenshot().compress(Bitmap.CompressFormat.PNG,100,it)
         }
     }
+    private fun expressivePanel(dark: Boolean) {
+        val host=ServerProfile.create("Linux","https://linux.example","a")
+        val records=listOf(record("working","Building","s1","pane1"),record("blocked","Review","s2","pane2"))
+        var opened: ActivityTarget?=null
+        ui.setContent { androidx.compose.runtime.CompositionLocalProvider(LocalMaterial3Expressive provides true) {
+            RexTheme(dark,ThemeCatalog.defaults[if(dark) 0 else 1]) {
+                ActivitySheet(listOf(ActivitySource(host,true,false,"",false,records)),{},{opened=it},{})
+            }
+        }}
+        ui.onNodeWithText("Review").assertIsDisplayed()
+        ui.onNodeWithText("Building").assertIsDisplayed()
+        capture("expressive-activity-$dark.png")
+        ui.onAllNodesWithText("Needs you").filterToOne(hasClickAction()).performClick()
+        ui.onNodeWithText("Building").assertDoesNotExist()
+        ui.onNodeWithText("Review").performClick()
+        ui.runOnIdle {assertEquals("pane2",opened?.record?.block)}
+    }
+    @Test fun expressiveLight()=expressivePanel(false)
+    @Test fun expressiveDark()=expressivePanel(true)
     @Test fun activityIsGroupedAndSelectingPreservesServerAndPaneIdentity() {
         val a=ServerProfile.create("Linux","https://linux.example","a");val b=ServerProfile.create("Mac","https://mac.example","b")
         val first=record("working","Building","s1","pane1");val second=record("blocked","Review","s2","pane2")

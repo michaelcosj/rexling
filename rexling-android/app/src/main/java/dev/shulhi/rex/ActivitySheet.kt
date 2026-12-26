@@ -28,6 +28,10 @@ import androidx.compose.ui.unit.dp
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable internal fun ActivitySheet(sources: List<ActivitySource>,onRefresh: ()->Unit,onSelect: (ActivityTarget)->Unit,onClose: ()->Unit,onSeen: (ActivityTarget)->Unit={},onMarkAll: ()->Unit={},hazeState: dev.chrisbanes.haze.HazeState?=null) {
+    if(LocalMaterial3Expressive.current) {
+        ExpressiveActivity(sources,onRefresh,onSelect,onClose,onSeen,onMarkAll)
+        return
+    }
     var filter by remember {mutableStateOf(ActivityFilter.ALL)}
     val filtered=remember(sources,filter) {sources.map {it to ActivityCatalog.records(it,filter)}}
     val panelHeight=remember(sources) {
