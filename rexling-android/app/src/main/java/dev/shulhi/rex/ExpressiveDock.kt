@@ -14,6 +14,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.zIndex
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -44,11 +45,11 @@ import androidx.compose.ui.unit.sp
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable internal fun WorkingTile(modifier: Modifier, color: Color) {
+@Composable internal fun WorkingTile(modifier: Modifier, color: Color, glyphScale: Float = 1f) {
     if (android.animation.ValueAnimator.areAnimatorsEnabled()) {
-        LoadingIndicator(modifier, color = color)
+        LoadingIndicator(modifier.scale(glyphScale), color = color)
     } else {
-        LoadingIndicator(progress = { 0f }, modifier = modifier, color = color)
+        LoadingIndicator(progress = { 0f }, modifier = modifier.scale(glyphScale), color = color)
     }
 }
 
@@ -76,8 +77,8 @@ private val ColorScheme.dockHighlight: Color
                 },
                 contentAlignment=Alignment.Center) {
                 if (busy) WorkingTile(Modifier.size(44.dp),
-                    if (active && colors.surface.luminance() < .5f) colors.dockHighlight else colors.surfaceContainerHighest)
-                ProgramIcon(programs[block.id] ?: ProgramIdentity.Terminal, Modifier.size(21.dp),
+                    if (active && colors.surface.luminance() < .5f) colors.dockHighlight else colors.surfaceContainerHighest, glyphScale = 1.38f)
+                ProgramIcon(programs[block.id] ?: ProgramIdentity.Terminal, Modifier.size(if (busy) 16.dp else 21.dp),
                     if(active) colors.onSurface else colors.secondary)
             }
         }

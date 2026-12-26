@@ -29,10 +29,10 @@ import androidx.compose.ui.unit.dp
     Box(Modifier.size(if(fan) 48.dp else 40.dp,40.dp),contentAlignment=Alignment.CenterStart) {
         if(fan) Spacer(Modifier.offset(x=6.dp).size(40.dp).rotate(10f).background(colors.outline,shape))
         Box(Modifier.size(40.dp),contentAlignment=Alignment.Center) {
-            if(working) WorkingTile(Modifier.fillMaxSize(),if(selected) colors.surfaceContainerHigh else colors.surfaceContainerHighest)
+            if(working) WorkingTile(Modifier.fillMaxSize(),if(selected) colors.surfaceContainerHigh else colors.surfaceContainerHighest, glyphScale = 1.38f)
             else Spacer(Modifier.fillMaxSize().background(if(selected) colors.surfaceContainerHigh else colors.surfaceVariant,shape)
                 .then(if(fan) Modifier.border(2.dp,backing,shape) else Modifier))
-            ProgramIcon(programs.getOrNull(focus) ?: ProgramIdentity.Terminal,Modifier.size(21.dp),colors.onSurface)
+            ProgramIcon(programs.getOrNull(focus) ?: ProgramIdentity.Terminal,Modifier.size(if (working) 16.dp else 21.dp),colors.onSurface)
         }
     }
 }
