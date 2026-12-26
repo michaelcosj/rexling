@@ -137,19 +137,28 @@ import androidx.compose.ui.unit.dp
             }
             Row(Modifier.navigationBarsPadding().fillMaxWidth().padding(start=12.dp,end=12.dp,bottom=8.dp),
                 horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically) {
-                Row(Modifier.weight(1f).height(52.dp).selectableGroup().clip(CircleShape).background(colors.surfaceContainer).padding(3.dp),
-                    verticalAlignment=Alignment.CenterVertically) {
-                    for(segment in listOf(false,true)) Row(Modifier.weight(1f).fillMaxHeight().clip(CircleShape)
-                        .background(if(segment==activity) colors.surfaceContainerLowest else colors.surfaceContainer)
-                        .selectable(selected=segment==activity, role=Role.Tab, onClick={onActivity(segment)})
-                        .semantics { contentDescription=if(segment) "Activity" else "Sessions" },
-                        horizontalArrangement=Arrangement.Center,verticalAlignment=Alignment.CenterVertically) {
-                        ChromeSymbol(if(segment) ChromeIcon.EYE else ChromeIcon.SESSIONS,Modifier.size(22.dp),colors.onSurface)
-                        if(segment && needs>0) Box(Modifier.padding(start=4.dp).size(20.dp).background(colors.secondaryContainer,CircleShape),contentAlignment=Alignment.Center) {
-                            Text(needs.toString(),color=colors.onSecondaryContainer,style=ExpressiveType.count)
+                Row(Modifier.selectableGroup(), horizontalArrangement=Arrangement.spacedBy(2.dp)) {
+                    for (isActivity in listOf(false, true)) {
+                        val selected = isActivity == activity
+                        val shape = if (isActivity) RoundedCornerShape(6.dp,24.dp,24.dp,6.dp)
+                            else RoundedCornerShape(24.dp,6.dp,6.dp,24.dp)
+                        Box(Modifier.size(52.dp,48.dp).clip(shape)
+                            .background(if (selected) colors.secondaryContainer else colors.surfaceContainer)
+                            .selectable(selected=selected, role=Role.Tab, onClick={onActivity(isActivity)})
+                            .semantics { contentDescription=if (isActivity) "Activity" else "Sessions" },
+                            contentAlignment=Alignment.Center) {
+                            BadgedBox(badge={
+                                if (isActivity && needs>0) Badge(containerColor=colors.primary,contentColor=colors.onPrimary) {
+                                    Text(if (needs>99) "99+" else needs.toString())
+                                }
+                            }) {
+                                ChromeSymbol(if (isActivity) ChromeIcon.EYE else ChromeIcon.SESSIONS,
+                                    Modifier.size(22.dp),if (selected) colors.onSecondaryContainer else colors.onSurfaceVariant)
+                            }
                         }
                     }
                 }
+                Spacer(Modifier.weight(1f))
                 ExpressiveIcon(ChromeIcon.ADD,"New session",{onNew(host)},Modifier.size(56.dp,52.dp),colors.primary,colors.onPrimary,18)
             }
         }
