@@ -145,7 +145,7 @@ internal enum class TabWidthClass(val title: String,val range: String,val key: S
 
 /** Compact windows put the expanded rail over a visually receding, full-size workspace. */
 @Composable internal fun SidebarWorkspace(side: TabBarPosition,open: Boolean,onClose: ()->Unit,
-    drawer: @Composable (Dp,HazeState)->Unit,backdropSource: Modifier=Modifier,content: @Composable ()->Unit) {
+    drawer: @Composable (Dp,HazeState)->Unit,backdropSource: Modifier=Modifier,modifier: Modifier=Modifier,content: @Composable ()->Unit) {
     val transition=updateTransition(open,label="Sidebar drawer")
     val progress=transition.animateFloat(transitionSpec={tween(260)},label="Sidebar reveal") {if(it) 1f else 0f}
     val moving=transition.currentState!=open || transition.isRunning
@@ -156,7 +156,7 @@ internal enum class TabWidthClass(val title: String,val range: String,val key: S
     val direction=if(atStart!=rtl) 1f else -1f
     val scheme=MaterialTheme.colorScheme
     BackHandler(enabled=open,onBack=onClose)
-    BoxWithConstraints(Modifier.fillMaxSize().then(backdropSource).clipToBounds()
+    BoxWithConstraints(modifier.fillMaxSize().then(backdropSource).clipToBounds()
         .background(if(visible) scheme.surfaceVariant else scheme.background)) {
         Box(Modifier.fillMaxSize().graphicsLayer {
             val amount=progress.value

@@ -474,6 +474,11 @@ private val settingsSections=SettingsCategory.entries.map {category->
     val unfoldedFullScreen=isUnfoldedFullScreen()
     val paneOrientation=currentPaneOrientation()
     val expressive=LocalMaterial3Expressive.current
+    val wideSidebar = expressive && unfoldedFullScreen
+    val pinnedSidebar = wideSidebar && model.expressiveSidebarPinned
+    val pinnedWidth = if (pinnedSidebar)
+        minOf((model.wideSidebarWidth ?: 267).dp, LocalConfiguration.current.screenWidthDp.dp * .40f) else 0.dp
+    val modalActivity = model.activityVisible && !pinnedSidebar
     val multiplePanes=if(expressive) model.expressiveMultiplePanes(paneOrientation) else model.paneLayouts[paneOrientation]==true
     val hasHinge=remember(context) {context.packageManager.hasSystemFeature(PackageManager.FEATURE_SENSOR_HINGE_ANGLE)}
     val allowFloatingOverlay=unfoldedFullScreen && (hasHinge || expressive)
@@ -603,7 +608,7 @@ private val settingsSections=SettingsCategory.entries.map {category->
     }
     val linkServer=model.activeServer
     var routeChoice by remember(currentSessionKey,chosen,linkServer.endpoint) {mutableStateOf<ForwardLink?>(null)}
-    val paneObscured=routeChoice!=null || drawer!=null || model.activityVisible || closeTarget!=null || dockFloatingPane!=null
+    val paneObscured=routeChoice!=null || drawer!=null || modalActivity || closeTarget!=null || dockFloatingPane!=null
     val undoClose=state.undoClose?.takeIf {ready && !paneObscured && it.serial!=dismissedUndo}
     val zoomed=window?.zoomed.orEmpty()
     val activityPaneIds=remember(chosen,tiles,floatingOverlay,zoomed) {activityPaneCandidates(chosen,tiles,floatingOverlay,zoomed)}
@@ -770,10 +775,10 @@ private val settingsSections=SettingsCategory.entries.map {category->
             if (expressive) program.displayNameForTitle(title) else title
         }
     val captureTabMenu=rememberBackdropCapture(tabMenuVisible)
-    val workspaceBackdrop=rememberBackdropCapture(tabMenuVisible || routeChoice!=null || (drawer!=null && !fullPagePreferences) || model.activityVisible || dockFloatingPane!=null || closeTarget!=null || renameTab!=null || sidebarCloseTab!=null || renameSessionTarget!=null || closeSessionTarget!=null)
+    val workspaceBackdrop=rememberBackdropCapture(tabMenuVisible || routeChoice!=null || (drawer!=null && !fullPagePreferences) || modalActivity || dockFloatingPane!=null || closeTarget!=null || renameTab!=null || sidebarCloseTab!=null || renameSessionTarget!=null || closeSessionTarget!=null)
     val captureKeyboardPopup=rememberBackdropCapture(LocalGlassEffects.current && keyboardPopupBackdrop.visiblePanels>0)
     val captureLiquidBackdrop=rememberBackdropCapture((windowLiquidBackdrop?.visibleSurfaces ?: 0)>0)
-    val sidebarDrawerVisible=sidebarOpen && (!tabLayout.side || compactSidebar && blocks.isNotEmpty())
+    val sidebarDrawerVisible=!pinnedSidebar && sidebarOpen && (!tabLayout.side || compactSidebar && blocks.isNotEmpty())
     val sidebarSide=if(tabLayout.side) tabLayout.position else TabBarPosition.LEFT
     if((workspaceBackdrop || sidebarDrawerVisible) && tiles!=null) DisposableEffect(client) {
         client.setMirrorObscured(true)
@@ -896,13 +901,12 @@ private val settingsSections=SettingsCategory.entries.map {category->
     val groupedLatestPane = chosen.takeIf { floatingControls && ready && chosen==liveBlock && headerScrollback }
     val groupedLatest = if(groupedLatestPane!=null) client::scrollToBottom else null
     val dockHaze = if (floatingControls && model.glassEffects) remember { HazeState() } else null
-    val wideSidebar=expressive && unfoldedFullScreen
-    BackHandler(enabled=wideSidebar && sidebarOpen) {sidebarOpen=false}
-    SidebarWorkspace(sidebarSide,sidebarDrawerVisible && !expressive,{sidebarOpen=false},drawer=tabRail,backdropSource=liquidSource) {
+    SidebarWorkspace(sidebarSide,sidebarDrawerVisible && !expressive,{sidebarOpen=false},drawer=tabRail,backdropSource=liquidSource,
+        modifier=if(pinnedSidebar) Modifier.padding(start=pinnedWidth) else Modifier) {
     Surface(Modifier.fillMaxSize()
         .then(if(captureTabMenu || (captureKeyboardPopup && keyboardPopupBackdrop.liquid==null) ||
             (palette.dark && model.glassEffects && workspaceBackdrop)) Modifier.captureHaze(workspaceHaze) else Modifier)
-        .then(if(fullPagePreferences || (expressive && (sidebarOpen || model.activityVisible))) Modifier.semantics {hideFromAccessibility()} else Modifier),
+        .then(if(fullPagePreferences || (expressive && !pinnedSidebar && (sidebarOpen || model.activityVisible))) Modifier.semantics {hideFromAccessibility()} else Modifier),
         color=MaterialTheme.colorScheme.background) {
         // The workspace leaves the navigation inset to the lowest element. imePadding consumes
         // the keyboard first so that element's navigation padding shrinks when the keyboard opens.
@@ -1175,11 +1179,15 @@ private val settingsSections=SettingsCategory.entries.map {category->
     }
     }
     }
-    if(expressive && (sidebarOpen || model.activityVisible)) ExpressiveCatalogPanel(unfoldedFullScreen,{sidebarOpen=false;model.showActivity(false)}) {
+    if(expressive && (pinnedSidebar || sidebarOpen || model.activityVisible)) ExpressiveCatalogPanel(unfoldedFullScreen,{sidebarOpen=false;model.showActivity(false)},pinnedWidth) {
         ExpressiveSessions(model.sessionTargets,model.servers,currentSessionKey,activeWindowId,
         sessionTreeActions,sidebarNavigation,model.activityVisible,model.attentionCount,
         sidebarActivity,onActivity={sidebarOpen=true;model.showActivity(it)},onClose={sidebarOpen=false;model.showActivity(false)},
         onMore={sidebarOpen=false;model.showActivity(false);pushDrawer(WorkspaceDrawer.ACTIONS)},
+        pinned=pinnedSidebar,onTogglePin=if(wideSidebar) ({
+            sidebarOpen=pinnedSidebar
+            model.changeExpressiveSidebarPinned(!pinnedSidebar)
+        }) else null,
         onNew={server->sidebarOpen=false;model.showActivity(false);onSidebarNewSession((server ?: model.activeServer).id)}) {query->
         ExpressiveActivityList(model.activitySources,query,{sidebarOpen=false;model.openActivity(it)},model::markAllActivitySeen,
             onAction={target,kind->

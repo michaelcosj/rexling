@@ -25,7 +25,8 @@ import androidx.compose.ui.unit.dp
 @Composable internal fun ExpressiveSessions(targets: List<SessionTarget>,hosts: List<ServerProfile>,current: String,
     tabId: String,actions: SessionTreeActions,filters: SidebarNavigationState,activity: Boolean,unreadCount: Int,
     working: Map<ServerProfile,Map<Pair<String,String>,SidebarTabActivity>>,onActivity: (Boolean)->Unit,
-    onClose: ()->Unit,onMore: ()->Unit,onNew: (ServerProfile?)->Unit,activityList: @Composable (String)->Unit={}) {
+    onClose: ()->Unit,onMore: ()->Unit,onNew: (ServerProfile?)->Unit,pinned: Boolean=false,onTogglePin: (() -> Unit)?=null,
+    activityList: @Composable (String)->Unit={}) {
     val colors=MaterialTheme.colorScheme
     var filtering by remember {mutableStateOf(false)}
     var searching by rememberSaveable(activity) {mutableStateOf(false)}
@@ -43,18 +44,26 @@ import androidx.compose.ui.unit.dp
             else -> onClose()
         }
     }
-    BackHandler {back()}
+    BackHandler(enabled=!pinned || filtering || searching) {back()}
     Column(Modifier.fillMaxSize().background(colors.background).statusBarsPadding().imePadding()) {
+        if(pinned && onTogglePin!=null) Row(Modifier.fillMaxWidth().height(44.dp).padding(horizontal=12.dp),
+            verticalAlignment=Alignment.CenterVertically) {
+            Text(title,Modifier.weight(1f).padding(start=8.dp),color=colors.onSurface,style=ExpressiveType.header,
+                maxLines=1,overflow=TextOverflow.Ellipsis)
+            ExpressiveIcon(ChromeIcon.PIN,"Unpin sidebar",onTogglePin,Modifier.size(44.dp),fill=colors.surfaceContainerHighest,shape=CircleShape)
+        }
         Row(Modifier.fillMaxWidth().height(44.dp).padding(horizontal=12.dp),verticalAlignment=Alignment.CenterVertically) {
-            ExpressiveIcon(ChromeIcon.LEFT,"Back",{back()},Modifier.size(44.dp),shape=CircleShape)
+            if(!pinned || searching) ExpressiveIcon(ChromeIcon.LEFT,"Back",{back()},Modifier.size(44.dp),shape=CircleShape)
+            if(onTogglePin!=null && !pinned && !searching) ExpressiveIcon(ChromeIcon.PIN,"Pin sidebar",
+                onTogglePin,Modifier.size(44.dp),fill=colors.surfaceContainerLowest,shape=CircleShape)
             if(searching) {
                 val focus=remember {FocusRequester()}
                 BasicTextField(query,{query=it},Modifier.weight(1f).padding(horizontal=10.dp).focusRequester(focus)
                     .semantics {contentDescription="Search"},singleLine=true,textStyle=ExpressiveType.row.copy(color=colors.onSurface),
                     decorationBox={field->Box {if(query.isEmpty()) Text("Search",style=ExpressiveType.row,color=colors.onSurfaceVariant);field()}})
                 LaunchedEffect(Unit) {focus.requestFocus()}
-            } else Text(title,Modifier.weight(1f).padding(horizontal=10.dp),color=colors.onSurface,style=ExpressiveType.header,maxLines=1,overflow=TextOverflow.Ellipsis)
-            if(!activity) {
+            } else if(pinned) Spacer(Modifier.weight(1f)) else Text(title,Modifier.weight(1f).padding(horizontal=10.dp),color=colors.onSurface,style=ExpressiveType.header,maxLines=1,overflow=TextOverflow.Ellipsis)
+            if(!activity && !(pinned && searching)) {
                 ExpressiveIcon(ChromeIcon.FILTER,"Filter",{filtering=!filtering},Modifier.size(46.dp,44.dp),
                     if(hostLabel!=null) colors.primary else colors.surfaceContainerLowest,
                     if(hostLabel!=null) colors.onPrimary else colors.onSurface,shape=RoundedCornerShape(22.dp,7.dp,7.dp,22.dp))
@@ -164,17 +173,17 @@ import androidx.compose.ui.unit.dp
     }
 }
 
-@Composable internal fun ExpressiveCatalogPanel(wide: Boolean,onDismiss: ()->Unit,content: @Composable ()->Unit) {
+@Composable internal fun ExpressiveCatalogPanel(wide: Boolean,onDismiss: ()->Unit,pinnedWidth: androidx.compose.ui.unit.Dp=0.dp,content: @Composable ()->Unit) {
     if (!wide) {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) { content() }
         return
     }
     Box(Modifier.fillMaxSize()) {
-        Spacer(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black.copy(alpha=.4f))
+        if(pinnedWidth==0.dp) Spacer(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black.copy(alpha=.4f))
             .clickable(indication=null,interactionSource=null,onClick=onDismiss))
         Surface(
-            modifier = Modifier.width(440.dp).fillMaxHeight(),
-            shape = RoundedCornerShape(topEnd = 32.dp, bottomEnd = 32.dp),
+            modifier = Modifier.width(if(pinnedWidth>0.dp) pinnedWidth else 440.dp).fillMaxHeight(),
+            shape = if(pinnedWidth>0.dp) androidx.compose.ui.graphics.RectangleShape else RoundedCornerShape(topEnd = 32.dp, bottomEnd = 32.dp),
             color = MaterialTheme.colorScheme.background,
         ) { content() }
     }

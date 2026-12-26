@@ -133,6 +133,13 @@ class RexModel @JvmOverloads constructor(application: Application, preferenceNam
         material3Expressive = enabled
     }
 
+    internal var expressiveSidebarPinned by mutableStateOf(preferences.getBoolean("expressive_sidebar_pinned", false))
+        private set
+    internal fun changeExpressiveSidebarPinned(pinned: Boolean) {
+        preferences.edit { putBoolean("expressive_sidebar_pinned", pinned) }
+        expressiveSidebarPinned = pinned
+    }
+
     internal var experimentalCodexAttention by mutableStateOf(CodexAttentionPolicy.enabled(preferences))
         private set
     internal fun changeCodexAttention(enabled: Boolean) {

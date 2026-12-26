@@ -125,7 +125,8 @@ internal data class SwipeMap(val layout: List<PanePlacement>, val pane: String)
     val colors=MaterialTheme.colorScheme
     Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(start=12.dp,end=12.dp,bottom=8.dp),
         verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-        BoxWithConstraints((if(wide) Modifier.width(531.dp) else Modifier.weight(1f)).height(52.dp)
+        Box(Modifier.weight(1f)) {
+        BoxWithConstraints((if(wide) Modifier.widthIn(max=531.dp) else Modifier).fillMaxWidth().height(52.dp)
             .clip(CircleShape)
             .then(if (haze == null) Modifier.background(colors.dockFill)
                 else Modifier.chromeBlur(haze, colors.dockFill, opacity = .68f, radius = 18.dp, desaturate = false))
@@ -163,7 +164,7 @@ internal data class SwipeMap(val layout: List<PanePlacement>, val pane: String)
 
             }
         }
-        if(wide) Spacer(Modifier.weight(1f))
+        }
         Row(horizontalArrangement=Arrangement.spacedBy(2.dp)) {
             if(onLatest!=null) ExpressiveIcon(ChromeIcon.CHEVRONS_DOWN,"Scroll to latest",onLatest,Modifier.size(48.dp,52.dp),
                 shape=RoundedCornerShape(26.dp,7.dp,7.dp,26.dp))
