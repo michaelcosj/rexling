@@ -859,8 +859,6 @@ private val settingsSections=SettingsCategory.entries.map {category->
     ) {
     val liquidSource=if(captureLiquidBackdrop && LocalGlassEffects.current && !LocalThemeTransition.current)
         windowLiquidBackdrop?.source() ?: Modifier else Modifier
-    val tabsBackdrop=if(expressive && expressiveTabs && panelShown && !unfoldedFullScreen && model.glassEffects)
-        remember { HazeState() } else null
     val floatingControls = expressive && panelShown && !unfoldedFullScreen
     val wideSidebar=expressive && unfoldedFullScreen
     BackHandler(enabled=wideSidebar && sidebarOpen) {sidebarOpen=false}
@@ -916,7 +914,7 @@ private val settingsSections=SettingsCategory.entries.map {category->
                     onScan={pushDrawer(WorkspaceDrawer.SCAN_SERVER)},onSettings=::openSettings)
                 if(showTransferLayer) WorkspaceTransferNotices(terminalHaze)
             }
-        } else Box(Modifier.fillMaxSize().then(if(tabsBackdrop!=null) Modifier.captureHaze(tabsBackdrop) else Modifier).windowInsetsPadding(if(floatingControls) contentInsets.only(WindowInsetsSides.Horizontal) else contentInsets).imePadding()
+        } else Box(Modifier.fillMaxSize().windowInsetsPadding(if(floatingControls) contentInsets.only(WindowInsetsSides.Horizontal) else contentInsets).imePadding()
             .then(if(panelShown) Modifier else Modifier.windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom)))) {
             Column(Modifier.fillMaxSize()) {
             if(!expressive || !panelShown) SessionHeader(sessionStrip,currentSessionKey,state.connected,model.sessionTargets.isNotEmpty(),
@@ -1123,10 +1121,9 @@ private val settingsSections=SettingsCategory.entries.map {category->
         }
         if(expressive && expressiveTabs && panelShown && !unfoldedFullScreen) {
             Box(Modifier.fillMaxSize().windowInsetsPadding(contentInsets)) {
-                ExpressiveTabs(windows,activeWindowId,state,client.paneFrames,client.terminal,client::tabPaneIndex,client::selectWindow,client::createTab,
-                    sessionLabel.orEmpty(),model.activeServer.label,
+                ExpressiveTabs(windows,activeWindowId,state,client::tabPaneIndex,client::selectWindow,client::createTab,
                     onSidebar={expressiveTabs=false;sidebarOpen=true},onDismiss={expressiveTabs=false},
-                    onRename=::renameExpressiveTab,onClose={closeTarget=closeTabTarget(it)},barBackdrop=tabsBackdrop)
+                    onRename=::renameExpressiveTab,onClose={closeTarget=closeTabTarget(it)})
             }
         }
     }
