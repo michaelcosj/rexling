@@ -884,12 +884,11 @@ private val settingsSections=SettingsCategory.entries.map {category->
                             attention=model.activitySources.sumOf {ActivityCatalog.records(it,ActivityFilter.ATTENTION).size},
                             onSettings={pushDrawer(WorkspaceDrawer.ACTIONS)},onKeyboard=::toggleKeyboard,
                             multiple=multiplePanes,onLayout={model.changePaneLayout(paneOrientation,it)})
-                        else ExpressiveDock(paneTitle,listOfNotNull(sessionLabel,state.directories[chosen]?.trimEnd('/')?.substringAfterLast('/'))
-                            .filter {it.isNotBlank()}.joinToString(" · "),windows.size,
-                            model.activitySources.sumOf {ActivityCatalog.records(it,ActivityFilter.ATTENTION).size},
-                            onTabs={expressiveTabs=true},onSidebar={sidebarOpen=true},onPrevious=switchWorkspace,
-                            onNext={if(blocks.isNotEmpty()) openPane(blocks[(blocks.indexOfFirst {it.id==chosen}+1)%blocks.size].id)},
-                            onActivity={model.showActivity(true)},onSettings={pushDrawer(WorkspaceDrawer.ACTIONS)},onKeyboard=::toggleKeyboard,externalKeyboard=true) {
+                        else ExpressiveDock(sessionLabel ?: displayedSession,windows.size,
+                            model.activitySources.filter { it.connected }.sumOf {ActivityCatalog.records(it,ActivityFilter.ATTENTION).size},
+                            expressiveTabs,windows.any { it.id!=activeWindowId && it.blocks.any { block->block.id in state.workingBlocks } },
+                            onTabs={expressiveTabs=!expressiveTabs},onSessions={expressiveTabs=false;sidebarOpen=true},
+                            onPrevious=switchWorkspace,onActivity={model.showActivity(true)},onKeyboard=::toggleKeyboard) {
                             ExpressivePanePill(blocks,chosen,state.programs,state.workingBlocks,::openPane) {pushDrawer(WorkspaceDrawer.PANES)}
                         }
                     } else {
@@ -909,7 +908,7 @@ private val settingsSections=SettingsCategory.entries.map {category->
                         actions={tabActions(false,false)})
                     }
                 }
-                if(expressive && !unfoldedFullScreen) ExpressiveKeyboardButton(keyboardShown || composer!=null,::toggleKeyboard,Modifier.align(Alignment.TopEnd),ready,if(controlled) ({pasteClipboard()}) else null)
+                if(expressive && !unfoldedFullScreen && (keyboardShown || composer!=null)) ExpressiveKeyboardButton(keyboardShown || composer!=null,::toggleKeyboard,Modifier.align(Alignment.TopEnd),ready,if(controlled) ({pasteClipboard()}) else null)
             } }
         if(model.servers.isEmpty()) {
             Box(Modifier.fillMaxSize().imePadding()) {
@@ -1045,6 +1044,8 @@ private val settingsSections=SettingsCategory.entries.map {category->
                             Spacer(Modifier.align(Alignment.TopCenter).fillMaxWidth().height(top).background(
                                 Brush.verticalGradient(0f to color, .45f to color, 1f to color.copy(alpha = 0f))))
                         }
+                        if(floatingControls && !keyboardShown) PaneNameNotice(activeWindowId to chosen,paneTitle,
+                            Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top=8.dp))
                         if(showSinglePaneActions && window!=null && singlePane!=null) {
                             val placement=window.layout.firstOrNull {it.id==singlePane.id}
                             val tiledCount=window.layout.count {!it.floating}

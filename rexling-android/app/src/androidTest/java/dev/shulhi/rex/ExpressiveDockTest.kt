@@ -25,8 +25,8 @@ class ExpressiveDockTest {
         var event=""
         ui.setContent {
             androidx.compose.runtime.CompositionLocalProvider(LocalMaterial3Expressive provides true,LocalExpressiveSpacing provides spacing) { RexTheme(dark,ThemeCatalog.defaults[if(dark) 0 else 1]) {
-                androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color(LocalTerminalPalette.current.background)),contentAlignment=androidx.compose.ui.Alignment.BottomCenter) { ExpressiveDock("Build","Session · rexling",2,1,{event="tabs"},{event="sidebar"},{event="previous"},
-                    {event="pane"},{event="activity"},{event="settings"},{event="keyboard"}) {
+                androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color(LocalTerminalPalette.current.background)),contentAlignment=androidx.compose.ui.Alignment.BottomCenter) { ExpressiveDock("Session",2,1,false,false,{event="tabs"},{event="sidebar"},{event="previous"},
+                    {event="activity"},{event="keyboard"}) {
                     ExpressivePanePill(listOf(BlockItem("a","fish"),BlockItem("b","nvim")),"a",mapOf("a" to ProgramIdentity.Terminal,"b" to ProgramIdentity.resolve(listOf("nvim"))),emptySet(),{},{})
                 }}
             } }
@@ -34,7 +34,7 @@ class ExpressiveDockTest {
         val tabs=ui.onNodeWithContentDescription("Tabs, 2")
         ui.waitForIdle()
         tabs.assertIsDisplayed()
-        for (label in listOf("Build","Session · rexling")) {
+        for (label in listOf("Session")) {
             val layouts=mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
             ui.onNodeWithText(label,useUnmergedTree=true).performSemanticsAction(
                 androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult

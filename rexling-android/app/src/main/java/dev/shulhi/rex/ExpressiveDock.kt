@@ -58,57 +58,84 @@ import androidx.compose.ui.unit.sp
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable internal fun WorkingTile(modifier: Modifier, color: Color) {
+    if (android.animation.ValueAnimator.areAnimatorsEnabled()) {
+        LoadingIndicator(modifier, color = color)
+    } else {
+        LoadingIndicator(progress = { 0f }, modifier = modifier, color = color)
+    }
+}
+
 @Composable internal fun ExpressivePanePill(blocks: List<BlockItem>, selected: String,
     programs: Map<String,ProgramIdentity>, working: Set<String>, onPane: (String)->Unit,onList: ()->Unit) {
-    if(blocks.size<2) return
-    val colors=MaterialTheme.colorScheme
-    val pillHeight=(LocalExpressiveSpacing.current ?: ExpressiveSpacing.Comfortable).pill
-    Row(Modifier.widthIn(max=260.dp).shadow(5.dp,CircleShape,clip=false).clip(CircleShape).background(colors.surfaceContainer)
-        .horizontalScroll(rememberScrollState()).padding(3.dp),verticalAlignment=Alignment.CenterVertically) {
-        blocks.forEach {block->
-            val active=block.id==selected
-            val width by androidx.compose.animation.core.animateDpAsState(if(active) 46.dp else 34.dp,MaterialTheme.motionScheme.fastSpatialSpec(),label="Selected pane width")
-            Box(Modifier.size(width,pillHeight-6.dp).clip(CircleShape)
-                .background(if(active) colors.surfaceVariant else Color.Transparent)
-                .combinedClickable(onLongClickLabel="Pane list",onLongClick=onList,onClick={onPane(block.id)})
-                .semantics {contentDescription=block.label.ifBlank {"Pane"};this.selected=active},contentAlignment=Alignment.Center) {
-                ProgramIcon(programs[block.id] ?: ProgramIdentity.Loading,Modifier.size(16.dp),colors.onSurface)
-                if(block.id in working) WorkingWave(Modifier.align(Alignment.BottomCenter).size(18.dp,4.dp))
+    if (blocks.size < 2) return
+    val colors = MaterialTheme.colorScheme
+    Row(Modifier.horizontalScroll(rememberScrollState())) {
+        for (block in blocks) {
+            val active = block.id == selected
+            Box(Modifier.size(46.dp,44.dp).clip(CircleShape)
+                .background(if(active) colors.surfaceContainerHigh else Color.Transparent)
+                .combinedClickable(role=Role.Button, onLongClickLabel="Pane list", onLongClick=onList, onClick={onPane(block.id)})
+                .semantics { contentDescription=block.label.ifBlank { "Pane" }; this.selected=active },
+                contentAlignment=Alignment.Center) {
+                if(block.id in working) WorkingTile(Modifier.size(36.dp),colors.surfaceContainerHighest)
+                ProgramIcon(programs[block.id] ?: ProgramIdentity.Terminal, Modifier.size(21.dp),
+                    if(active) colors.onSurface else colors.secondary)
             }
         }
     }
 }
 
-@Composable internal fun ExpressiveDock(title: String,context: String,tabs: Int,attention: Int,
-    onTabs: ()->Unit,onSidebar: ()->Unit,onPrevious: (()->Unit)?,onNext: ()->Unit,onActivity: ()->Unit,
-    onSettings: ()->Unit,onKeyboard: ()->Unit,externalKeyboard: Boolean=false,pill: @Composable ()->Unit) {
+@Composable internal fun ExpressiveDock(session: String, tabs: Int, attention: Int, menuOpen: Boolean,
+    anotherTabWorking: Boolean, onTabs: ()->Unit, onSessions: ()->Unit, onPrevious: (()->Unit)?,
+    onActivity: ()->Unit, onKeyboard: ()->Unit, wide: Boolean=false, panes: @Composable ()->Unit) {
     val colors=MaterialTheme.colorScheme
-    val spacing=LocalExpressiveSpacing.current ?: ExpressiveSpacing.Comfortable
-    Box(Modifier.fillMaxWidth().background(Color(LocalTerminalPalette.current.background)).windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom))
-        .height(spacing.reserved-spacing.bottom).padding(horizontal=spacing.margin)) {
-        Row(Modifier.fillMaxWidth().align(Alignment.BottomCenter).padding(bottom=4.dp),
-            horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically) {
-            Row(Modifier.weight(1f).height(spacing.barHeight).shadow(6.dp,CircleShape,clip=false).clip(CircleShape).background(colors.surfaceContainer)
-                .padding(spacing.padding),verticalAlignment=Alignment.CenterVertically) {
-                Box(Modifier.size(spacing.button).clip(CircleShape)
+    Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(start=12.dp,end=12.dp,bottom=8.dp),
+        verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+        BoxWithConstraints((if(wide) Modifier.width(531.dp) else Modifier.weight(1f)).height(52.dp)
+            .clip(CircleShape).background(colors.surfaceContainer).border(1.dp,colors.outlineVariant,CircleShape).padding(3.dp)) {
+            val paneLimit=(maxWidth-96.dp-if(attention>0) 44.dp else 0.dp).coerceAtLeast(0.dp)
+            Row(Modifier.fillMaxSize(),verticalAlignment=Alignment.CenterVertically) {
+                Row(Modifier.weight(1f).height(44.dp).clip(CircleShape)
+                    .background(if(menuOpen) colors.surfaceContainerHigh else Color.Transparent)
                     .then(if(onPrevious!=null) Modifier.upwardFlick("tabs","Previous tab",onPrevious) else Modifier)
-                    .combinedClickable(onLongClickLabel="Open sidebar",onLongClick=onSidebar,onClick=onTabs)
-                    .semantics {contentDescription="Tabs, $tabs"},contentAlignment=Alignment.Center) {
-                    Box(Modifier.size(if(tabs<100) 27.dp else 32.dp).border(2.5.dp,colors.onSurface,RoundedCornerShape(8.dp)),
-                        contentAlignment=Alignment.Center) {
-                        Text(tabs.toString(),color=colors.onSurface,fontSize=14.sp,lineHeight=16.sp,fontWeight=FontWeight.Bold,maxLines=1)
+                    .combinedClickable(role=Role.Button,onLongClickLabel="Sessions",onLongClick=onSessions,onClick=onTabs)
+                    .semantics {contentDescription="Tabs, $tabs"}.padding(horizontal=10.dp),
+                    verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                    Box(contentAlignment=Alignment.Center) {
+                        if(anotherTabWorking) WorkingTile(Modifier.size(36.dp),colors.surfaceContainerHighest)
+                        Box(Modifier.size(23.dp).border(2.dp,colors.onSurface,RoundedCornerShape(7.dp)),contentAlignment=Alignment.Center) {
+                            Text(tabs.toString(),color=colors.onSurface,style=ExpressiveType.count,maxLines=1)
+                        }
                     }
+                    Text(session,color=colors.onSurface,style=ExpressiveType.group,maxLines=1,overflow=TextOverflow.Ellipsis)
                 }
-                Column(Modifier.weight(1f).clickable(onClickLabel="Next pane",onClick=onNext).padding(horizontal=4.dp)) {
-                    Text(title,color=colors.onSurface,fontWeight=FontWeight.Bold,fontSize=15.sp,lineHeight=19.sp,letterSpacing=0.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
-                    Text(context,fontSize=12.sp,lineHeight=16.sp,letterSpacing=0.sp,maxLines=1,overflow=TextOverflow.Ellipsis,color=colors.onSurfaceVariant)
-                }
-                ExpressiveIcon(ChromeIcon.EYE,"Activity",onActivity,Modifier.size(spacing.button),fill=Color.Transparent,badge=attention,iconSize=28.dp,shape=RoundedCornerShape(8.dp))
-                ExpressiveIcon(ChromeIcon.MORE,"Settings",onSettings,Modifier.size(spacing.button),fill=Color.Transparent,iconSize=28.dp)
+                Box(Modifier.widthIn(max=paneLimit)) { panes() }
+                if(attention>0) ExpressiveIcon(ChromeIcon.EYE,"Activity",onActivity,Modifier.size(44.dp),
+                    fill=colors.secondaryContainer,ink=colors.onSecondaryContainer,shape=CircleShape)
             }
-            if(externalKeyboard) Spacer(Modifier.size(spacing.barHeight)) else ExpressiveIcon(ChromeIcon.KEYBOARD,"Show keyboard",onKeyboard,Modifier.size(spacing.barHeight).shadow(6.dp,RoundedCornerShape(22.dp)),colors.primary,colors.onPrimary,22,iconSize=34.dp)
         }
-        Box(Modifier.align(Alignment.TopCenter).offset(y=spacing.reserved-spacing.bottom-4.dp-spacing.barHeight-spacing.pill+8.dp)) {pill()}
+        if(wide) Spacer(Modifier.weight(1f))
+        ExpressiveIcon(ChromeIcon.KEYBOARD,"Show keyboard",onKeyboard,Modifier.size(56.dp,52.dp),
+            colors.primary,colors.onPrimary,18)
+    }
+}
+
+@Composable internal fun PaneNameNotice(id: Pair<String,String>, title: String, modifier: Modifier = Modifier) {
+    var previous by remember { mutableStateOf(id) }
+    var shown by remember { mutableStateOf(false) }
+    LaunchedEffect(id) {
+        if(id != previous) {
+            previous=id
+            shown=true
+            kotlinx.coroutines.delay(1800)
+            shown=false
+        }
+    }
+    if(shown) Box(modifier.height(36.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary)
+        .semantics { liveRegion=LiveRegionMode.Polite }.padding(horizontal=14.dp),contentAlignment=Alignment.Center) {
+        Text(title,style=ExpressiveType.group,color=MaterialTheme.colorScheme.onPrimary,maxLines=1,overflow=TextOverflow.Ellipsis)
     }
 }
 
