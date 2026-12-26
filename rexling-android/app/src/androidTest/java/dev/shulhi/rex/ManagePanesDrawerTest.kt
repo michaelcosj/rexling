@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -35,12 +36,14 @@ class ManagePanesDrawerTest {
         }}}
     }
     private fun checkExpressive(dark: Boolean) {
-        show(dark=dark,expressive=true)
+        show(dark=dark,expressive=true,selectedBlock="d")
         ui.onNodeWithText("Show map").assertDoesNotExist()
-        ui.onNodeWithText("Plan next steps").assertIsSelected()
+        val lastPane = ui.onNodeWithText("Neovim").assertIsSelected()
+        val gap = action(PaneSplit.RIGHT.label).getUnclippedBoundsInRoot().top - lastPane.getUnclippedBoundsInRoot().bottom
+        assertTrue("The selected pane should clear the footer", gap >= 3.5.dp)
         for(id in listOf("a","b","d")) ui.onNodeWithTag("Pane position: $id",useUnmergedTree=true).assertIsDisplayed()
         captureExpressiveScreen("panes-$dark")
-        ui.onNodeWithText("nvim").swipeForSwitcherActions()
+        lastPane.swipeForSwitcherActions()
         action("Rename pane").assertIsDisplayed()
         ui.onNodeWithTag("Pane position: d",useUnmergedTree=true).assertIsDisplayed().performTouchInput {click()}
         ui.runOnIdle {assertTrue(calls.isEmpty())}
