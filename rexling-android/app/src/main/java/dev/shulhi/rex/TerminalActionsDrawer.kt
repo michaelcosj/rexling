@@ -117,7 +117,7 @@ internal data class TerminalDrawerAction(
                         }
                     }
                 }
-                Text(action.label, Modifier.fillMaxWidth(), style = SettingsType.section, color = tint, textAlign = TextAlign.Center)
+                Text(action.label, Modifier.fillMaxWidth(), style = SettingsType.detail, color = tint, textAlign = TextAlign.Center)
             }
         }
     }
@@ -171,7 +171,7 @@ internal data class TerminalDrawerAction(
         ChromeSymbol(if (ready) ChromeIcon.CHECK else ChromeIcon.REFRESH, Modifier.size(20.dp),
             if (ready) colors.primary else colors.onSurfaceVariant)
         Column(Modifier.weight(1f)) {
-            Text("Program resume", style = SettingsType.section)
+            Text("Program resume", style = SettingsType.menuLabel)
             Text(detail, style = SettingsType.detail, color = colors.onSurfaceVariant)
         }
     }
@@ -191,7 +191,7 @@ internal data class TerminalDrawerAction(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         ChromeSymbol(action.icon, Modifier.size(20.dp), if (action.destructive || !action.enabled) tint else colors.onSurfaceVariant)
-        Text(action.label, Modifier.weight(1f), style = SettingsType.section, color = tint)
+        Text(action.label, Modifier.weight(1f), style = SettingsType.menuLabel, color = tint)
         if (action.opensDrawer) ChromeSymbol(ChromeIcon.CHEVRON, Modifier.size(16.dp).rotate(-90f), colors.onSurfaceVariant)
     }
 }

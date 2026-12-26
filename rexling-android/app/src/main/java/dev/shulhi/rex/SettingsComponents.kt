@@ -36,6 +36,7 @@ internal object SettingsType {
     val row=ChromeType.row.copy(fontSize=14.sp,lineHeight=18.sp)
     val detail=ChromeType.row
     val section=row.copy(fontWeight=FontWeight.SemiBold)
+    val menuLabel=row.copy(fontWeight=FontWeight.Medium)
     val body=row
     val paneTitle=section
     val paneDetail=detail

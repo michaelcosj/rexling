@@ -53,7 +53,7 @@ import androidx.compose.ui.unit.dp
                     Box(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(9.dp))
                         .background(if(active) scheme.primaryContainer else Color.Transparent)
                         .selectable(active,role=Role.Tab,onClick={filter=entry}),contentAlignment=Alignment.Center) {
-                        Text(entry.label,style=SettingsType.paneTitle,color=if(active) scheme.onPrimaryContainer else scheme.onSurfaceVariant,maxLines=1,overflow=TextOverflow.Ellipsis)
+                        Text(entry.label,style=SettingsType.menuLabel,color=if(active) scheme.onPrimaryContainer else scheme.onSurfaceVariant,maxLines=1,overflow=TextOverflow.Ellipsis)
                     }
                 }
             }
@@ -67,7 +67,7 @@ import androidx.compose.ui.unit.dp
                             Row(Modifier.fillMaxWidth().padding(top=6.dp),verticalAlignment=Alignment.CenterVertically) {
                                 ServerGlyph(source.server.icon,Modifier.size(16.dp),offline=!source.connected)
                                 Spacer(Modifier.width(6.dp))
-                                Text(source.server.label,Modifier.weight(1f),style=SettingsType.section,color=scheme.onSurfaceVariant,maxLines=1,overflow=TextOverflow.Ellipsis)
+                                Text(source.server.label,Modifier.weight(1f),style=SettingsType.menuLabel,color=scheme.onSurfaceVariant,maxLines=1,overflow=TextOverflow.Ellipsis)
                                 Text(if(source.connected) "${records.size}" else "Offline",style=SettingsType.paneDetail,color=scheme.onSurfaceVariant)
                             }
                             if(source.error.isNotBlank()) Text(source.error,Modifier.padding(bottom=4.dp),style=SettingsType.paneDetail,color=scheme.error,maxLines=2,overflow=TextOverflow.Ellipsis)
@@ -81,21 +81,19 @@ import androidx.compose.ui.unit.dp
                                 .clickable(enabled=source.connected,role=Role.Button){onSelect(ActivityTarget(source.server,record))}.padding(start=8.dp,end=4.dp,top=4.dp,bottom=4.dp),
                                 verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                                 ActivityIdentity(record,seen,Modifier.weight(1f))
-                                Box(Modifier.width(68.dp),contentAlignment=Alignment.CenterEnd) {
-                                    if(record.notifiable && !seen) TextButton(
-                                        onClick={onSeen(ActivityTarget(source.server,record))},enabled=source.connected,
-                                        modifier=Modifier.height(36.dp).semantics {contentDescription="Mark ${record.label} seen"},
-                                        shape=RoundedCornerShape(8.dp),contentPadding=PaddingValues(0.dp),
-                                        colors=ButtonDefaults.textButtonColors(contentColor=scheme.onSurfaceVariant)
-                                    ) {Text("Mark seen",style=SettingsType.row)}
-                                }
+                                if(record.notifiable && !seen) TextButton(
+                                    onClick={onSeen(ActivityTarget(source.server,record))},enabled=source.connected,
+                                    modifier=Modifier.heightIn(min=48.dp).semantics {contentDescription="Mark ${record.label} seen"},
+                                    shape=RoundedCornerShape(8.dp),contentPadding=PaddingValues(horizontal=8.dp),
+                                    colors=ButtonDefaults.textButtonColors(contentColor=scheme.onSurfaceVariant)
+                                ) {Text("Mark seen",style=SettingsType.row,maxLines=1,softWrap=false)}
                             }
                         }
                     }
                 }
                 if(filtered.all {it.second.isEmpty()} && sources.none {it.error.isNotBlank() || it.partial}) item {
                     Column(Modifier.fillMaxWidth().padding(vertical=20.dp,horizontal=8.dp),verticalArrangement=Arrangement.spacedBy(6.dp)) {
-                        Text(if(sources.any {it.loading}) "Checking activity…" else "No activity to show",style=SettingsType.paneTitle)
+                        Text(if(sources.any {it.loading}) "Checking activity…" else "No activity to show",style=SettingsType.menuLabel)
                         Text("Programs appear here when they report a status.",style=SettingsType.paneDetail,color=scheme.onSurfaceVariant)
                     }
                 }
@@ -114,7 +112,7 @@ import androidx.compose.ui.unit.dp
         ActivityStateBar(record.state,seen,Modifier.semantics {testTag="Activity state ${record.key}"},if(record.progressOnly) record.terminalProgress else null)
         PaneProgramTile(record.program,Modifier.semantics {testTag="Activity program ${record.key}"},large=true,rotation=0f)
         Column(verticalArrangement=Arrangement.spacedBy(1.dp)) {
-            Text(record.label,style=SettingsType.paneTitle,maxLines=1,overflow=TextOverflow.Ellipsis)
+            Text(record.label,style=SettingsType.menuLabel,maxLines=1,overflow=TextOverflow.Ellipsis)
             Text(listOf(record.message,record.terminalProgress?.description ?: record.progress?.let {"$it%"}.orEmpty(),record.context).filter {it.isNotBlank()}.distinct().joinToString(" · "),
                 style=SettingsType.paneDetail,color=scheme.onSurfaceVariant,maxLines=1,overflow=TextOverflow.Ellipsis)
             val report=record.terminalProgress

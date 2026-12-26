@@ -46,7 +46,8 @@ class TerminalActionsDrawerTest {
             ui.onNodeWithText(label, useUnmergedTree = true)
                 .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
             val layout = layouts.single()
-            assertEquals(14.sp, layout.layoutInput.style.fontSize)
+            assertEquals(13.sp, layout.layoutInput.style.fontSize)
+            assertEquals(androidx.compose.ui.text.font.FontWeight.Normal, layout.layoutInput.style.fontWeight)
             assertEquals(label, 1, layout.lineCount)
             assertTrue("$label should fit inside the button", !layout.hasVisualOverflow)
         }

@@ -56,7 +56,7 @@ internal enum class SidebarHostFilter { ALL, ONLINE, CURRENT, CUSTOM }
     onFilter: (SidebarHostFilter)->Unit,onToggleHost: (String)->Unit,modifier: Modifier=Modifier,offlineHosts: Set<String> = emptySet(),
 ) {
     val scheme=MaterialTheme.colorScheme
-    val menuLabel=SettingsType.section
+    val menuLabel=SettingsType.menuLabel
     val focus=LocalFocusManager.current
     val filterButton: @Composable ()->Unit = {
         val filtered=filter!=SidebarHostFilter.ALL

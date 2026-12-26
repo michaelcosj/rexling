@@ -139,6 +139,9 @@ class ManagePanesDrawerTest {
 internal fun SemanticsNodeInteraction.assertPaneTitleTypography() =
     assertDrawerTypography(14.sp,18.sp,FontWeight.SemiBold)
 
+internal fun SemanticsNodeInteraction.assertMenuLabelTypography() =
+    assertDrawerTypography(14.sp,18.sp,FontWeight.Medium)
+
 internal fun SemanticsNodeInteraction.assertDrawerTitleTypography() =
     assertDrawerTypography(15.sp,18.sp,FontWeight.SemiBold)
 

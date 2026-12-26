@@ -69,10 +69,10 @@ class PaneChromeTest {
         }
         ui.mainClock.autoAdvance=false
     }
-    @Test fun swipingDrawsBehindLeftSidebar() = swipeBehindSidebar(TabBarPosition.LEFT)
-    @Test fun swipingDrawsBehindRightSidebar() = swipeBehindSidebar(TabBarPosition.RIGHT)
+    @Test fun leftSidebarStaysOpaqueDuringSwipe() = swipeBehindSidebar(TabBarPosition.LEFT)
+    @Test fun rightSidebarStaysOpaqueDuringSwipe() = swipeBehindSidebar(TabBarPosition.RIGHT)
 
-    @Test fun darkSidebarLetsTheTerminalThroughWithoutLosingItsDarkTint() = swipeBehindSidebar(TabBarPosition.LEFT,dark=true)
+    @Test fun darkSidebarStaysOpaqueDuringSwipe() = swipeBehindSidebar(TabBarPosition.LEFT,dark=true)
 
     @Test fun expandedInlineSidebarUsesAnOpaqueSurfaceInBothThemes() {
         val surface=mutableStateOf(Color.White)
@@ -183,15 +183,8 @@ class PaneChromeTest {
         val y=active.height/(if(compact) 2 else 6)
         val rowFill=active[x,y]
         val inactiveFill=inactive[x,y]
-        if(android.os.Build.VERSION.SDK_INT>=33) {
-            assertTrue("The glass center should keep the sidebar's color: $rowFill vs $inactiveFill",
-                kotlin.math.abs(rowFill.red-inactiveFill.red)<.02f &&
-                    kotlin.math.abs(rowFill.green-inactiveFill.green)<.02f &&
-                    kotlin.math.abs(rowFill.blue-inactiveFill.blue)<.02f)
-        } else {
-            assertTrue("The active tab should have a visible highlight: $rowFill vs $inactiveFill",
-                kotlin.math.abs(rowFill.red-inactiveFill.red)>.015f)
-        }
+        assertTrue("The active tab should have a visible highlight: $rowFill vs $inactiveFill",
+            kotlin.math.abs(rowFill.red-inactiveFill.red)>.015f)
         assertTrue("The row highlight should be neutral",kotlin.math.abs(rowFill.red-rowFill.blue)<.06f)
 
         val inset=with(ui.density) {1.dp.roundToPx()}
@@ -218,10 +211,10 @@ class PaneChromeTest {
         val leadingEdge=markerCenter-with(ui.density) {4.dp.roundToPx()}
         val nearMarker=markerCenter-with(ui.density) {2.5.dp.roundToPx()}
         val accent=(leadingEdge..nearMarker).maxOf {x->active[x,center].run {blue-red}}
-        assertTrue("The glass beside the sharp marker should pick up a faint accent: $accent",accent in 0.035f..0.62f)
+        assertTrue("The surface beside the marker should be neutral: $accent",kotlin.math.abs(accent)<.035f)
     }
 
-    @Test fun collapsedInlineSidebarKeepsGlassAtRest() {
+    @Test fun collapsedInlineSidebarUsesItsSurfaceAtRest() {
         ui.setContent {
             MaterialTheme(colorScheme=lightColorScheme(surface=Color.White,background=Color.Black)) {
                 val haze=remember {HazeState()}
@@ -232,9 +225,8 @@ class PaneChromeTest {
             }
         }
         val pixels=ui.onNodeWithTag("Resting sidebar").captureToImage().toPixelMap()
-        val glass=pixels[pixels.width/8,pixels.height/4]
-        assertTrue("The collapsed glass should show the dark backdrop through the white tint: $glass",
-            glass.red in 0.25f..0.85f && kotlin.math.abs(glass.red-glass.blue)<.02f)
+        assertEquals(Color.White,pixels[pixels.width/8,pixels.height/4])
+
     }
 
     private fun swipeBehindSidebar(side: TabBarPosition,dark: Boolean=false) {
@@ -272,14 +264,7 @@ class PaneChromeTest {
         val dx=width*.45f*if(side==TabBarPosition.LEFT) -1 else 1
         ui.runOnIdle {terminal.onPaneDrag?.invoke(dx,true)}
         val moving=railPixel()
-        if(dark) {
-            assertTrue("The glass should pick up light from the moving terminal: $resting to $moving",
-                moving.red>resting.red+.02f)
-            assertTrue("The tint should remain dark and neutral: $moving",maxOf(moving.red,moving.green,moving.blue)<.35f &&
-                kotlin.math.abs(moving.red-moving.green)<.05f)
-            val outerEdge=railPixel(outerEdge=true)
-            assertTrue("The screen edge should remain dark during the swipe: $outerEdge",outerEdge.red<resting.red+.04f)
-        } else assertTrue("The rail should show the dark terminal behind its surface",resting.red-moving.red>.1f)
+        assertEquals("The sidebar surface should stay solid during the swipe",resting,moving)
         ui.runOnIdle {
             assertEquals(width,terminal.width)
             terminal.onPaneDrag?.invoke(0f,false)
