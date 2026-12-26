@@ -28,6 +28,23 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class ConnectionChromeTest {
     @get:Rule val ui=createComposeRule()
+    @Test fun expressiveFailureOffersHostManagementAndRetry() {
+        var retries=0
+        var hosts=0
+        val host=ServerProfile.create("Workstation","https://work.example","work")
+        ui.setContent { CompositionLocalProvider(LocalMaterial3Expressive provides true) {
+            RexTheme(true,ThemeCatalog.defaults[0]) {
+                ConnectionNotice(ConnectionFeedback(ConnectionNoticeKind.FAILED,"Host not found"),
+                    {retries++},host=host,onHosts={hosts++})
+            }
+        }}
+        ui.onNodeWithText("Workstation").assertIsDisplayed()
+        ui.onNodeWithText("Host not found").assertIsDisplayed()
+        ui.onNodeWithText(serverCheckAdvice("Host not found")).assertIsDisplayed()
+        ui.onNodeWithText("Retry").performClick()
+        ui.onNodeWithText("Remote hosts").performClick()
+        ui.runOnIdle {assertEquals(1,retries);assertEquals(1,hosts)}
+    }
     @Test fun closedTerminalNoticeKeepsCompactLabelsAndInlineUndo() {
         var undos = 0
         var dismisses = 0

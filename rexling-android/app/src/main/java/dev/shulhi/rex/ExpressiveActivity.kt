@@ -48,6 +48,7 @@ internal data class ActivityCommand(val target: ActivityTarget,val kind: Activit
             }}
             items(records,key={it.first.server.id+":"+it.first.record.key}) {(target,source)->
                 val record=target.record
+                val unread=record.notifiable && record.key !in source.seen
                 val attention=group==ActivityFilter.ATTENTION
                 val actions=ActivityCommandKind.entries.map {kind->
                     SwitcherRowAction(if(kind==ActivityCommandKind.FLOAT && floating(target)) "Dock pane" else kind.label,
@@ -55,14 +56,16 @@ internal data class ActivityCommand(val target: ActivityTarget,val kind: Activit
                 }
                 WorkspaceMenuRow(record.label,selected(target),revealed==target,{revealed=if(it) target else null},
                     {if(source.connected) onSelect(target)},actions,icon={bg->
-                        FannedPrograms(listOf(record.program),0,bg,group==ActivityFilter.WORKING,selected(target),useProgramColors=true,iconSize=16.dp,tileSize=32.dp)
-                    },options=if(source.connected && record.notifiable && record.key !in source.seen) listOf(
+                        Box(Modifier.semantics {if(unread) stateDescription="Unread activity"}) {
+                            FannedPrograms(listOf(record.program),0,bg,group==ActivityFilter.WORKING,selected(target),useProgramColors=true,iconSize=16.dp,tileSize=32.dp)
+                            if(unread) ExpressiveUnreadDot("Activity unread dot ${record.key}")
+                        }
+                    },options=if(source.connected && unread) listOf(
                         CustomAccessibilityAction("Mark seen"){onSeen(target);true}) else emptyList(),subtitle=if(attention) record.message.takeIf {record.kind=="question" && it.isNotBlank()} ?: "Waiting for you"
                         else record.sessionLabel+" · "+source.server.label) {
                     if(attention) Text("Reply",Modifier.background(colors.secondaryContainer,CircleShape).padding(horizontal=10.dp,vertical=4.dp),
                         color=colors.onSecondaryContainer,style=ExpressiveType.detail)
-                    else if(group==ActivityFilter.FINISHED && record.key !in source.seen) Text("New",style=ExpressiveType.detail,color=colors.onSurfaceVariant)
-                    if(source.connected && record.notifiable && record.key !in source.seen)
+                    if(source.connected && unread)
                         ChromeButton(ChromeIcon.CHECK,"Mark ${record.label} seen") {onSeen(target)}
                 }
             }

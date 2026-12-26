@@ -52,6 +52,8 @@ class ActivitySheetTest {
         }}
         ui.onNodeWithText("Review").assertIsDisplayed()
         ui.onNodeWithText("Building").assertIsDisplayed()
+        ui.onNodeWithTag("Activity unread dot ${records[1].key}",useUnmergedTree=true).assertIsDisplayed()
+        ui.onNodeWithTag("Activity unread dot ${records[0].key}",useUnmergedTree=true).assertDoesNotExist()
         captureExpressiveScreen("activity-$dark")
         ui.onNodeWithText("Reply").assertIsDisplayed()
         val eye=ui.onNodeWithContentDescription("Activity").assertIsDisplayed().fetchSemanticsNode().boundsInRoot

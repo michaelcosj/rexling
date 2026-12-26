@@ -96,7 +96,7 @@ internal fun connectionFeedback(
 }
 
 @Composable internal fun ConnectionNotice(feedback: ConnectionFeedback,onRetry: ()->Unit,
-    modifier: Modifier=Modifier,hazeState: dev.chrisbanes.haze.HazeState?=null,host: ServerProfile?=null) {
+    modifier: Modifier=Modifier,hazeState: dev.chrisbanes.haze.HazeState?=null,host: ServerProfile?=null,onHosts: (() -> Unit)?=null) {
     val kind=feedback.kind
     val permissionRequired=kind==ConnectionNoticeKind.PERMISSION
     val detail=feedback.detail ?: "Input paused".takeIf {kind==ConnectionNoticeKind.RECONNECTING}
@@ -155,6 +155,29 @@ internal fun connectionFeedback(
                     }
                 }
                 if(kind.failed) NoticePillAction("Retry",scheme.error,onRetry)
+            }
+        }
+        return
+    }
+
+    if(LocalMaterial3Expressive.current && kind.failed) {
+        Surface(announce.widthIn(max=340.dp).fillMaxWidth(),shape=androidx.compose.foundation.shape.RoundedCornerShape(24.dp),
+            color=scheme.surfaceContainer,contentColor=scheme.onSurface) {
+            Column(Modifier.padding(20.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
+                Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                    ServerGlyph(host.icon,Modifier.size(18.dp),scheme.error,offline=true)
+                    Text(host.label,style=ExpressiveType.detail,color=scheme.onSurfaceVariant)
+                }
+                Column(verticalArrangement=Arrangement.spacedBy(4.dp)) {
+                    Text(detail ?: kind.title,style=ExpressiveType.header)
+                    if(detail!=null && kind==ConnectionNoticeKind.FAILED)
+                        Text(serverCheckAdvice(detail),style=ExpressiveType.row,color=scheme.onSurfaceVariant)
+                }
+                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End,verticalAlignment=Alignment.CenterVertically) {
+                    if(onHosts!=null) TextButton(onClick=onHosts) {Text("Remote hosts",style=ExpressiveType.group)}
+                    Spacer(Modifier.width(8.dp))
+                    Button(onClick=onRetry) {Text("Retry",style=ExpressiveType.group)}
+                }
             }
         }
         return

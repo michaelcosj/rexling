@@ -2,6 +2,11 @@ package dev.shulhi.rex
 
 import android.app.Application
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -44,6 +49,33 @@ class ExpressiveViewportTest {
             ui.runOnUiThread { model.activeClient.close() }
             app.getSharedPreferences(preferences, 0).edit().clear().commit()
         }
+    }
+
+    @Test fun pinnedKeysReachAcrossBothColumns() {
+        val app=InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as Application
+        org.junit.Assume.assumeTrue(app.resources.configuration.smallestScreenWidthDp>=600)
+        val prefs=app.getSharedPreferences("expressive-pinned-keys",0)
+        prefs.edit().clear().putString("endpoint","ws://127.0.0.1:1").putBoolean("expressive_sidebar_pinned",true).commit()
+        lateinit var model:RexModel
+        ui.runOnUiThread {model=RexModel(app,"expressive-pinned-keys");model.previewServer(model.activeServerId)}
+        try {
+            ui.setContent {CompositionLocalProvider(LocalMaterial3Expressive provides true) {
+                RexTheme(true,model.theme(true)) {RexApp(model,{},{})}
+            }}
+            val sidebar=ui.onNodeWithContentDescription("Resize sidebar").assertIsDisplayed()
+            ui.onNodeWithContentDescription("Search").performClick()
+            ui.waitUntil(10000) {ui.onAllNodes(androidx.compose.ui.test.hasContentDescription("Quick actions")).fetchSemanticsNodes().isNotEmpty()}
+            val first=ui.onNodeWithContentDescription("Quick actions").assertIsDisplayed().getUnclippedBoundsInRoot()
+            val footer=ui.onNodeWithContentDescription("Hide sidebar").getUnclippedBoundsInRoot()
+            val last=ui.onNode(hasContentDescription("Enter") or hasContentDescription("Send prompt") or
+                hasContentDescription("Insert newline")).assertIsDisplayed().getUnclippedBoundsInRoot()
+            val window=ui.onRoot().getUnclippedBoundsInRoot()
+            assertTrue(first.left<sidebar.getUnclippedBoundsInRoot().right)
+            assertTrue("First key at ${first.left}, window starts at ${window.left}", first.left-window.left in 0.dp..24.dp)
+            assertTrue("Last key at ${last.right}, window ends at ${window.right}", window.right-last.right in 0.dp..24.dp)
+            assertTrue(footer.bottom<=first.top)
+            captureExpressiveScreen("pinned-wide-key-row")
+        } finally {ui.runOnUiThread {model.activeClient.close()};prefs.edit().clear().commit()}
     }
 
     private fun loading(dark: Boolean) {

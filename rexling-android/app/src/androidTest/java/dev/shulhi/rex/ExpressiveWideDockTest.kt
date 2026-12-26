@@ -46,6 +46,10 @@ class ExpressiveWideDockTest {
                     }
                 }
             }
+            ui.onNodeWithContentDescription("Move pane").assertDoesNotExist()
+            val corner=if(dark) "Pane actions, top left" else "Pane actions"
+            ui.onAllNodesWithContentDescription(corner).onFirst().performTouchInput {click()}
+            ui.onNodeWithContentDescription("Move pane").assertIsDisplayed()
             ui.onNodeWithContentDescription("Resize panes side by side").assertIsDisplayed()
             if(four) ui.runOnIdle {assertEquals(0f,focusedView.scrollbackBottomExtension)}
             ui.onAllNodesWithContentDescription("Focus pane").onLast().performClick()
@@ -53,6 +57,26 @@ class ExpressiveWideDockTest {
             ui.onNodeWithText("Development").assertIsDisplayed()
             captureExpressiveScreen(if(four) "wide-four-$dark" else "wide-$dark")
         } finally {ui.runOnIdle {client.close();scope.cancel()}}
+    }
+    @Test fun paneToolbarKeepsSplitAndCloseActionsInBothWidths() {
+        var width by mutableStateOf(360.dp)
+        var split: PaneSplit?=null
+        var closed=false
+        ui.setContent {
+            CompositionLocalProvider(LocalMaterial3Expressive provides true) {
+                RexTheme(false,ThemeCatalog.defaults[1]) {
+                    PaneCornerActions(Modifier,paneWidth=width,enabled=true,onSplit={split=it},onClose={closed=true})
+                }
+            }
+        }
+        val first=ui.onNodeWithContentDescription(PaneSplit.RIGHT.label)
+        val next=ui.onNodeWithContentDescription(PaneSplit.BELOW.label)
+        assertEquals(4f,(next.getUnclippedBoundsInRoot().left-first.getUnclippedBoundsInRoot().right).value,.5f)
+        first.performClick()
+        ui.runOnIdle {assertEquals(PaneSplit.RIGHT,split);width=128.dp}
+        ui.onNodeWithContentDescription("More pane actions").performClick()
+        ui.onNodeWithText("Close pane").performClick()
+        ui.runOnIdle {assertEquals(true,closed)}
     }
     @Test fun lightWorkspace()=checkWorkspace(false)
     @Test fun darkWorkspace()=checkWorkspace(true)

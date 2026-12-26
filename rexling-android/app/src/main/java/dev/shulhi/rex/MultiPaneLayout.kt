@@ -117,6 +117,7 @@ internal fun MultiPaneLayout(
     headerHeightSaved: () -> Int = {0},headerOverlap: () -> Int = {0},fitToKeyboard: Boolean=false,
     groupedLatestPane: String? = null,
     paneActionsEnabled: Boolean = true,
+    closedDockVisible: Boolean = true,topActionsClearance: Dp = 0.dp,
     otherOwnedBlocks: Set<String> = emptySet(),
     onTakePane: (String,Pair<Int,Int>?)->Unit = client::takePaneControl,
     floatingPanes: List<PanePlacement> = emptyList(),
@@ -222,7 +223,7 @@ internal fun MultiPaneLayout(
     val expressive=LocalMaterial3Expressive.current
     val paneInset=if(expressive) 0.dp else 2.dp
     @OptIn(ExperimentalLayoutApi::class) val keyboardOpen=WindowInsets.isImeVisible
-    val bottomChrome=if(keyboardOpen) 106.dp else navigation.asPaddingValues().calculateBottomPadding()+60.dp
+    val bottomChrome=if(keyboardOpen) 106.dp else navigation.asPaddingValues().calculateBottomPadding()+(if(closedDockVisible) 60.dp else 0.dp)
     val statusGutter=WindowInsets.statusBars.getTop(density)
     val captureFloatingGrip=selectedFloat!=null && selectedFloat.id==menuFor
     val resizeBackdrop=rememberPaneControlBackdrop(captureFloatingGrip,Color(palette.background))
@@ -269,6 +270,7 @@ internal fun MultiPaneLayout(
             val leftInset=if(expressive && !floating && x>0.5.dp) 3.dp else inset
             val rightInset=if(expressive && !floating && x+width<maxWidth-0.5.dp) 3.dp else inset
             val topInset=if(expressive && !floating && y>0.5.dp) 3.dp else inset
+            val nearTopActions=x+width>maxWidth-108.dp
             val touchesBottom=y+height>=visibleHeight-0.5.dp
             val bottomInset=if(expressive && !floating && !touchesBottom) 3.dp else inset
             val shape=RoundedCornerShape(radius)
@@ -320,7 +322,12 @@ internal fun MultiPaneLayout(
                 val paneHaze=remember {HazeState()}
                 val isZoomed=pane.id==zoomed
                 val showActions=menuFor==pane.id
-                val toolbarVisible=!retiring && (isZoomed || showActions)
+                val toolbarVisible=!retiring && (showActions || (isZoomed && !expressive))
+                val toolbarInset=if(expressive) {
+                    val top=with(density) {statusGutter.toDp()}
+                    val controls=if(nearTopActions) topActionsClearance else 0.dp
+                    (top+controls-y).coerceAtLeast(0.dp)
+                } else 0.dp
                 val controlBackdrop=if(resizeBackdrop!=null && pane.id==selectedFloat?.id) resizeBackdrop
                     else rememberPaneControlBackdrop(showScrollToLatest || toolbarVisible || (!retiring && pane.id in otherOwnedBlocks),
                         Color(palette.background))
@@ -454,7 +461,7 @@ internal fun MultiPaneLayout(
                         client.zoom(pane.id,!isZoomed)
                     }
                     PaneCornerActions(
-                        Modifier.align(Alignment.TopEnd).padding(6.dp),
+                        Modifier.align(Alignment.TopEnd).padding(top=toolbarInset).padding(6.dp),
                         zoomed=isZoomed,paneWidth=width-inset*2,hazeState=paneHaze,backdrop=controlBackdrop,
                         enabled=paneActionsEnabled && !moving,
                         onSplit=splitPane,onZoom=zoomPane,
@@ -465,7 +472,7 @@ internal fun MultiPaneLayout(
                     )
                     if(floating && canAdjustFloat) {
                         FloatingLayerGrip(
-                            ChromeIcon.MOVE,"Move floating pane",Modifier.align(Alignment.TopStart).padding(6.dp),paneHaze,
+                            ChromeIcon.MOVE,"Move floating pane",Modifier.align(Alignment.TopStart).padding(top=toolbarInset).padding(6.dp),paneHaze,
                             backdrop=controlBackdrop,
                             onAdjust={adjustFloat(it,false)},onFinish={finishFloatAdjustment()},onCancel={cancelFloatAdjustment()},
                         )
@@ -478,7 +485,7 @@ internal fun MultiPaneLayout(
                                 true
                             }
                         }
-                        PaneActionPill(Modifier.align(Alignment.TopStart).padding(6.dp).testTag("Pane move glass"),
+                        PaneActionPill(Modifier.align(Alignment.TopStart).padding(top=toolbarInset).padding(6.dp).testTag("Pane move glass"),
                             paneHaze,active=moveSource,circular=true,backdrop=controlBackdrop) {
                             Box(Modifier.size(36.dp)
                                 .onGloballyPositioned {handleCoordinates[0]=it}
@@ -518,7 +525,7 @@ internal fun MultiPaneLayout(
                     }
                 } else {
                     for(corner in listOf(Alignment.TopStart,Alignment.TopEnd)) {
-                        Box(Modifier.align(corner).size(44.dp)
+                        Box(Modifier.align(corner).padding(top=toolbarInset).size(44.dp)
                             .semantics {contentDescription=if(corner==Alignment.TopStart) "Pane actions, top left" else "Pane actions"}
                             .clickable(enabled=!moving,interactionSource=remember {MutableInteractionSource()},
                                 indication=null,role=Role.Button) {menuFor=pane.id})
@@ -610,21 +617,40 @@ internal fun PaneCornerActions(
     val splitClose=onClose!=null && actions.size>1
     val closeGap=8.dp
     val segmentWidth=if(splitClose) 4.dp+closeGap else 0.dp
-    if(!zoomed && paneWidth!=null && paneWidth<60.dp+36.dp*actions.size+segmentWidth) {
+    val expressive=LocalMaterial3Expressive.current
+    val colors=MaterialTheme.colorScheme
+    val groupWidth=44.dp*actions.size+4.dp*(actions.size-1).coerceAtLeast(0)
+    val needsOverflow=if(expressive) paneWidth!=null && paneWidth<60.dp+groupWidth
+        else !zoomed && paneWidth!=null && paneWidth<60.dp+36.dp*actions.size+segmentWidth
+    if(needsOverflow) {
         // Leave room for the move handle on narrow tiles.
         var expanded by remember {mutableStateOf(false)}
         Box(modifier) {
-            PaneActionPill(Modifier,haze,backdrop=backdrop) {
+            if(expressive) {
+                ExpressiveIcon(ChromeIcon.MORE,"More pane actions",{expanded=true},Modifier.size(44.dp),
+                    fill=colors.surfaceContainer,enabled=enabled,shape=CircleShape,iconSize=20.dp)
+            } else PaneActionPill(Modifier,haze,backdrop=backdrop) {
                 ChromeButton(ChromeIcon.MORE,"More pane actions",enabled=enabled) {expanded=true}
             }
             val menuShape=RoundedCornerShape(16.dp)
             DropdownMenu(expanded=expanded && enabled,onDismissRequest={expanded=false},
-                modifier=Modifier.paneFrost(haze,menuShape,opacity=.60f),shape=menuShape,
-                containerColor=Color.Transparent,tonalElevation=0.dp) {
+                modifier=if(expressive) Modifier else Modifier.paneFrost(haze,menuShape,opacity=.60f),shape=menuShape,
+                containerColor=if(expressive) colors.surfaceContainer else Color.Transparent,tonalElevation=0.dp) {
                 for(action in actions) {
                     TerminalMenuItem(action.label,action.icon,destructive=action.icon==ChromeIcon.CLOSE,
                         onClick={expanded=false;action.run()})
                 }
+            }
+        }
+    } else if(expressive) {
+        Row(modifier,horizontalArrangement=Arrangement.spacedBy(4.dp)) {
+            actions.forEachIndexed {index,action->
+                val start=if(index==0) 22.dp else 7.dp
+                val end=if(index==actions.lastIndex) 22.dp else 7.dp
+                val ink=if(action.icon==ChromeIcon.CLOSE) colors.error else colors.onSurface
+                ExpressiveIcon(action.icon,action.label,action.run,Modifier.size(44.dp),
+                    fill=colors.surfaceContainer,ink=if(enabled) ink else ink.copy(alpha=.38f),
+                    enabled=enabled,shape=RoundedCornerShape(start,end,end,start),iconSize=20.dp)
             }
         }
     } else {
@@ -670,6 +696,12 @@ private data class PaneCornerAction(val icon: ChromeIcon,val label: String,val r
     modifier: Modifier,haze: HazeState,active: Boolean=false,standaloneShadow: Boolean=true,circular: Boolean=false,
     backdrop: Backdrop?,content: @Composable RowScope.()->Unit,
 ) {
+    if(LocalMaterial3Expressive.current) {
+        val colors=MaterialTheme.colorScheme
+        Row(modifier.clip(CircleShape).background(if(active) colors.surfaceContainerHighest else colors.surfaceContainer)
+            .padding(4.dp),verticalAlignment=Alignment.CenterVertically,content=content)
+        return
+    }
     val tint = MaterialTheme.colorScheme.primaryContainer.takeIf { active }
     val glass=if(backdrop!=null) Modifier.paneControlGlass(haze,backdrop,tint=tint,standaloneShadow=standaloneShadow)
         else Modifier.noticeGlass(haze,CircleShape,blur=18.dp,tintOpacity=if(active) .62f else .56f,

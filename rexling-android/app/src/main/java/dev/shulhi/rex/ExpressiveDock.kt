@@ -35,9 +35,9 @@ import androidx.compose.ui.unit.sp
     val pressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(if(pressed) .95f else 1f,MaterialTheme.motionScheme.fastSpatialSpec(),label="Control press")
     Box(modifier.graphicsLayer {scaleX=scale;scaleY=scale}.clip(shape).background(fill).combinedClickable(interactionSource=interaction,indication=LocalIndication.current,enabled=enabled,role=Role.Button,onLongClick=onHold,onClick=onClick)
-        .semantics {contentDescription=label},contentAlignment=Alignment.Center) {
+        .semantics {contentDescription=label;if(showDot) stateDescription="Unread activity"},contentAlignment=Alignment.Center) {
         ChromeSymbol(icon,Modifier.size(iconSize),ink)
-        if(showDot) Badge(Modifier.align(Alignment.TopEnd).padding(4.dp),containerColor=MaterialTheme.colorScheme.primary)
+        if(showDot) ExpressiveUnreadDot("Unread dot $label")
         if(badge>0) Badge(Modifier.align(Alignment.TopEnd).padding(top=2.dp,end=2.dp),containerColor=MaterialTheme.colorScheme.onTertiaryContainer) {
             Text(badge.toString(),color=MaterialTheme.colorScheme.tertiaryContainer)
         }
@@ -111,7 +111,7 @@ internal data class SwipeMap(val layout: List<PanePlacement>, val pane: String)
     val colors=MaterialTheme.colorScheme
     Row(modifier.shadow(3.dp,CircleShape),horizontalArrangement=Arrangement.spacedBy(2.dp)) {
         if(showEye) ExpressiveIcon(ChromeIcon.EYE,"Activity",onActivity,Modifier.size(44.dp),
-            fill=colors.secondaryContainer,ink=colors.onSecondaryContainer,iconSize=22.dp,
+            fill=colors.secondaryContainer,ink=colors.onSecondaryContainer,iconSize=22.dp,showDot=true,
             shape=if(showMenu) RoundedCornerShape(22.dp,7.dp,7.dp,22.dp) else CircleShape)
         if(showMenu) ExpressiveIcon(ChromeIcon.MORE,"Terminal menu",onMenu,Modifier.size(44.dp),
             fill=colors.surfaceContainerLowest,iconSize=22.dp,
@@ -119,12 +119,22 @@ internal data class SwipeMap(val layout: List<PanePlacement>, val pane: String)
     }
 }
 
+private val DockKeyboardShape=RoundedCornerShape(18.dp)
+
+@Composable internal fun SidebarVisibilityButton(expand: Boolean,onClick: ()->Unit,modifier: Modifier,
+    shape: androidx.compose.ui.graphics.Shape=DockKeyboardShape) {
+    ExpressiveIcon(ChromeIcon.SIDEBAR,
+        if(expand) "Show pinned sidebar" else "Hide sidebar",onClick,modifier,
+        fill=MaterialTheme.colorScheme.surfaceContainer,iconSize=24.dp,shape=shape)
+}
+
 @Composable internal fun ExpressiveDock(tabTitle: String, session: String, tabs: Int, menuOpen: Boolean,
     anotherTabWorking: Boolean, onTabs: ()->Unit, onSessions: ()->Unit, onPrevious: (()->Unit)?,
-    onKeyboard: ()->Unit, wide: Boolean=false, haze: HazeState?=null, onLatest: (() -> Unit)?=null, onCompose: (() -> Unit)?=null, panes: @Composable ()->Unit) {
+    onKeyboard: ()->Unit, wide: Boolean=false, haze: HazeState?=null, onLatest: (() -> Unit)?=null, onCompose: (() -> Unit)?=null,onRestoreSidebar: (() -> Unit)?=null, panes: @Composable ()->Unit) {
     val colors=MaterialTheme.colorScheme
     Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(start=12.dp,end=12.dp,bottom=8.dp),
         verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+        if(onRestoreSidebar!=null) SidebarVisibilityButton(true,onRestoreSidebar,Modifier.size(56.dp,52.dp))
         Box(Modifier.weight(1f)) {
         BoxWithConstraints((if(wide) Modifier.widthIn(max=531.dp) else Modifier).fillMaxWidth().height(52.dp)
             .clip(CircleShape)
@@ -170,16 +180,17 @@ internal data class SwipeMap(val layout: List<PanePlacement>, val pane: String)
                 shape=RoundedCornerShape(26.dp,7.dp,7.dp,26.dp))
             ExpressiveIcon(ChromeIcon.KEYBOARD,"Show keyboard",onKeyboard,Modifier.size(56.dp,52.dp)
                 .then(if(onCompose!=null) Modifier.upwardFlick("keyboard","Compose",onCompose) else Modifier),
-                colors.primary,colors.onPrimary,shape=if(onLatest==null) RoundedCornerShape(18.dp) else RoundedCornerShape(7.dp,26.dp,26.dp,7.dp))
+                colors.primary,colors.onPrimary,shape=if(onLatest==null) DockKeyboardShape else RoundedCornerShape(7.dp,26.dp,26.dp,7.dp))
         }
     }
 }
 
 @Composable internal fun TypingControls(onKeyboard: ()->Unit, ready: Boolean, onPaste: (() -> Unit)?, tabTitle: String="",
-    program: ProgramIdentity=ProgramIdentity.Terminal, onTabs: ()->Unit={}, onLatest: (() -> Unit)?=null, onCompose: (() -> Unit)?=null, panes: @Composable () -> Unit = {}) {
+    program: ProgramIdentity=ProgramIdentity.Terminal, onTabs: ()->Unit={}, onLatest: (() -> Unit)?=null, onCompose: (() -> Unit)?=null,onRestoreSidebar: (() -> Unit)?=null, panes: @Composable () -> Unit = {}) {
     val colors=MaterialTheme.colorScheme
     Row(Modifier.fillMaxWidth().padding(horizontal=12.dp).padding(bottom=8.dp),
         verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.End) {
+        if(onRestoreSidebar!=null) SidebarVisibilityButton(true,onRestoreSidebar,Modifier.padding(end=4.dp).size(50.dp,44.dp),shape=CircleShape)
         Row(Modifier.weight(1f).padding(end=6.dp),verticalAlignment=Alignment.CenterVertically) {
             if(tabTitle.isNotBlank()) Box(Modifier.weight(1f),contentAlignment=Alignment.CenterStart) {
                 Row(Modifier.shadow(2.dp,CircleShape).background(colors.surfaceVariant,CircleShape)

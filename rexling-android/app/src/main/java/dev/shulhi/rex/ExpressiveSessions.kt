@@ -22,11 +22,18 @@ import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
+internal val ExpressiveSidebarMinWidth=224.dp
+
+private val SidebarButtonSize=Modifier.size(46.dp,44.dp)
+private val SidebarGroupStart=RoundedCornerShape(22.dp,7.dp,7.dp,22.dp)
+private val SidebarGroupMiddle=RoundedCornerShape(7.dp)
+private val SidebarGroupEnd=RoundedCornerShape(7.dp,22.dp,22.dp,7.dp)
+
 @Composable internal fun ExpressiveSessions(targets: List<SessionTarget>,hosts: List<ServerProfile>,current: String,
     tabId: String,actions: SessionTreeActions,filters: SidebarNavigationState,activity: Boolean,unreadCount: Int,
     working: Map<ServerProfile,Map<Pair<String,String>,SidebarTabActivity>>,onActivity: (Boolean)->Unit,
     onClose: ()->Unit,onMore: ()->Unit,onNew: (ServerProfile?)->Unit,pinned: Boolean=false,onTogglePin: (() -> Unit)?=null,
-    activityList: @Composable (String)->Unit={}) {
+    footerClearance: androidx.compose.ui.unit.Dp=0.dp,onHide: (() -> Unit)?=null,onKeyboard: (() -> Unit)?=null,onCompose: (() -> Unit)?=null,activityList: @Composable (String)->Unit={}) {
     val colors=MaterialTheme.colorScheme
     var filtering by remember {mutableStateOf(false)}
     var searching by rememberSaveable(activity) {mutableStateOf(false)}
@@ -44,37 +51,41 @@ import androidx.compose.ui.unit.dp
             else -> onClose()
         }
     }
+    val gap=if(onTogglePin!=null) 4.dp else 2.dp
     BackHandler(enabled=!pinned || filtering || searching) {back()}
-    Column(Modifier.fillMaxSize().background(colors.background).statusBarsPadding().imePadding()) {
-        if(pinned && onTogglePin!=null) Row(Modifier.fillMaxWidth().height(44.dp).padding(horizontal=12.dp),
-            verticalAlignment=Alignment.CenterVertically) {
-            Text(title,Modifier.weight(1f).padding(start=8.dp),color=colors.onSurface,style=ExpressiveType.header,
-                maxLines=1,overflow=TextOverflow.Ellipsis)
-            ExpressiveIcon(ChromeIcon.PIN,"Unpin sidebar",onTogglePin,Modifier.size(44.dp),fill=colors.surfaceContainerHighest,shape=CircleShape)
-        }
-        Row(Modifier.fillMaxWidth().height(44.dp).padding(horizontal=12.dp),verticalAlignment=Alignment.CenterVertically) {
+    Column(Modifier.fillMaxSize().background(colors.background).statusBarsPadding().imePadding().padding(bottom=footerClearance)) {
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val showTitle=!pinned || maxWidth>=280.dp
+        val showPin=onTogglePin!=null && !searching
+        val showFilter=!activity && !(pinned && searching)
+        Row(Modifier.fillMaxWidth().height(48.dp).padding(horizontal=if(pinned) 8.dp else 12.dp),
+            verticalAlignment=Alignment.CenterVertically,horizontalArrangement=if(pinned && !showTitle && !searching)
+                Arrangement.Center else Arrangement.Start) {
             if(!pinned || searching) ExpressiveIcon(ChromeIcon.LEFT,"Back",{back()},Modifier.size(44.dp),shape=CircleShape)
-            if(onTogglePin!=null && !pinned && !searching) ExpressiveIcon(ChromeIcon.PIN,"Pin sidebar",
-                onTogglePin,Modifier.size(44.dp),fill=colors.surfaceContainerLowest,shape=CircleShape)
             if(searching) {
                 val focus=remember {FocusRequester()}
                 BasicTextField(query,{query=it},Modifier.weight(1f).padding(horizontal=10.dp).focusRequester(focus)
                     .semantics {contentDescription="Search"},singleLine=true,textStyle=ExpressiveType.row.copy(color=colors.onSurface),
                     decorationBox={field->Box {if(query.isEmpty()) Text("Search",style=ExpressiveType.row,color=colors.onSurfaceVariant);field()}})
                 LaunchedEffect(Unit) {focus.requestFocus()}
-            } else if(pinned) Spacer(Modifier.weight(1f)) else Text(title,Modifier.weight(1f).padding(horizontal=10.dp),color=colors.onSurface,style=ExpressiveType.header,maxLines=1,overflow=TextOverflow.Ellipsis)
-            if(!activity && !(pinned && searching)) {
-                ExpressiveIcon(ChromeIcon.FILTER,"Filter",{filtering=!filtering},Modifier.size(46.dp,44.dp),
-                    if(hostLabel!=null) colors.primary else colors.surfaceContainerLowest,
-                    if(hostLabel!=null) colors.onPrimary else colors.onSurface,shape=RoundedCornerShape(22.dp,7.dp,7.dp,22.dp))
-
+            } else if(showTitle) Text(title,Modifier.weight(1f).padding(horizontal=10.dp),color=colors.onSurface,style=ExpressiveType.header,maxLines=1,overflow=TextOverflow.Ellipsis)
+            if(showPin && onTogglePin!=null) {
+                ExpressiveIcon(ChromeIcon.PIN,if(pinned) "Unpin sidebar" else "Pin sidebar",onTogglePin,Modifier.size(44.dp),
+                    fill=if(pinned) colors.surfaceContainerHighest else colors.surfaceContainerLowest,
+                    shape=SidebarGroupStart)
+                Spacer(Modifier.width(gap))
             }
-            Spacer(Modifier.width(2.dp))
-            ExpressiveIcon(ChromeIcon.SEARCH,"Search",{searching=!searching;query=""},Modifier.size(46.dp,44.dp),
-                shape=RoundedCornerShape(if(activity) 22.dp else 7.dp,7.dp,7.dp,if(activity) 22.dp else 7.dp))
-            Spacer(Modifier.width(2.dp))
+            if(showFilter) {
+                ExpressiveIcon(ChromeIcon.FILTER,"Filter",{filtering=!filtering},SidebarButtonSize,
+                    if(hostLabel!=null) colors.primary else colors.surfaceContainerLowest,
+                    if(hostLabel!=null) colors.onPrimary else colors.onSurface,shape=if(showPin) SidebarGroupMiddle else SidebarGroupStart)
+                Spacer(Modifier.width(gap))
+            }
+            ExpressiveIcon(ChromeIcon.SEARCH,"Search",{searching=!searching;query=""},SidebarButtonSize,
+                shape=if(showPin || showFilter) SidebarGroupMiddle else SidebarGroupStart)
+            Spacer(Modifier.width(gap))
             Box {
-                ExpressiveIcon(ChromeIcon.MORE,"More",onMore,Modifier.size(46.dp,44.dp),shape=RoundedCornerShape(7.dp,22.dp,22.dp,7.dp))
+                ExpressiveIcon(ChromeIcon.MORE,"More",onMore,SidebarButtonSize,shape=SidebarGroupEnd)
                 DropdownMenu(filtering,{filtering=false},modifier=Modifier.width(252.dp),shape=RoundedCornerShape(28.dp),
                     containerColor=colors.surface,border=BorderStroke(1.dp,colors.outlineVariant)) {
                     Column(Modifier.padding(horizontal=6.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {
@@ -103,6 +114,7 @@ import androidx.compose.ui.unit.dp
                 }
             }
         }
+        }
         Column(Modifier.padding(top=6.dp).fillMaxSize().clip(RoundedCornerShape(topStart=32.dp,topEnd=32.dp)).background(colors.surface)) {
             Box(Modifier.weight(1f)) {
                 if(activity) activityList(query) else {
@@ -120,11 +132,11 @@ import androidx.compose.ui.unit.dp
                                     actions.closeSession?.let {add(CustomAccessibilityAction("Close session"){it(target);true})}
                                 }
                                 Box {
-                                Row(Modifier.fillMaxWidth().heightIn(min=36.dp).combinedClickable(onLongClick={rowMenu=true},onClick={
+                                FlowRow(Modifier.fillMaxWidth().heightIn(min=36.dp).combinedClickable(onLongClick={rowMenu=true},onClick={
                                     collapsed=if(target.key in collapsed) collapsed-target.key else collapsed+target.key
-                                }).semantics {customActions=options}.padding(horizontal=8.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-                                    Text(target.session.label,color=colors.onSurfaceVariant,style=ExpressiveType.group)
-                                    if(host==null) Text(target.server.label,color=colors.secondary,style=ExpressiveType.detail)
+                                }).semantics {customActions=options}.padding(horizontal=8.dp,vertical=4.dp),verticalArrangement=Arrangement.Center,itemVerticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                                    Text(target.session.label,color=colors.onSurfaceVariant,style=ExpressiveType.group,maxLines=1,overflow=TextOverflow.Ellipsis)
+                                    if(host==null) Text(target.server.label,color=colors.secondary,style=ExpressiveType.detail,maxLines=1,overflow=TextOverflow.Ellipsis)
                                 }
                                 if(rowMenu) RowOptions(true,{rowMenu=false},options)
                                 }
@@ -144,15 +156,14 @@ import androidx.compose.ui.unit.dp
                     }
                 }
             }
-            Row(Modifier.navigationBarsPadding().fillMaxWidth().padding(start=12.dp,end=12.dp,bottom=8.dp),
-                horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically) {
-                Row(Modifier.selectableGroup(), horizontalArrangement=Arrangement.spacedBy(2.dp)) {
+            val navigationButtons: @Composable ()->Unit = {
+                if(onHide!=null) ExpressiveIcon(ChromeIcon.SIDEBAR,"Hide sidebar",onHide,SidebarButtonSize,shape=SidebarGroupStart)
+                Row(Modifier.selectableGroup(), horizontalArrangement=Arrangement.spacedBy(gap)) {
                     for (isActivity in listOf(false, true)) {
                         val selected = isActivity == activity
-                        val shape = if (isActivity) RoundedCornerShape(6.dp,24.dp,24.dp,6.dp)
-                            else RoundedCornerShape(24.dp,6.dp,6.dp,24.dp)
-                        Box(Modifier.size(52.dp,48.dp).clip(shape)
-                            .background(if (selected) colors.surfaceContainerHighest else colors.surfaceContainer)
+                        val shape=if(isActivity) SidebarGroupEnd else if(onHide!=null) SidebarGroupMiddle else SidebarGroupStart
+                        Box(SidebarButtonSize.clip(shape)
+                            .background(if (selected) colors.surfaceContainerHighest else colors.surfaceContainerLowest)
                             .selectable(selected=selected, role=Role.Tab, onClick={onActivity(isActivity)})
                             .semantics {
                                 contentDescription=if (isActivity) "Activity" else "Sessions"
@@ -160,20 +171,40 @@ import androidx.compose.ui.unit.dp
                             },
                             contentAlignment=Alignment.Center) {
                             ChromeSymbol(if (isActivity) ChromeIcon.EYE else ChromeIcon.WINDOW_STACK,
-                                Modifier.size(22.dp),if (selected) colors.onSurface else colors.onSurfaceVariant)
+                                Modifier.size(24.dp),colors.onSurface)
                             if (isActivity && unreadCount>0) ExpressiveUnreadDot("Activity unread dot")
 
                         }
                     }
                 }
-                Spacer(Modifier.weight(1f))
-                ExpressiveIcon(ChromeIcon.ADD,"New session",{onNew(host)},Modifier.size(56.dp,52.dp),colors.primary,colors.onPrimary,18)
+            }
+            val sessionActions: @Composable ()->Unit = {
+                if(onKeyboard!=null) ExpressiveIcon(ChromeIcon.KEYBOARD,"Show keyboard",onKeyboard,SidebarButtonSize
+                    .then(if(onCompose!=null) Modifier.upwardFlick("sidebar keyboard","Compose",onCompose) else Modifier),shape=SidebarGroupStart)
+                ExpressiveIcon(ChromeIcon.ADD,"New session",{onNew(host)},SidebarButtonSize,shape=if(onKeyboard!=null) SidebarGroupEnd else CircleShape)
+            }
+            BoxWithConstraints(Modifier.navigationBarsPadding().fillMaxWidth().padding(bottom=8.dp)) {
+                // Five buttons, three internal gaps, a 12 dp group gap and two 4 dp insets.
+                if(onHide!=null && onKeyboard!=null && maxWidth<46.dp*5+gap*3+20.dp) {
+                    Column(Modifier.fillMaxWidth().padding(horizontal=8.dp),verticalArrangement=Arrangement.spacedBy(6.dp)) {
+                        Row(Modifier.align(Alignment.End),horizontalArrangement=Arrangement.spacedBy(gap)) {sessionActions()}
+                        Row(horizontalArrangement=Arrangement.spacedBy(gap)) {navigationButtons()}
+                    }
+                } else {
+                    val inset=if(pinned) 4.dp else 12.dp
+                    Row(Modifier.fillMaxWidth().padding(horizontal=inset),verticalAlignment=Alignment.CenterVertically) {
+                        Row(horizontalArrangement=Arrangement.spacedBy(gap)) {navigationButtons()}
+                        Spacer(Modifier.weight(1f))
+                        Row(Modifier.padding(start=if(pinned) 12.dp else 4.dp),horizontalArrangement=Arrangement.spacedBy(gap)) {sessionActions()}
+                    }
+                }
             }
         }
     }
 }
 
-@Composable internal fun ExpressiveCatalogPanel(wide: Boolean,onDismiss: ()->Unit,pinnedWidth: androidx.compose.ui.unit.Dp=0.dp,content: @Composable ()->Unit) {
+@Composable internal fun ExpressiveCatalogPanel(wide: Boolean,onDismiss: ()->Unit,pinnedWidth: androidx.compose.ui.unit.Dp=0.dp,
+    resizeHandle: @Composable BoxScope.()->Unit={},content: @Composable ()->Unit) {
     if (!wide) {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) { content() }
         return
@@ -185,6 +216,6 @@ import androidx.compose.ui.unit.dp
             modifier = Modifier.width(if(pinnedWidth>0.dp) pinnedWidth else 440.dp).fillMaxHeight(),
             shape = if(pinnedWidth>0.dp) androidx.compose.ui.graphics.RectangleShape else RoundedCornerShape(topEnd = 32.dp, bottomEnd = 32.dp),
             color = MaterialTheme.colorScheme.background,
-        ) { content() }
+        ) { Box { content();if(pinnedWidth>0.dp) resizeHandle() } }
     }
 }

@@ -146,6 +146,7 @@ class ExpressiveDockTest {
         ui.onNodeWithContentDescription("Activity").assertDoesNotExist()
         ui.runOnIdle {current="other"}
         ui.onNodeWithTag("Pane unread dot nvim",useUnmergedTree=true).assertDoesNotExist()
+        ui.onNodeWithTag("Unread dot Activity",useUnmergedTree=true).assertIsDisplayed()
         val eye=ui.onNodeWithContentDescription("Activity").assertIsDisplayed().getUnclippedBoundsInRoot()
         val menu=ui.onNodeWithContentDescription("Terminal menu").getUnclippedBoundsInRoot()
         assertEquals(menu.top,eye.top)
