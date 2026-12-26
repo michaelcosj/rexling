@@ -826,6 +826,13 @@ private val settingsSections=SettingsCategory.entries.map {category->
             tabActions(railStyle==TabRailStyle.ICONS,true)
         }
     }
+    fun renameExpressiveTab(tab: WindowItem) {
+        val session=model.sessionTargets.firstOrNull {it.key==currentSessionKey} ?: return
+        val item=session.tabItems?.firstOrNull {it.id==tab.id} ?: return
+        renameTab=TabRenameRequest(TerminalRenameTarget(tab.id,tab.id,true,tab.label)) {
+            model.editSidebarTab(SidebarTabTarget(session,item),it)
+        }
+    }
     fun openSettings() {
         terminalView?.hideKeyboard()
         closeDrawers()
@@ -864,18 +871,6 @@ private val settingsSections=SettingsCategory.entries.map {category->
                 EmptyServerContent(onAdd={pushDrawer(WorkspaceDrawer.ADD_SERVER)},
                     onScan={pushDrawer(WorkspaceDrawer.SCAN_SERVER)},onSettings=::openSettings)
                 if(showTransferLayer) WorkspaceTransferNotices(terminalHaze)
-            }
-        } else if(expressive && expressiveTabs && panelShown) {
-            Box(Modifier.fillMaxSize().windowInsetsPadding(contentInsets)) {
-                ExpressiveTabs(windows,activeWindowId,client,state,sessionLabel.orEmpty(),model.activeServer.label,
-                    onSidebar={expressiveTabs=false;sidebarOpen=true},onDismiss={expressiveTabs=false},
-                    onRename={tab->
-                        val target=model.sessionTargets.firstOrNull {it.key==currentSessionKey}
-                        val item=target?.tabItems?.firstOrNull {it.id==tab.id}
-                        if(target!=null && item!=null) renameTab=TabRenameRequest(TerminalRenameTarget(tab.id,tab.id,true,tab.label)) {
-                            model.editSidebarTab(SidebarTabTarget(target,item),it)
-                        }
-                    },onClose={closeTarget=closeTabTarget(it)})
             }
         } else Column(Modifier.fillMaxSize().windowInsetsPadding(contentInsets).imePadding()
             .then(if(panelShown) Modifier else Modifier.windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom)))) {
@@ -1070,7 +1065,16 @@ private val settingsSections=SettingsCategory.entries.map {category->
             }
             if(panelShown) {
                 if(expressive && !keyboardShown && composer==null) {
-                    ExpressiveDock(paneTitle,listOfNotNull(sessionLabel,state.directories[chosen]?.trimEnd('/')?.substringAfterLast('/'))
+                    if(unfoldedFullScreen) ExpressiveWideDock(windows,activeWindowId,chosen,
+                        title={w->val block=w.blocks.getOrNull(client.tabPaneIndex(w))
+                            (state.programs[block?.id] ?: ProgramIdentity.Terminal).paneTitle(block?.label.orEmpty(),state.titles[block?.id].orEmpty())},
+                        programs=client::tabPrograms,paneIndex=client::tabPaneIndex,onSelect=client::selectWindow,
+                        onRename=::renameExpressiveTab,onClose={closeTarget=closeTabTarget(it)},onNew=client::createTab,
+                        onSidebar={sidebarOpen=!sidebarOpen},onActivity={model.showActivity(true)},
+                        attention=model.activitySources.sumOf {ActivityCatalog.records(it,ActivityFilter.ATTENTION).size},
+                        onSettings={pushDrawer(WorkspaceDrawer.ACTIONS)},onKeyboard=::toggleKeyboard,
+                        multiple=multiplePanes,onLayout={model.changePaneLayout(paneOrientation,it)})
+                    else ExpressiveDock(paneTitle,listOfNotNull(sessionLabel,state.directories[chosen]?.trimEnd('/')?.substringAfterLast('/'))
                         .filter {it.isNotBlank()}.joinToString(" · "),windows.size,
                         model.activitySources.sumOf {ActivityCatalog.records(it,ActivityFilter.ATTENTION).size},
                         onTabs={expressiveTabs=true},onSidebar={sidebarOpen=true},onPrevious=switchWorkspace,
@@ -1103,6 +1107,13 @@ private val settingsSections=SettingsCategory.entries.map {category->
                     onSwitchWorkspace=switchWorkspace,
                     actions={tabActions(false,false)})
                 }
+            }
+        }
+        if(expressive && expressiveTabs && panelShown && !unfoldedFullScreen) {
+            Box(Modifier.fillMaxSize().windowInsetsPadding(contentInsets)) {
+                ExpressiveTabs(windows,activeWindowId,client,state,sessionLabel.orEmpty(),model.activeServer.label,
+                    onSidebar={expressiveTabs=false;sidebarOpen=true},onDismiss={expressiveTabs=false},
+                    onRename=::renameExpressiveTab,onClose={closeTarget=closeTabTarget(it)})
             }
         }
     }

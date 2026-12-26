@@ -217,7 +217,8 @@ internal fun MultiPaneLayout(
     // Like the desktop: each pane a rounded card on the window background, with room between them and
     // a thin accent outline on the focused one.
     val shape=androidx.compose.foundation.shape.RoundedCornerShape(10.dp)
-    val paneInset=2.dp
+    val expressive=LocalMaterial3Expressive.current
+    val paneInset=if(expressive) (if(mountedPanes.size>=3) 2.5.dp else 4.dp) else 2.dp
     val captureFloatingGrip=selectedFloat!=null && selectedFloat.id==menuFor
     val resizeBackdrop=rememberPaneControlBackdrop(captureFloatingGrip,Color(palette.background))
     BoxWithConstraints(Modifier.fillMaxSize().clipToBounds()
@@ -259,6 +260,8 @@ internal fun MultiPaneLayout(
             val heightFraction=if(floating) pane.height else pane.height/spanY
             val height=visibleHeight*heightFraction
             val active=!retiring && pane.id==focused
+            val radius=if(expressive) (if(active) 28.dp else 14.dp) else 10.dp
+            val shape=RoundedCornerShape(radius)
             val dropPosition=move?.drop?.takeIf {it.target==pane.id}?.position
             val moveSource=move?.source==pane.id
             val focusOutline=animateFloatAsState(if(active) 1f else 0f,tween(PaneOutlineFadeMillis,easing=LinearEasing),label="Pane focus outline")
@@ -273,14 +276,14 @@ internal fun MultiPaneLayout(
                 .clip(shape).background(Color(palette.background))
                 .drawWithContent {
                     drawContent()
-                    val border=ceil(1.5.dp.toPx())
+                    val border=ceil((if(expressive && active) 3.dp else 1.5.dp).toPx())
                     if(size.width>border && size.height>border) {
                         val opacity=if(!showFocusOutline) 0f else if(moveSource) 1f
                             else focusOutline.value*tabOutlineOpacity()
                         val half=border/2
-                        drawRoundRect(lerp(scheme.outline.copy(alpha=.25f),scheme.primary,opacity),
+                        drawRoundRect(if(expressive && active) scheme.primary else lerp(scheme.outline.copy(alpha=.25f),scheme.primary,opacity),
                             topLeft=Offset(half,half),size=Size(size.width-border,size.height-border),
-                            cornerRadius=CornerRadius((10.dp.toPx()-half).coerceAtLeast(0f)),style=Stroke(border))
+                            cornerRadius=CornerRadius((radius.toPx()-half).coerceAtLeast(0f)),style=Stroke(border))
                     }
                     if(dropPosition!=null) {
                         val preview=dropPosition.preview(size)

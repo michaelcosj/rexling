@@ -146,6 +146,16 @@ internal enum class TabWidthClass(val title: String,val range: String,val key: S
 /** Compact windows put the expanded rail over a visually receding, full-size workspace. */
 @Composable internal fun SidebarWorkspace(side: TabBarPosition,open: Boolean,onClose: ()->Unit,
     drawer: @Composable (Dp,HazeState)->Unit,backdropSource: Modifier=Modifier,content: @Composable ()->Unit) {
+    if(LocalMaterial3Expressive.current && isUnfoldedFullScreen()) {
+        BackHandler(enabled=open,onBack=onClose)
+        val backdrop=remember {HazeState()}
+        Row(Modifier.fillMaxSize()) {
+            if(open) Box(Modifier.width(368.dp).fillMaxHeight().background(MaterialTheme.colorScheme.background)
+                .navigationBarsPadding()) {drawer(368.dp,backdrop)}
+            Box(Modifier.weight(1f).fillMaxHeight()) {content()}
+        }
+        return
+    }
     val transition=updateTransition(open,label="Sidebar drawer")
     val progress=transition.animateFloat(transitionSpec={tween(260)},label="Sidebar reveal") {if(it) 1f else 0f}
     val moving=transition.currentState!=open || transition.isRunning
