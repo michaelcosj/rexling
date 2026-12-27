@@ -624,6 +624,8 @@ internal class RexConnection(application: Application, private val scope: Corout
         }
     }
     fun keyboardShown() {keyboardRequest=""}
+    /** Rex focus moved by another client doesn't switch panes while the user types. */
+    fun typing(typing: Boolean) {command("typing","typing" to typing)}
     fun click(col: Int,row: Int,cw: Int,ch: Int) {
         flushImeComposition()
         val current=state.value

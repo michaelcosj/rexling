@@ -171,6 +171,31 @@ fn visible_terminal(window: &Value) -> Option<&str> {
         .min_by_key(|id| (Some(*id) != focused, pane_layout(window).any(|pane| pane["id"] == *id && pane["floating"] == true)))
 }
 
+/// The pane to switch to when Rex's focus in the shown tab moved to another pane since the last view.
+fn focus_to_follow(seen: &BTreeMap<String, Option<String>>, windows: &Value, selected: &str) -> Option<String> {
+    let window = pane_window(windows, selected)?;
+    let focused = window["focused"].as_str()?;
+    let before = seen.get(window["id"].as_str()?)?;
+    (before.as_deref() != Some(focused) && focused != selected && visible_terminal(window) == Some(focused)).then(|| focused.to_owned())
+}
+
+/// What the phone last sent to the pane it shows.
+#[derive(Clone, Copy, PartialEq)]
+enum LastInput { Keys, Tap }
+/// How long a focus move still counts as the answer to a tap.
+const TAP_SETTLE: Duration = Duration::from_secs(3);
+/// How long after a key the user still counts as typing. A hardware keyboard reports nothing else.
+const TYPING_PAUSE: Duration = Duration::from_secs(30);
+
+fn just_tapped(last_input: Option<(LastInput, Duration)>) -> bool {
+    last_input.is_some_and(|(input, age)| input == LastInput::Tap && age < TAP_SETTLE)
+}
+/// Whether the user is typing in the shown pane, so focus moved elsewhere must not switch away from it.
+fn typing_holds_pane(last_input: Option<(LastInput, Duration)>, typing: bool) -> bool {
+    let recent_key = last_input.is_some_and(|(input, age)| input == LastInput::Keys && age < TYPING_PAUSE);
+    recent_key || typing && !just_tapped(last_input)
+}
+
 fn visible_target(windows: &Value, block: String) -> String {
     let Some((window, _)) = minimized_pane(windows, &block) else { return block };
     visible_terminal(window)
@@ -418,6 +443,16 @@ struct Actor {
     selected_session: String,
     stale_session: String,
     selected_block: String,
+    // Rex's focused pane per tab at the last view, to tell another client's focus move from a view that only repeats it.
+    seen_focus: BTreeMap<String, Option<String>>,
+    // The pane another client focused in the shown tab. Any refresh can see the move first; only
+    // the session event that announces it opens the pane, and the phone's own navigation cancels it.
+    follow_focus: Option<String>,
+    // The session, pane and navigation of a pane shown for someone else's focus move. The app doesn't claim it.
+    followed: Option<(String, String, u64)>,
+    // The app has its keyboard or composer open.
+    typing: bool,
+    last_input: Option<(LastInput, tokio::time::Instant)>,
     awaiting_pane_selection: bool,
     navigation_id: u64,
     tab_move_id: u64,
@@ -504,6 +539,11 @@ impl Actor {
             selected_session: String::new(),
             stale_session: String::new(),
             selected_block: String::new(),
+            seen_focus: BTreeMap::new(),
+            follow_focus: None,
+            followed: None,
+            typing: false,
+            last_input: None,
             awaiting_pane_selection: false,
             navigation_id: 0,
             tab_move_id: 0,
@@ -573,6 +613,7 @@ impl Actor {
                 "serverVersion":self.server_version, "supportsProgramResume":supports_program_resume, "programResume":resume.map(|watch|&watch.status),
                 "supportsUndoClose":self.phase=="connected" && self.supports_undo_close,
                 "undoClose":self.undo_close.as_ref().map(|close|json!({"serial":close.serial,"tab":close.tab})),
+                "followed":self.followed.as_ref().is_some_and(|(session,block,navigation)|*session==self.selected_session && *block==self.selected_block && *navigation==self.navigation_id),
                 "selectedBlock":self.selected_block,"navigationId":self.navigation_id,"tabMoveId":self.tab_move_id,"paneMoveId":self.pane_move_id,"connectionEpoch":self.connection_epoch,"otherOwner":self.other_owner,"otherOwnedBlocks":self.other_owned_blocks,"controlled":self.controlled,"creating":self.creating,"sessionDetails":self.session_details,"sidebarTabResult":self.sidebar_tab_result,"paneCatalog":self.pane_catalog,"paneCatalogLoading":self.pane_catalog_task.is_some(),"programs":self.programs,"directories":self.directories,"titles":self.titles,"working":self.working,"activityError":self.activity_error,"activityPartial":self.activity_partial,"activityLoading":(self.activity_open || self.monitoring) && (self.activity_task.is_some() || self.activity_full),"attentionCount":self.attention_count}).to_string();
             shared
                 .pending_previews
@@ -648,6 +689,13 @@ impl Actor {
                             self.commands.clear();
                             if let Err(error)=self.release_session_panes().await {self.recover(error);}self.publish();
                         }
+                        continue;
+                    }
+                    // Not queued: hiding or pausing the app clears the queue, and typing would stay set.
+                    if value["type"]=="typing" {
+                        self.typing=value["typing"]==true;
+                        // Composer and IME text stays on the phone, so the last tap no longer says what the user is doing.
+                        if self.typing {self.last_input=None;}
                         continue;
                     }
                     // Local scrollback does not issue RPCs or mutate input ownership.
@@ -1061,6 +1109,9 @@ impl Actor {
     async fn resume(&mut self) {
         if !self.paused {return;}
         if self.background_disconnect_at.take().is_some_and(|at| at>tokio::time::Instant::now()) {
+            // Focus that moved in the background is not followed on return.
+            self.seen_focus.clear();
+            self.follow_focus = None;
             let refreshed = tokio::time::timeout(Duration::from_secs(3),async {
                 // Reconcile changes made on the desktop while the app was paused.
                 self.refresh_session_catalog().await?;
@@ -1165,6 +1216,8 @@ impl Actor {
         self.activity_full=true;self.activity_refresh=tokio::time::Instant::now();
         self.error.clear();
         self.backoff = 1;
+        self.seen_focus.clear();
+        self.follow_focus = None;
         if !self.selected_session.is_empty() {
             let session = self.selected_session.clone();
             let attached = match self.control.as_mut().unwrap().attach(&session).await {
@@ -1286,6 +1339,12 @@ impl Actor {
                 "zoomed":window["zoomed_block_id"].as_str().unwrap_or(""),"focused":window["focused_block_id"]}));
         }
         let next = json!(windows);
+        if let Some(block) = focus_to_follow(&self.seen_focus, &next, &self.selected_block) {
+            self.follow_focus = Some(block);
+        }
+        self.seen_focus = next.as_array().into_iter().flatten()
+            .filter_map(|w| Some((w["id"].as_str()?.to_owned(), w["focused"].as_str().map(str::to_owned))))
+            .collect();
         let ids = |windows: &Value| -> BTreeSet<String> {
             windows
                 .as_array()
@@ -1460,8 +1519,11 @@ impl Actor {
             if matches!(
                 inner["type"].as_str(),
                 Some("session_view_changed" | "block_owner_changed" | "block_closed")
-            ) {
-                self.refresh_close_view().await?;
+            ) && self.refresh_close_view().await?
+                && let Some(block) = self.take_follow()
+                && let Err(error) = self.follow_to(block).await
+            {
+                self.command_error(error, None, false);
             }
         }
         self.publish();
@@ -1556,6 +1618,7 @@ impl Actor {
         // Unlike terminal.write, block.event is serialized by Rex on this connection.
         // An unidentified key with text preserves our already-encoded input bytes;
         // it bypasses Lua bindings, matching the previous raw-write behavior.
+        self.last_input=Some((if click {LastInput::Tap} else {LastInput::Keys},tokio::time::Instant::now()));
         self.start_input(target,value["type"]=="paste",text).await
     }
     async fn start_input(&mut self,target:Target,paste:bool,text:&str)->Result<()> {
@@ -2042,6 +2105,8 @@ impl Actor {
                         .and_then(|blocks|blocks.get(old_pane).or_else(||blocks.last())).and_then(|b|b["id"].as_str()).map(str::to_owned);
                     if let Some(block)=fallback {self.open_block(block).await?;}
                 }
+                // Focus that Rex moved off the closed pane is not a move to follow.
+                self.follow_focus=None;
                 self.creating=false;self.notice=if tab {"Tab closed"} else {"Pane closed"}.into();self.publish();
             }
             "undo_close" => {
@@ -2313,6 +2378,30 @@ impl Actor {
         Ok(())
     }
 
+    fn last_input_age(&self) -> Option<(LastInput, Duration)> {
+        self.last_input.map(|(input, at)| (input, at.elapsed()))
+    }
+    fn take_follow(&mut self) -> Option<String> {
+        let block = self.follow_focus.take()?;
+        let focused = pane_window(&self.windows, &block).is_some_and(|window| window["focused"] == block);
+        let held = self.controlled && typing_holds_pane(self.last_input_age(), self.typing);
+        // The multi-pane layout already shows the tab's other panes.
+        let on_screen = self.mirror.wants(&self.selected_session, &block);
+        (self.visible && focused && !held && !on_screen).then_some(block)
+    }
+    async fn follow_to(&mut self, block: String) -> Result<()> {
+        let shown = self.selected_block.clone();
+        let before = self.followed.take();
+        if !just_tapped(self.last_input_age()) {self.followed = Some((self.selected_session.clone(), block.clone(), self.navigation_id));}
+        match self.open_block(block).await {
+            // The followed pane closed before it opened; nobody chose another pane, so keep showing this one.
+            Err(error) if missing_terminal(&error) && !shown.is_empty() => {
+                self.followed = before;
+                self.open_block(shown).await
+            }
+            outcome => outcome,
+        }
+    }
     async fn restore_minimized(&mut self, block: &str) -> Result<()> {
         if let Some((_, pane)) = minimized_pane(&self.windows, block) {
             let layer = pane["layerId"].as_str().context("Floating layer is unavailable")?.to_owned();
@@ -2345,6 +2434,8 @@ impl Actor {
     }
 
     async fn open_block_stream(&mut self, block: String, keep_tiled: bool) -> Result<()> {
+        self.follow_focus = None;
+        self.last_input = None;
         let minimized = minimized_pane(&self.windows, &self.selected_block).is_some();
         let window=pane_window(&self.windows,&self.selected_block);
         let floating=window.is_some_and(|w|pane_layout(w).any(|p|p["id"]==self.selected_block && p["floating"]==true));
@@ -2445,6 +2536,7 @@ impl Actor {
     }
     async fn take_selected(&mut self) -> Result<()> {
         ensure!(!self.selected_block.is_empty(),"Choose a terminal first");
+        self.followed = None;
         self.control.as_mut().context("not connected")?.call("session.own_block",json!({"session_id":self.selected_session,"block_ids":[self.selected_block],"mode":"take"})).await?;
         self.refresh_view().await?;
         self.focus_selected().await
@@ -2972,6 +3064,61 @@ fn frame_value(frame: &Frame) -> Value {
     json!({"columns":frame.columns,"rows":frame.rows,"scrollbar":[frame.scroll_total,frame.scroll_offset,frame.scroll_visible],"input_flags":frame.input_flags,"cursor":frame.cursor,"cursor_position":frame.cursor_position,"foreground":rgb(frame.foreground),"background":rgb(frame.background),"cells":cells})
 }
 
+#[cfg(test)]
+mod follow_focus_tests {
+    use super::*;
+    fn tab(focused: &str) -> Value {
+        json!([{"id":"w1","focused":focused,"blocks":[{"id":"rail"},{"id":"agent"}]},
+               {"id":"w2","focused":"other","blocks":[{"id":"other"}]}])
+    }
+    fn seen(focused: &str) -> BTreeMap<String, Option<String>> {
+        [("w1".to_owned(), Some(focused.to_owned()))].into_iter().collect()
+    }
+    #[test]
+    fn follows_focus_another_client_moves_within_the_shown_tab() {
+        assert_eq!(focus_to_follow(&seen("rail"), &tab("agent"), "rail"), Some("agent".to_owned()));
+    }
+    #[test]
+    fn stays_when_focus_did_not_move() {
+        // The phone swiped away from Rex's focused pane; later views repeat the same focus.
+        assert_eq!(focus_to_follow(&seen("agent"), &tab("agent"), "rail"), None);
+    }
+    #[test]
+    fn stays_on_first_view_of_a_tab() {
+        assert_eq!(focus_to_follow(&BTreeMap::new(), &tab("agent"), "rail"), None);
+    }
+    #[test]
+    fn ignores_focus_on_a_non_terminal_pane() {
+        assert_eq!(focus_to_follow(&seen("rail"), &tab("browser"), "rail"), None);
+    }
+    #[test]
+    fn ignores_focus_moves_in_other_tabs() {
+        let mut before = seen("rail");
+        before.insert("w2".into(), Some("elsewhere".into()));
+        assert_eq!(focus_to_follow(&before, &tab("rail"), "rail"), None);
+    }
+    #[test]
+    fn follows_the_first_focus_in_a_tab_that_had_none() {
+        let before = [("w1".to_owned(), None)].into_iter().collect();
+        assert_eq!(focus_to_follow(&before, &tab("agent"), "rail"), Some("agent".to_owned()));
+    }
+    #[test]
+    fn typing_holds_the_pane_until_a_tap() {
+        let secs = Duration::from_secs;
+        assert!(typing_holds_pane(Some((LastInput::Keys, secs(1))), false));
+        assert!(!typing_holds_pane(Some((LastInput::Keys, TYPING_PAUSE)), false));
+        assert!(typing_holds_pane(Some((LastInput::Keys, TYPING_PAUSE)), true));
+        assert!(!typing_holds_pane(Some((LastInput::Tap, secs(1))), true));
+        assert!(typing_holds_pane(Some((LastInput::Tap, TAP_SETTLE)), true));
+        assert!(!typing_holds_pane(None, false));
+    }
+    #[test]
+    fn ignores_focus_on_a_minimized_pane() {
+        let windows = json!([{"id":"w1","focused":"agent","blocks":[{"id":"rail"},{"id":"agent"}],
+            "layout":[{"id":"agent","floating":true,"minimized":true}]}]);
+        assert_eq!(focus_to_follow(&seen("rail"), &windows, "rail"), None);
+    }
+}
 #[cfg(test)]
 mod split_tests {
     use super::*;
@@ -4067,6 +4214,93 @@ mod tests {
         let list=runtime.block_on(writer.call("session.list",json!({}))).unwrap();
         if list["sessions"].as_array().unwrap().iter().any(|s|s["session_id"]==id) {runtime.block_on(writer.call("session.destroy",json!({"session_id":id}))).unwrap();}
         runtime.block_on(writer.close()).unwrap();result.unwrap();
+    }
+
+    #[test]
+    #[ignore = "requires an explicitly supplied owned server"]
+    fn live_focus_moves_are_followed_except_while_typing() {
+        let endpoint=std::env::var("REX_TEST_SERVER").expect("set REX_TEST_SERVER");
+        let runtime=tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        let mut desktop=runtime.block_on(Control::connect(Endpoint::new(&endpoint,Duration::from_secs(10)).unwrap(),None,Trace::default())).unwrap();
+        // Mouse tracking on, so a tap reaches the program.
+        let layout=json!({"block":{"flavor":"com.superlogical.terminal.shell","options":{"shell":"none","command":["/bin/sh","-c","stty -echo; printf '\\033[?1000hFOCUS_READY'; exec cat >/dev/null"]}}});
+        let created=runtime.block_on(desktop.call("session.create",json!({"label":format!("rexling-focus-test-{}",std::process::id()),"initial_windows":[{"layout":layout}]}))).unwrap();
+        let id=created["session_id"].as_str().unwrap();
+        let tab=&created["initial_windows"][0]["window_id"];
+        let rail=created["initial_windows"][0]["block_ids"][0].as_str().unwrap();
+        runtime.block_on(desktop.attach(id)).unwrap();
+        let mut split=|focus:bool| runtime.block_on(desktop.call("session.new_split",json!({"session_id":id,"anchor_id":rail,"direction":"horizontal","side":"after","layout":layout,"focus":focus})))
+            .unwrap()["block_ids"][0].as_str().unwrap().to_owned();
+        let (agent,side)=(split(false),split(false));
+        let (agent,side)=(agent.as_str(),side.as_str());
+        let result=std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let mut call=|method:&str,mut args:Value| {args["session_id"]=json!(id);runtime.block_on(desktop.call(method,args)).unwrap()};
+            let app=Session::spawn().unwrap();
+            let state=||->Value {serde_json::from_str(&app.poll(0).unwrap()).unwrap()};
+            let shows=|block:&str| wait(&app,|v|v["selectedBlock"]==block && text(v).contains("FOCUS_READY"));
+            let settled=|| {std::thread::sleep(Duration::from_millis(700));state()};
+            let navigation=std::cell::Cell::new(0);
+            let swipe_to=|block:&str| {
+                navigation.set(navigation.get()+1);
+                app.command(json!({"type":"block","id":block,"navigationId":navigation.get()})).unwrap();shows(block);
+                app.command(json!({"type":"take"})).unwrap();wait(&app,|v|v["controlled"]==true);
+            };
+            call("session.focus_block",json!({"block_id":rail}));
+            app.command(json!({"type":"connect","server":endpoint})).unwrap();wait(&app,|v|v["phase"]=="connected");
+            app.command(json!({"type":"session","id":id})).unwrap();wait(&app,|v|v["selectedSession"]==id);
+            app.command(json!({"type":"block","id":rail})).unwrap();shows(rail);
+
+            // Another client's move is followed while viewing, and while controlling without typing.
+            call("session.focus_block",json!({"block_id":agent}));
+            let followed=shows(agent);assert_eq!(followed["followed"],true);assert_eq!(followed["controlled"],false);
+            swipe_to(rail);assert_eq!(state()["followed"],false);
+            call("session.focus_block",json!({"block_id":side}));
+            assert_eq!(shows(side)["followed"],true);
+
+            // A followed pane the user takes stays taken: the app may claim it again after a pause.
+            app.command(json!({"type":"take"})).unwrap();
+            assert_eq!(wait(&app,|v|v["controlled"]==true)["followed"],false);
+
+            // Not while typing: just after a key, or with the keyboard open.
+            swipe_to(rail);
+            app.command(json!({"type":"input","text":"x"})).unwrap();settled();
+            call("session.focus_block",json!({"block_id":agent}));
+            assert_eq!(settled()["selectedBlock"],rail);
+            swipe_to(side);
+            app.command(json!({"type":"typing","typing":true})).unwrap();settled();
+            call("session.focus_block",json!({"block_id":rail}));
+            assert_eq!(settled()["selectedBlock"],side);
+
+            // A program's answer to a tap is followed even with the keyboard open.
+            swipe_to(rail);
+            app.command(json!({"type":"click","col":1,"row":1,"cw":10,"ch":20})).unwrap();settled();
+            call("session.focus_block",json!({"block_id":agent}));
+            assert_eq!(shows(agent)["followed"],false);
+            app.command(json!({"type":"typing","typing":false})).unwrap();
+
+            // The phone's own navigation stays put, whatever else changes in the tab, as does closing another pane.
+            swipe_to(side);
+            let other=call("session.new_split",json!({"anchor_id":rail,"direction":"horizontal","side":"after","layout":layout,"focus":false}))["block_ids"][0].clone();
+            app.command(json!({"type":"input","text":"x"})).unwrap();settled();
+            call("session.focus_block",json!({"block_id":other}));settled();
+            swipe_to(side);
+            app.command(json!({"type":"close_pane","session":id,"id":other})).unwrap();
+            wait(&app,|v|v["creating"]==false && v["windows"][0]["blocks"].as_array().is_some_and(|b|b.len()==3));
+            assert_eq!(settled()["selectedBlock"],side);
+            call("session.set_window_label",json!({"window_id":tab,"label":"Renamed"}));
+            wait(&app,|v|v["windows"][0]["label"]=="Renamed");
+            assert_eq!(settled()["selectedBlock"],side);
+
+            // Nor does focus that moved in the background count on return.
+            app.command(json!({"type":"pause","keepAliveSeconds":60})).unwrap();wait(&app,|v|v["phase"]=="paused");
+            call("session.focus_block",json!({"block_id":rail}));
+            app.command(json!({"type":"resume"})).unwrap();wait(&app,|v|v["phase"]=="connected" && v["windows"][0]["focused"]==rail);
+            call("session.set_window_label",json!({"window_id":tab,"label":"Back"}));
+            wait(&app,|v|v["windows"][0]["label"]=="Back");
+            assert_eq!(settled()["selectedBlock"],side);
+        }));
+        let _=runtime.block_on(desktop.call("session.destroy",json!({"session_id":id})));
+        runtime.block_on(desktop.close()).unwrap();result.unwrap();
     }
 
     #[test]

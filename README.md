@@ -76,6 +76,8 @@ Studio to work on the app.
   to reopen a floating terminal.
 - **Automatic pane takeover** — opening a pane takes control and resizes its
   terminal to fit your screen, letting terminal applications reflow their text.
+- **Follows Rex's focus** — when another client, or a program answering your tap,
+  focuses a pane in the tab you're viewing, that pane opens. It stays put while you type.
 - **Kitty graphics** — display terminal images through libghostty, including
   PNG/RGB/RGBA images, transparency and animation. Images restore with the
   terminal snapshot when reconnecting.

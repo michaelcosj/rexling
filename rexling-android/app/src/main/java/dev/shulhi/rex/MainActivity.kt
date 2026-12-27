@@ -952,6 +952,7 @@ private val settingsSections=SettingsCategory.entries.map {category->
     val groupedLatest = if(groupedLatestPane!=null) client::scrollToBottom else null
     val dockHaze = if (floatingControls && model.glassEffects) remember { HazeState() } else null
     val typing=keyboardShown || composer!=null
+    LaunchedEffect(client,typing) {client.typing(typing)}
     val sharedKeyHost=pinnedSidebar && panelShown && model.servers.isNotEmpty()
     var measuredKeyHeight by remember {mutableIntStateOf(0)}
     val sharedKeyHeight=if(sharedKeyHost) with(keyboardDensity) {measuredKeyHeight.toDp()} else 0.dp
