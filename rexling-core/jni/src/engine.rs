@@ -179,6 +179,13 @@ fn focus_to_follow(seen: &BTreeMap<String, Option<String>>, windows: &Value, sel
     (before.as_deref() != Some(focused) && focused != selected && visible_terminal(window) == Some(focused)).then(|| focused.to_owned())
 }
 
+/// The pane to show in place of a closed one: Rex's focused terminal in the tab the closed pane was in.
+fn closed_pane_replacement(before: &Value, after: &Value, closed: &str) -> Option<String> {
+    let tab = &pane_window(before, closed)?["id"];
+    let window = after.as_array()?.iter().find(|window| window["id"] == *tab)?;
+    visible_terminal(window).map(str::to_owned)
+}
+
 /// What the phone last sent to the pane it shows.
 #[derive(Clone, Copy, PartialEq)]
 enum LastInput { Keys, Tap }
@@ -448,6 +455,8 @@ struct Actor {
     // The pane another client focused in the shown tab. Any refresh can see the move first; only
     // the session event that announces it opens the pane, and the phone's own navigation cancels it.
     follow_focus: Option<String>,
+    // A pane to open in place of a viewed pane that closed, so the app's closed-pane fallback doesn't take control of another.
+    replace_closed: Option<String>,
     // The session, pane and navigation of a pane shown for someone else's focus move. The app doesn't claim it.
     followed: Option<(String, String, u64)>,
     // The app has its keyboard or composer open.
@@ -541,6 +550,7 @@ impl Actor {
             selected_block: String::new(),
             seen_focus: BTreeMap::new(),
             follow_focus: None,
+            replace_closed: None,
             followed: None,
             typing: false,
             last_input: None,
@@ -1058,7 +1068,18 @@ impl Actor {
                         self.publish();
                         return;
                     }
-                    _ => self.data_resume = Some(resume),
+                    outcome => {
+                        self.data_resume = Some(resume);
+                        // A pane that closes ends its stream before the session reports it. Only that pane is gone, not the connection.
+                        let block = self.selected_block.clone();
+                        if outcome.is_ok()
+                            && matches!(tokio::time::timeout(FAST_RESUME_TIMEOUT, self.refresh_close_view()).await, Ok(Ok(_)))
+                            && self.selected_block != block
+                        {
+                            self.publish();
+                            return;
+                        }
+                    }
                 }
             }
         }
@@ -1230,6 +1251,7 @@ impl Actor {
                 Err(error) => return Err(error),
             };
             self.set_view(&attached["view"]);
+            self.replace_closed = None;
             if !self.visible && !self.owned_blocks.is_empty() {
                 self.release_session_panes().await?;
             }
@@ -1365,6 +1387,9 @@ impl Actor {
             self.directories = json!({});self.titles=json!({});self.working=json!([]);self.title_owners=json!({});self.title_events.clear();self.process_events.clear();
             self.program_refresh = tokio::time::Instant::now();
         }
+        // Closing a pane from the phone picks its neighbour instead.
+        let replacement = (!self.selected_block.is_empty() && !selected_exists && !self.creating)
+            .then(|| closed_pane_replacement(&self.windows, &next, &self.selected_block)).flatten();
         self.windows = next;
         let live: BTreeSet<_>=self.windows.as_array().into_iter().flatten().flat_map(|w|w["blocks"].as_array().into_iter().flatten()).filter_map(|b|b["id"].as_str().map(str::to_owned)).collect();
         if self.retained_floating.as_ref().is_some_and(|p|!live.contains(&p.block)) {self.retained_floating=None;}
@@ -1383,6 +1408,7 @@ impl Actor {
             self.selected_block.clear();
             self.controlled = false;
             self.notice = "That terminal has closed".into();
+            self.replace_closed = replacement;
         }
     }
     async fn refresh_view(&mut self) -> Result<()> {
@@ -1397,6 +1423,16 @@ impl Actor {
             self.set_view(&view);
             if self.retained_floating.as_ref().is_some_and(|pane| minimized_pane(&self.windows, &pane.block).is_some()) {
                 self.close_retained_floating().await;
+            }
+            if let Some(block) = self.replace_closed.take() {
+                self.followed = Some((self.selected_session.clone(), block.clone(), self.navigation_id));
+                match self.open_block_stream(block, false).await {
+                    // It closed as well; the next view names another.
+                    Err(error) if missing_terminal(&error) => {}
+                    outcome => outcome?,
+                }
+                switched_pane = true;
+                continue;
             }
             if minimized_pane(&self.windows, &self.selected_block).is_none() { break; }
             if attempt == MAX_VIEW_ATTEMPTS {
@@ -1413,7 +1449,11 @@ impl Actor {
         }
         self.publish();
         if switched_pane && self.controlled {
-            self.focus_selected().await?;
+            match self.focus_selected().await {
+                // It closed as well; its close event brings the next view.
+                Err(error) if missing_terminal(&error) => {}
+                outcome => outcome?,
+            }
         }
         Ok(())
     }
@@ -2435,6 +2475,7 @@ impl Actor {
 
     async fn open_block_stream(&mut self, block: String, keep_tiled: bool) -> Result<()> {
         self.follow_focus = None;
+        self.replace_closed = None;
         self.last_input = None;
         let minimized = minimized_pane(&self.windows, &self.selected_block).is_some();
         let window=pane_window(&self.windows,&self.selected_block);
@@ -3111,6 +3152,18 @@ mod follow_focus_tests {
         assert!(!typing_holds_pane(Some((LastInput::Tap, secs(1))), true));
         assert!(typing_holds_pane(Some((LastInput::Tap, TAP_SETTLE)), true));
         assert!(!typing_holds_pane(None, false));
+    }
+    #[test]
+    fn replaces_a_closed_pane_with_the_focused_terminal_in_its_tab() {
+        let before = tab("agent");
+        let after = json!([{"id":"w1","focused":"rail","blocks":[{"id":"rail"}]},
+                           {"id":"w2","focused":"other","blocks":[{"id":"other"}]}]);
+        assert_eq!(closed_pane_replacement(&before, &after, "agent"), Some("rail".to_owned()));
+    }
+    #[test]
+    fn replaces_nothing_when_the_closed_pane_was_the_last_in_its_tab() {
+        let after = json!([{"id":"w2","focused":"other","blocks":[{"id":"other"}]}]);
+        assert_eq!(closed_pane_replacement(&tab("agent"), &after, "agent"), None);
     }
     #[test]
     fn ignores_focus_on_a_minimized_pane() {
@@ -4298,6 +4351,25 @@ mod tests {
             call("session.set_window_label",json!({"window_id":tab,"label":"Back"}));
             wait(&app,|v|v["windows"][0]["label"]=="Back");
             assert_eq!(settled()["selectedBlock"],side);
+
+            // A focused pane that closes at once leaves a live pane on screen.
+            for _ in 0..5 {
+                let short=call("session.new_split",json!({"anchor_id":rail,"direction":"horizontal","side":"after","layout":layout,"focus":true}));
+                let short=&short["block_ids"][0];
+                call("block.close",json!({"block_id":short}));
+                let kept=settled();
+                assert_ne!(kept["selectedBlock"],*short);assert_eq!(kept["error"],"");assert!(text(&kept).contains("FOCUS_READY"),"{kept}");
+            }
+
+            // When the shown pane closes, Rex's focused pane takes its place without being claimed.
+            swipe_to(side);
+            app.command(json!({"type":"input","text":"x"})).unwrap();settled();
+            call("session.focus_block",json!({"block_id":agent}));
+            assert_eq!(settled()["selectedBlock"],side);
+            let epoch=state()["connectionEpoch"].clone();
+            call("block.close",json!({"block_id":side}));
+            let replaced=shows(agent);
+            assert_eq!(replaced["followed"],true);assert_eq!(replaced["connectionEpoch"],epoch);
         }));
         let _=runtime.block_on(desktop.call("session.destroy",json!({"session_id":id})));
         runtime.block_on(desktop.close()).unwrap();result.unwrap();
