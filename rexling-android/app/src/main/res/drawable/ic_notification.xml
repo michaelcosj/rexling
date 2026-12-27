@@ -1,6 +1,8 @@
-<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
-    <!-- Simplified wireframe dinosaur head; transparent background for status-bar tinting. -->
-    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="1.6" android:strokeLineJoin="round" android:strokeLineCap="round" android:fillColor="#00000000"
-        android:pathData="M3,21L3,12L7,6L12,3L19,4L22,8L22,11L15,12L21,15L20,18L13,17L9,21Z M3,12L10,10L12,3 M7,6L10,10L15,12 M10,10L13,17L9,21 M3,21L13,17" />
-    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="1.5" android:strokeLineJoin="round" android:strokeLineCap="round" android:fillColor="#00000000" android:pathData="M16,6.5L18.5,8L16,9.5" />
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp" android:viewportWidth="1254" android:viewportHeight="1254">
+    <path android:pathData="@string/dino_back" android:strokeColor="#FFFFFFFF" android:strokeWidth="55" android:strokeLineCap="round" android:strokeLineJoin="round" />
+    <path android:pathData="@string/dino_neck" android:strokeColor="#FFFFFFFF" android:strokeWidth="55" android:strokeLineCap="round" android:strokeLineJoin="round" />
+    <path android:pathData="@string/dino_arm" android:strokeColor="#FFFFFFFF" android:strokeWidth="55" android:strokeLineCap="round" android:strokeLineJoin="round" />
+    <path android:pathData="@string/dino_eye" android:strokeColor="#FFFFFFFF" android:strokeWidth="55" android:strokeLineCap="round" android:strokeLineJoin="round" />
+    <path android:pathData="M1026,494 a24,24 0,1 0,48 0 a24,24 0,1 0,-48 0" android:fillColor="#FFFFFFFF" />
 </vector>

@@ -47,36 +47,6 @@ internal data class LaunchLoadingPosition(val center: Offset, val openingTermina
 internal data class LaunchCursor(val bounds: RectF, val color: Int)
 
 @RequiresApi(Build.VERSION_CODES.S)
-internal fun Activity.installExpressiveLaunchReveal(): () -> Unit {
-    var active: ValueAnimator? = null
-    splashScreen.setOnExitAnimationListener { splash ->
-        val logo = splash.iconView
-        if (logo == null || !ValueAnimator.areAnimatorsEnabled() || isFinishing || isDestroyed) {
-            splash.remove()
-            return@setOnExitAnimationListener
-        }
-        val lift = 16f * resources.displayMetrics.density
-        active = ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = 440L
-            interpolator = LinearInterpolator()
-            addUpdateListener {
-                val progress = it.animatedFraction
-                val expand = FastOutSlowInEasing.transform((progress / .42f).coerceIn(0f, 1f))
-                val exit = FastOutSlowInEasing.transform(((progress - .42f) / .58f).coerceIn(0f, 1f))
-                val scale = 1f + .14f * expand - .30f * exit
-                logo.scaleX = scale
-                logo.scaleY = scale
-                logo.translationY = -lift * exit
-                splash.alpha = 1f - exit
-            }
-            doOnEnd { splash.remove(); active = null }
-        }
-        active?.start()
-    }
-    return { active?.end() }
-}
-
-@RequiresApi(Build.VERSION_CODES.S)
 internal fun Activity.installLaunchReveal(
     accentColor: () -> Int,
     terminalCursor: () -> LaunchCursor?,

@@ -144,8 +144,10 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            stopLaunchReveal = if (model.material3Expressive) installExpressiveLaunchReveal() else installLaunchReveal(
+        if (model.material3Expressive) {
+            if (savedInstanceState == null) stopLaunchReveal = installExpressiveLaunchReveal()
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            stopLaunchReveal = installLaunchReveal(
                 accentColor = {
                     val dark = when (model.appearance) {
                         Appearance.SYSTEM -> resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK ==
@@ -981,7 +983,13 @@ private val settingsSections=SettingsCategory.entries.map {category->
     }
     var controlsHeight by remember { mutableIntStateOf(0) }
     val floatingControlsHeight=if(floatingControls) with(keyboardDensity) {controlsHeight.toDp()} else 0.dp
-    val wideTypingInset=floatingControlsHeight.takeIf {wideTyping && floatingControls}
+    // Tiled panes stop above system navigation. Only the part of the dock inside their
+    // viewport needs additional clearance; imePadding already handles the open keyboard.
+    val tiledControlsHeight=if(expressive && tiles!=null) with(keyboardDensity) {
+        val navBelowPanes=(WindowInsets.navigationBars.getBottom(this)-WindowInsets.ime.getBottom(this)).coerceAtLeast(0)
+        (floatingControlsHeight-navBelowPanes.toDp()).coerceAtLeast(0.dp)
+    } else floatingControlsHeight
+    val wideTypingInset=tiledControlsHeight.takeIf {wideTyping && floatingControls}
     val workspaceKeyRow: @Composable ()->Unit = {
         WorkspaceBottomBar(model,client,state,windows,activeWindowId,displayedSession,
         tabLayout.side,extendUnderNav,changingSession,!workspaceBackdrop,activityBadges.tabs,
@@ -1020,7 +1028,7 @@ private val settingsSections=SettingsCategory.entries.map {category->
                             onPrevious=switchWorkspace,onKeyboard=::toggleKeyboard,wide=unfoldedFullScreen,haze=dockHaze,onLatest=groupedLatest,onCompose=keyboardCompose,onRestoreSidebar=restoreSidebar,floatingButton=floatingButton,panes=paneIndicators)
                     } else {
                         if(expressive && !unfoldedFullScreen) {
-                            TypingControls(::toggleKeyboard,ready,
+                            TypingControls(::toggleKeyboard,ready,haze=dockHaze,
                                 onPaste=if(controlled) ({pasteClipboard()}) else null, tabTitle=tabTitle,
                                 program=state.programs[chosen] ?: ProgramIdentity.Terminal,
                                 onTabs={expressiveTabs=true},onSessions=::openSessionsSidebar,onLatest=groupedLatest,onCompose=keyboardCompose,onRestoreSidebar=restoreSidebar,onPrevious=switchWorkspace,floatingButton=floatingButton,
@@ -1094,7 +1102,8 @@ private val settingsSections=SettingsCategory.entries.map {category->
                         val cornerSize=with(keyboardDensity) {paneCornerSize.toPx()}
                         val rightCorner=LocalLayoutDirection.current==LayoutDirection.Ltr
                         Box(Modifier.weight(1f).fillMaxHeight()
-                            .windowInsetsPadding(WindowInsets(bottom=tiledNavigationClearance))
+                            .windowInsetsPadding(if(expressive && tiles!=null) WindowInsets.navigationBars.only(WindowInsetsSides.Bottom)
+                                else WindowInsets(bottom=tiledNavigationClearance))
                             .onPlaced {floatingMotion.workspaceOrigin=it.positionInWindow()}
                             .then(if(singlePane==null) Modifier else Modifier.onGloballyPositioned {paneCoordinates[0]=it}
                                 .semantics {
@@ -1149,7 +1158,7 @@ private val settingsSections=SettingsCategory.entries.map {category->
                             headerHeightSaved=currentHeaderSavings,fitToKeyboard=fitKeyboardViewport,groupedLatestPane=groupedLatestPane,wideTypingInset=wideTypingInset,
                             extendsUnderNavigation=extendUnderNav,hazeState=terminalHaze,captureBackdrop=captureTerminal,
                             bottomPaddingDp=if(floating.isNotEmpty()) 28 else 6,navigationClearance=tiledNavigationClearance,
-                            floatingControlsHeight=floatingControlsHeight,splits=window.splits,zoomed=window.zoomed,paneActionsEnabled=ready,closedDockVisible=!hideTiledDock,topActionsClearance=topActionsClearance,
+                            floatingControlsHeight=tiledControlsHeight,splits=window.splits,zoomed=window.zoomed,paneActionsEnabled=ready,closedDockVisible=!hideTiledDock,topActionsClearance=topActionsClearance,
                             onPaneToolbarVisible=if(expressive) ({tiledToolbarVisible.value=it}) else null,
                             otherOwnedBlocks=state.otherOwnedBlocks,
                             floatingPanes=floatingOverlay,allowFloat=allowFloatingOverlay && tiles.size>1,

@@ -425,6 +425,19 @@ class KeyboardBarTest {
         ui.runOnIdle {assertEquals(listOf("\r"),sent);assertEquals(0,keyboardToggles)}
         capture("hidden-chevron-default",ui.onNodeWithTag("Keyboard test area"))
     }
+    @Test fun expressiveToolbarRevealsAndSendsFunctionKeys() {
+        ui.setContent {CompositionLocalProvider(LocalMaterial3Expressive provides true) {
+            MaterialTheme {Box(Modifier.width(360.dp).statusBarsPadding()) {
+                KeyboardBar(true,true,false,false,false,true,{},{},{},{},{},{sent+=it},onKeyboard=null)
+            }}
+        }}
+        ui.onNodeWithContentDescription("Terminal keys").performTouchInput {swipeRight()}
+        ui.onNodeWithContentDescription("Show extra keys").performClick()
+        for(key in listOf("F1","F12")) ui.onNodeWithContentDescription("Function key $key").performClick()
+        ui.runOnIdle {assertEquals(listOf("f1","f12"),sent)}
+        ui.onNodeWithContentDescription("Hide extra keys").performClick()
+        ui.onNodeWithContentDescription("Function key F1").assertDoesNotExist()
+    }
     @Test fun hidingTheKeyboardCollapsesExtrasAndRestoresEscapeFirst() {
         val visible=mutableStateOf(true)
         ui.setContent {MaterialTheme {Box(Modifier.width(360.dp)) {

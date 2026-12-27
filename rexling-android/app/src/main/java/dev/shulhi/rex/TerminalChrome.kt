@@ -1042,33 +1042,31 @@ private fun ToolbarKey?.isGroupedControl() =
             inlineKeyboard()
         }
     }
-    if(expressive) {
-        Row(Modifier.fillMaxWidth().height(44.dp).padding(horizontal=KeyRowHorizontalInset,vertical=3.dp),verticalAlignment=Alignment.CenterVertically,content=keys)
-        return
-    }
     Column(Modifier.fillMaxWidth()) {
-        Spacer(Modifier.fillMaxWidth().height(1.dp).then(if(showTopDivider)
+        if(!expressive) Spacer(Modifier.fillMaxWidth().height(1.dp).then(if(showTopDivider)
             Modifier.background(MaterialTheme.colorScheme.outline.copy(alpha=.4f)) else Modifier))
-        Row(Modifier.fillMaxWidth().height(45.dp).padding(horizontal=8.dp,vertical=4.dp),horizontalArrangement=Arrangement.spacedBy(4.dp),verticalAlignment=Alignment.CenterVertically) {
-            if(toolbar.isEmpty()) Box(Modifier.weight(1f).fillMaxHeight(),contentAlignment=Alignment.CenterStart) {
+        val rowModifier=if(expressive) Modifier.fillMaxWidth().height(44.dp).padding(horizontal=KeyRowHorizontalInset,vertical=3.dp)
+            else Modifier.fillMaxWidth().height(45.dp).padding(horizontal=8.dp,vertical=4.dp)
+        Row(rowModifier,horizontalArrangement=Arrangement.spacedBy(4.dp),verticalAlignment=Alignment.CenterVertically) {
+            if(toolbar.isEmpty() && !expressive) Box(Modifier.weight(1f).fillMaxHeight(),contentAlignment=Alignment.CenterStart) {
                 ChromeButton(ChromeIcon.CHEVRON,if(expanded) "Hide extra keys" else "Show extra keys",enabled && composer==null) {expanded=!expanded}
             } else BoxWithConstraints(Modifier.weight(1f).fillMaxHeight()) {
                 val visibleWidth=maxWidth
-                val keyWidth=(visibleWidth-4.dp*(toolbar.size-1).coerceAtLeast(0))/toolbar.size.coerceAtLeast(1)
+                val keyWidth=if(expressive) 44.dp else (visibleWidth-4.dp*(toolbar.size-1))/toolbar.size
                 Row(Modifier.fillMaxSize().systemGestureExclusion().horizontalScroll(keyScroll)
                     .semantics {contentDescription="Terminal keys"},horizontalArrangement=Arrangement.spacedBy(4.dp),verticalAlignment=Alignment.CenterVertically) {
-                    Box(Modifier.width(keyWidth).fillMaxHeight().clip(RoundedCornerShape(11.dp)).background(MaterialTheme.colorScheme.surfaceVariant)
+                    Box(Modifier.width(keyWidth).fillMaxHeight().clip(if(expressive) CircleShape else RoundedCornerShape(11.dp)).background(MaterialTheme.colorScheme.surfaceVariant)
                         .semantics {contentDescription=if(expanded) "Hide extra keys" else "Show extra keys";stateDescription=if(expanded) "Expanded" else "Collapsed"}
                         .clickable(enabled=enabled && composer==null,role=Role.Button) {expanded=!expanded},contentAlignment=Alignment.Center) {
                         ChromeSymbol(ChromeIcon.CHEVRON,Modifier.size(16.dp).graphicsLayer {rotationZ=if(expanded) 180f else 0f})
                     }
                     // Give the visible group an exact viewport width so pixel rounding
                     // cannot clip Esc when the hidden trigger is scrolled away.
-                    Row(Modifier.width(visibleWidth).fillMaxHeight(),horizontalArrangement=Arrangement.spacedBy(4.dp),
+                    Row(Modifier.width(visibleWidth).fillMaxHeight(),horizontalArrangement=Arrangement.spacedBy(if(expressive) 0.dp else 4.dp),
                         verticalAlignment=Alignment.CenterVertically) {keys()}
                 }
             }
-            if(onKeyboard!=null) TerminalKeyboardButton(controlled,enabled,keyboardVisible,readable,inputKey,onPaste,onKeyboard)
+            if(!expressive && onKeyboard!=null) TerminalKeyboardButton(controlled,enabled,keyboardVisible,readable,inputKey,onPaste,onKeyboard)
         }
         if(expanded && composer==null) {
             val escape=if(ToolbarKey.ESCAPE in toolbar) emptyList() else listOf("Escape" to "esc")

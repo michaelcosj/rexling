@@ -52,7 +52,8 @@ internal object AboveTriggerEnd : PopupPositionProvider {
             Row(Modifier.then(if(enabled) Modifier else Modifier.graphicsLayer {alpha=.38f}),horizontalArrangement=Arrangement.Center,verticalAlignment=Alignment.CenterVertically) {
                 Box {
                     val program=programs[active ?: panes.first().id] ?: ProgramIdentity.Terminal
-                    ProgramIcon(program,Modifier.size(18.dp),if(active!=null) colors.inverseOnSurface else null)
+                    ProgramIcon(program,Modifier.size(18.dp),if(active!=null) colors.inverseOnSurface else null,
+                        background=if(active!=null) colors.inverseSurface else colors.surfaceContainer)
                     if(panes.any {(unread[it.id] ?: 0)>0}) ExpressiveUnreadDot("Floating dock unread dot")
                 }
                 if(single==null) Text(panes.size.toString(),Modifier.padding(start=3.dp),style=ExpressiveType.count)
@@ -75,7 +76,8 @@ internal object AboveTriggerEnd : PopupPositionProvider {
                             },leadingIcon={
                                 Box(contentAlignment=Alignment.Center) {
                                     ProgramIcon(programs[pane.id] ?: ProgramIdentity.Loading,Modifier.size(18.dp),
-                                        if(current) colors.inverseOnSurface else null)
+                                        if(current) colors.inverseOnSurface else null,
+                                        background=if(current) colors.inverseSurface else colors.surface)
                                     if((unread[pane.id] ?: 0)>0) ExpressiveUnreadDot("Floating pane unread dot ${pane.id}")
                                 }
                             },trailingIcon=if(current) ({ChromeSymbol(ChromeIcon.CHECK,Modifier.size(18.dp),colors.inverseOnSurface)}) else null,

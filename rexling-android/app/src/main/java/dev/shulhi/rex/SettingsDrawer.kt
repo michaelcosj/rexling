@@ -333,7 +333,8 @@ internal enum class SettingsCategory(val title: String,val summary: String,val g
                 if(LocalMaterial3Expressive.current) Column(verticalArrangement=Arrangement.spacedBy(3.dp)) {
                     group.forEachIndexed {index,(destination,category)->
                         Surface(shape=settingsGroupShape(index,group.lastIndex),color=MaterialTheme.colorScheme.surfaceVariant) {
-                            SettingsRow(category.title,category.summary,category.glyph,{onSelect(destination)})
+                            val summary=if(category==SettingsCategory.WORKSPACE) "Pane layout and screen preferences" else category.summary
+                            SettingsRow(category.title,summary,category.glyph,{onSelect(destination)})
                         }
                     }
                 } else SettingsSection("",compact=true,showTitle=false) {

@@ -107,6 +107,7 @@ internal data class SwipeMap(val layout: List<PanePlacement>, val pane: String)
             for (block in blocks) {
                 val active = block.id == selected
                 val busy = block.id in working
+                val workingFace = if (active && colors.surface.luminance() < .5f) colors.dockHighlight else colors.surfaceContainerHighest
                 Box(Modifier.size(slotWidth,slotHeight).clip(CircleShape)
                     .background(if(active && !busy) colors.dockHighlight else Color.Transparent)
                     .combinedClickable(role=Role.Button, onLongClickLabel="Pane list", onLongClick=onList, onClick={onPane(block.id)})
@@ -120,9 +121,10 @@ internal data class SwipeMap(val layout: List<PanePlacement>, val pane: String)
                     },
                     contentAlignment=Alignment.Center) {
                     if (busy) WorkingTile(Modifier.size(slotHeight),
-                        if (active && colors.surface.luminance() < .5f) colors.dockHighlight else colors.surfaceContainerHighest, glyphScale = 1.38f)
+                        workingFace, glyphScale = 1.38f)
                     ProgramIcon(programs[block.id] ?: ProgramIdentity.Terminal, Modifier.size(if(compactWhenNeeded) 13.dp else 16.dp),
-                        if(active) colors.onSurface else colors.secondary)
+                        if(active) colors.onSurface else colors.secondary,
+                        background = if(busy) workingFace else if(active) colors.dockHighlight else colors.dockFill)
                     if (block.id in unreadPanes) ExpressiveUnreadDot("Pane unread dot ${block.id}")
                 }
             }
@@ -224,22 +226,22 @@ internal val DockActionHeight = 52.dp
 }
 
 @Composable internal fun TypingControls(onKeyboard: ()->Unit, ready: Boolean, onPaste: (() -> Unit)?, tabTitle: String="",
-    program: ProgramIdentity=ProgramIdentity.Terminal, onTabs: ()->Unit={}, onSessions: (() -> Unit)?=null, onLatest: (() -> Unit)?=null, onCompose: (() -> Unit)?=null,onRestoreSidebar: (() -> Unit)?=null,onPrevious: (() -> Unit)?=null,floatingButton: (@Composable (Modifier)->Unit)?=null, panes: (@Composable () -> Unit)? = null) {
+    program: ProgramIdentity=ProgramIdentity.Terminal, onTabs: ()->Unit={}, onSessions: (() -> Unit)?=null, onLatest: (() -> Unit)?=null, onCompose: (() -> Unit)?=null,onRestoreSidebar: (() -> Unit)?=null,onPrevious: (() -> Unit)?=null,floatingButton: (@Composable (Modifier)->Unit)?=null, haze: HazeState?=null, panes: (@Composable () -> Unit)? = null) {
     Row(Modifier.fillMaxWidth().padding(horizontal=DockHorizontalInset).padding(bottom=8.dp),
         verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.End) {
         if(onRestoreSidebar!=null) SidebarVisibilityButton(true,onRestoreSidebar,Modifier.padding(end=4.dp).size(50.dp,44.dp),shape=CircleShape)
         Box(Modifier.weight(1f).padding(end=6.dp),contentAlignment=Alignment.CenterStart) {
             if(tabTitle.isNotBlank() || panes!=null)
-                TypingTabTitle(tabTitle,program,onTabs,onSessions,onPrevious=onPrevious,panes=panes)
+                TypingTabTitle(tabTitle,program,onTabs,onSessions,onPrevious=onPrevious,haze=haze,panes=panes)
         }
         TypingKeyboardButtons(onKeyboard,ready,onPaste,onLatest,onCompose,floatingButton)
     }
 }
 
 @Composable internal fun TypingTabTitle(tabTitle: String,program: ProgramIdentity,onTabs: ()->Unit,
-    onSessions: (() -> Unit)?,docked: Boolean=false,onPrevious: (() -> Unit)?=null,panes: (@Composable ()->Unit)?=null) {
+    onSessions: (() -> Unit)?,docked: Boolean=false,onPrevious: (() -> Unit)?=null,haze: HazeState?=null,panes: (@Composable ()->Unit)?=null) {
     val colors=MaterialTheme.colorScheme
-    val surface=Modifier.dockMorph(DockPart.Title).dockSurface(colors)
+    val surface=Modifier.dockMorph(DockPart.Title).dockSurface(colors,haze)
     val minHeight=if(docked) 28.dp else 34.dp
     val title: @Composable (Modifier)->Unit = {modifier->
         Row(modifier.then(if(onPrevious!=null) Modifier.upwardFlick("tabs","Previous tab",onPrevious) else Modifier)
@@ -247,7 +249,7 @@ internal val DockActionHeight = 52.dp
             onLongClickLabel="Sessions",onLongClick=onSessions)
             .heightIn(min=minHeight).padding(horizontal=10.dp),verticalAlignment=Alignment.CenterVertically,
             horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-            ProgramIcon(program,Modifier.size(14.dp),colors.onSurface)
+            ProgramIcon(program,Modifier.size(14.dp),colors.onSurface,background=colors.dockFill)
             Text(tabTitle,style=ExpressiveType.detail.copy(fontWeight=FontWeight.SemiBold),
                 color=colors.onSurface,maxLines=1,overflow=TextOverflow.Ellipsis)
         }

@@ -234,7 +234,7 @@ internal fun MultiPaneLayout(
     val expressive=LocalMaterial3Expressive.current
     val paneInset=if(expressive) 0.dp else 2.dp
     @OptIn(ExperimentalLayoutApi::class) val keyboardOpen=WindowInsets.isImeVisible
-    val bottomChrome=wideTypingInset ?: if(keyboardOpen) 106.dp else navigation.asPaddingValues().calculateBottomPadding()+(if(closedDockVisible) 60.dp else 0.dp)
+    val bottomChrome=wideTypingInset ?: if(keyboardOpen) 106.dp else if(closedDockVisible) 60.dp else 0.dp
     val statusGutter=WindowInsets.statusBars.getTop(density)
     val captureFloatingGrip=selectedFloat!=null && selectedFloat.id==menuFor
     val resizeBackdrop=rememberPaneControlBackdrop(captureFloatingGrip,Color(palette.background))
