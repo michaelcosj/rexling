@@ -150,7 +150,7 @@ class HeaderLineLayoutTest {
         assertEquals(compactHeight,bounds(header).height)
     }
 
-    @Test fun theScrollbackHeaderAndCollapsedSidebarUseTheSameNeutralBlur() {
+    @Test fun theScrollbackHeaderBlursDetailAndTheCollapsedSidebarStaysOpaque() {
         var showTerminalDetail by mutableStateOf(false)
         ui.setContent {RexTheme(true,ThemeCatalog.defaults[0]) {
             val haze=remember {HazeState()}
@@ -175,12 +175,10 @@ class HeaderLineLayoutTest {
         val sidebar=pixels[with(ui.density) {26.dp.roundToPx()},pixels.height/2]
         assertTrue("The green backdrop should stay visible without tinting the chrome green: $header",
             header.red>.15f && kotlin.math.abs(header.green-header.red)<.05f)
-        assertEquals(sidebar.red,header.red,.02f)
-        assertEquals(sidebar.green,header.green,.02f)
-        assertEquals(sidebar.blue,header.blue,.02f)
 
         ui.runOnIdle {showTerminalDetail=true}
         val detail=ui.onNodeWithTag("Glass workspace").captureToImage().toPixelMap()
+        assertEquals(sidebar,detail[with(ui.density) {26.dp.roundToPx()},detail.height/2])
         val y=with(ui.density) {8.dp.roundToPx()}
         assertTrue("A 12 dp feature should remain visible through the header",
             detail[detail.width*3/4,y].red>detail[detail.width*3/5,y].red+.14f)

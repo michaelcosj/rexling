@@ -1,5 +1,6 @@
 package dev.shulhi.rex
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -39,14 +40,25 @@ internal enum class SidebarHostFilter { ALL, ONLINE, CURRENT, CUSTOM }
 @Stable internal class SidebarNavigationState(
     mode: SidebarHostFilter=SidebarHostFilter.ALL,hosts: List<String> = emptyList(),query: String="",
 ) {
+    var activityCommand by mutableStateOf<ActivityCommand?>(null)
+    var activityFilters by mutableStateOf(emptySet<ActivityFilter>())
+    var expressiveHosts by mutableStateOf(emptySet<String>())
     var mode by mutableStateOf(mode)
     var hosts by mutableStateOf(hosts)
     var query by mutableStateOf(query)
 }
 
 @Composable internal fun rememberSidebarNavigationState(): SidebarNavigationState = rememberSaveable(saver=listSaver(
-    save={listOf(it.mode.name,it.query)+it.hosts},
-    restore={SidebarNavigationState(SidebarHostFilter.valueOf(it[0]),it.drop(2),it[1])},
+    // Keep the retired program slot empty so previously saved host selections still restore.
+    save={listOf(it.mode.name,it.query)+it.hosts+listOf("",it.expressiveHosts.firstOrNull().orEmpty(),"")+it.expressiveHosts.drop(1)+listOf("")+it.activityFilters.map {status->status.name}},
+    restore={values->
+        val hosts=values.drop(2).takeWhile {it.isNotEmpty()}
+        SidebarNavigationState(SidebarHostFilter.valueOf(values[0]),hosts,values[1]).apply {
+            val tail=values.drop(hosts.size+5)
+            activityFilters=ActivityFilter.entries.filter {it!=ActivityFilter.ALL && it.name in tail.dropWhile(String::isNotEmpty).drop(1)}.toSet()
+            expressiveHosts=(listOfNotNull(values.getOrNull(hosts.size+3))+tail.takeWhile(String::isNotEmpty)).filter {it.isNotEmpty()}.toSet()
+        }
+    },
 )) {SidebarNavigationState()}
 
 @Composable internal fun SidebarNavigationFilters(

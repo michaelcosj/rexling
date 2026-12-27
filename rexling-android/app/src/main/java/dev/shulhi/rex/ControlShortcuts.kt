@@ -83,7 +83,7 @@ private const val CONTROL_SHORTCUT_PAGE_SIZE=12
         anchor=it.boundsInWindow()
         screenAnchor=Rect(it.localToScreen(Offset.Zero),androidx.compose.ui.geometry.Size(it.size.width.toFloat(),it.size.height.toFloat()))
     }
-        .clip(RoundedCornerShape(11.dp)).background(if(selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant)
+        .toolbarKeySurface(selected)
         .semantics {
             contentDescription="Control";this.selected=active;role=Role.Button
             if(enabled) {onClick {if(visible) closeFromTrigger() else toggle();true};onLongClick(label="Control shortcuts") {visible=true;true}} else disabled()

@@ -143,9 +143,31 @@ internal enum class TabWidthClass(val title: String,val range: String,val key: S
 }
 
 
-/** Compact windows put the expanded rail over a visually receding, full-size workspace. */
+@Composable internal fun BoxScope.SidebarResizeHandle(width: Dp,minWidth: Dp,maxWidth: Dp,atStart: Boolean,
+    onPreview: (Dp?)->Unit,onCommit: (Dp)->Unit) {
+    val density=LocalDensity.current
+    val atLeftEdge=atStart==(LocalLayoutDirection.current==LayoutDirection.Ltr)
+    var dragging by remember {mutableStateOf<Dp?>(null)}
+    val resize=rememberDraggableState {delta->
+        val adjustment=with(density) {delta.toDp()}*(if(atLeftEdge) 1f else -1f)
+        dragging=((dragging ?: width)+adjustment).coerceIn(minWidth,maxWidth)
+        onPreview(dragging)
+    }
+    Box(Modifier.align(if(atStart) Alignment.CenterEnd else Alignment.CenterStart)
+        .size(20.dp,72.dp).semantics {
+            contentDescription="Resize sidebar"
+            progressBarRangeInfo=ProgressBarRangeInfo(width.value.coerceIn(minWidth.value,maxWidth.value),minWidth.value..maxWidth.value)
+            setProgress {onCommit(it.coerceIn(minWidth.value,maxWidth.value).dp);true}
+        }.draggable(resize,Orientation.Horizontal,onDragStarted={dragging=width},
+            onDragStopped={dragging?.let(onCommit);dragging=null;onPreview(null)}),
+        contentAlignment=if(atStart) Alignment.CenterEnd else Alignment.CenterStart) {
+        Box(Modifier.size(4.dp,34.dp).background(if(dragging!=null) MaterialTheme.colorScheme.primary
+            else MaterialTheme.colorScheme.onSurface.copy(alpha=.68f),CircleShape))
+    }
+}
+
 @Composable internal fun SidebarWorkspace(side: TabBarPosition,open: Boolean,onClose: ()->Unit,
-    drawer: @Composable (Dp,HazeState)->Unit,backdropSource: Modifier=Modifier,content: @Composable ()->Unit) {
+    drawer: @Composable (Dp,HazeState)->Unit,backdropSource: Modifier=Modifier,modifier: Modifier=Modifier,content: @Composable ()->Unit) {
     val transition=updateTransition(open,label="Sidebar drawer")
     val progress=transition.animateFloat(transitionSpec={tween(260)},label="Sidebar reveal") {if(it) 1f else 0f}
     val moving=transition.currentState!=open || transition.isRunning
@@ -156,7 +178,7 @@ internal enum class TabWidthClass(val title: String,val range: String,val key: S
     val direction=if(atStart!=rtl) 1f else -1f
     val scheme=MaterialTheme.colorScheme
     BackHandler(enabled=open,onBack=onClose)
-    BoxWithConstraints(Modifier.fillMaxSize().then(backdropSource).clipToBounds()
+    BoxWithConstraints(modifier.fillMaxSize().then(backdropSource).clipToBounds()
         .background(if(visible) scheme.surfaceVariant else scheme.background)) {
         Box(Modifier.fillMaxSize().graphicsLayer {
             val amount=progress.value
@@ -748,28 +770,9 @@ private fun Modifier.sidebarOverflowFade(list: LazyListState,hasPinnedAddButton:
         Box(Modifier.align(Alignment.TopCenter).fillMaxWidth()
             .windowInsetsTopHeight(statusBarInsets).then(statusBarChrome))
     }
-    if(allowResize) {
-        val density=LocalDensity.current
-        val resize=rememberDraggableState {delta->
-            val adjustment=with(density) {delta.toDp()}*(if(atLeftEdge) 1f else -1f)
-            dragWidth=((dragWidth ?: width)+adjustment).coerceIn(minWidth,maxWidth)
-        }
-        Box(Modifier.align(if(atStart) Alignment.CenterEnd else Alignment.CenterStart)
-            .size(20.dp,72.dp).semantics {
-                contentDescription="Resize sidebar"
-                progressBarRangeInfo=ProgressBarRangeInfo((dragWidth ?: preferredWidth).value,minWidth.value..maxWidth.value)
-                setProgress {
-                    onWideWidth(it.coerceIn(minWidth.value,maxWidth.value).roundToInt())
-                    true
-                }
-            }.draggable(resize,Orientation.Horizontal,
-                onDragStarted={dragWidth=width},
-                onDragStopped={dragWidth?.let {onWideWidth(it.value.roundToInt())};dragWidth=null}),
-            contentAlignment=if(atStart) Alignment.CenterEnd else Alignment.CenterStart) {
-            Box(Modifier.size(4.dp,34.dp)
-                .background(if(dragWidth!=null) scheme.primary else scheme.onSurface.copy(alpha=.68f),CircleShape))
-        }
-    }
+    if(allowResize) SidebarResizeHandle(width,minWidth,maxWidth,atStart,
+        onPreview={dragWidth=it},onCommit={onWideWidth(it.value.roundToInt())})
+
     }
 
 }

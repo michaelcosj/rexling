@@ -76,7 +76,7 @@ private fun editableTerminalLabel(label: String)=label.takeUnless {
                             Text(selected?.let(::title) ?: "No docked pane in this tab",style=SettingsType.row,maxLines=1,overflow=TextOverflow.Ellipsis)
                         }
                         DropdownMenu(picker,{picker=false}) {
-                            anchors.forEach {block->DropdownMenuItem(text={Text(title(block),style=SettingsType.menuLabel)},onClick={choose(block.id)})}
+                            anchors.forEach {block->DropdownMenuItem(text={Text(title(block),style=WorkspaceType.menu)},onClick={choose(block.id)})}
                         }
                     } else if(selected!=null) {
                         Text("Dock next to ${title(selected)}",style=SettingsType.detail,maxLines=1,overflow=TextOverflow.Ellipsis,

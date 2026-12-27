@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -24,16 +25,31 @@ class ManagePanesDrawerTest {
         WindowItem("w2","Terminal 2",listOf(BlockItem("c","Codex")))))
     private val programs=mapOf("a" to ProgramIdentity.resolve(listOf("fish")),"b" to ProgramIdentity.resolve(listOf("claude")),"c" to ProgramIdentity.resolve(listOf("codex")),"d" to ProgramIdentity.resolve(listOf("nvim")))
     private val calls=mutableListOf<String>()
-    private fun show(enabled: Boolean=true,empty: Boolean=false,dark: Boolean=false,selectedBlock: String="b",withoutLayout: Boolean=false) {
-        ui.setContent {RexTheme(dark,ThemeCatalog.defaults[if(dark) 0 else 1]) {
+    private fun show(enabled: Boolean=true,empty: Boolean=false,dark: Boolean=false,selectedBlock: String="b",withoutLayout: Boolean=false,expressive: Boolean=false) {
+        ui.setContent {androidx.compose.runtime.CompositionLocalProvider(LocalMaterial3Expressive provides expressive) {RexTheme(dark,ThemeCatalog.defaults[if(dark) 0 else 1]) {
             val window=windows.value.first().let {if(withoutLayout) it.copy(layout=emptyList()) else it}
             ManagePanesDrawer(window.takeUnless {empty},selectedBlock,programs,
                 mapOf("b" to "Plan next steps","c" to "Review changes"),mapOf("a" to "~/Dev/rexling","b" to "~/Dev/portside"),
                 enabled,enabled && !empty,onPane={calls+="pane:$it"},
                 onNewPane={anchor,split->calls+="new-pane:$anchor:${split.direction}"},
                 onClosePane={calls+="close-pane:${it.id}"},onClose={calls+="dismiss"})
-        }}
+        }}}
     }
+    private fun checkExpressive(dark: Boolean) {
+        show(dark=dark,expressive=true,selectedBlock="d")
+        ui.onNodeWithText("Show map").assertDoesNotExist()
+        val lastPane = ui.onNodeWithText("Neovim").assertIsSelected()
+        val gap = action(PaneSplit.RIGHT.label).getUnclippedBoundsInRoot().top - lastPane.getUnclippedBoundsInRoot().bottom
+        assertTrue("The selected pane should clear the footer", gap >= 3.5.dp)
+        for(id in listOf("a","b","d")) ui.onNodeWithTag("Pane position: $id",useUnmergedTree=true).assertIsDisplayed()
+        captureExpressiveScreen("panes-$dark")
+        lastPane.swipeForSwitcherActions()
+        action("Rename pane").assertIsDisplayed()
+        ui.onNodeWithTag("Pane position: d",useUnmergedTree=true).assertIsDisplayed().performTouchInput {click()}
+        ui.runOnIdle {assertTrue(calls.isEmpty())}
+    }
+    @Test fun expressiveLight()=checkExpressive(false)
+    @Test fun expressiveDark()=checkExpressive(true)
     private fun row(description: String)=ui.onNodeWithContentDescription(description)
     private fun action(label: String)=ui.onNodeWithContentDescription(label)
 

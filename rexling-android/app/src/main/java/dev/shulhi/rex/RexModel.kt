@@ -30,6 +30,39 @@ internal const val KEYBOARD_ENTER_SUBMITS = "keyboard_enter_submits"
 internal const val SEPARATE_SEND_AND_NEWLINE = "keyboard_separate_send_and_newline"
 internal const val DefaultSeparateSendAndNewline=true
 
+private const val ClassicInterfaceKey = "experimental_classic_interface"
+private const val InterfaceNoticePendingKey = "material_default_notice_pending"
+private const val FormerExpressiveKey = "experimental_material3_expressive"
+
+internal class InterfacePreference(private val preferences: SharedPreferences, wasUpdated: Boolean) {
+    init {
+        if (!preferences.contains(ClassicInterfaceKey)) {
+            val usedClassic = (wasUpdated || preferences.all.isNotEmpty()) &&
+                !preferences.getBoolean(FormerExpressiveKey, false)
+            preferences.edit {
+                putBoolean(ClassicInterfaceKey, false)
+                putBoolean(InterfaceNoticePendingKey, usedClassic)
+                remove(FormerExpressiveKey)
+            }
+        }
+    }
+
+    var classic by mutableStateOf(preferences.getBoolean(ClassicInterfaceKey, false))
+        private set
+    var noticePending by mutableStateOf(preferences.getBoolean(InterfaceNoticePendingKey, false))
+        private set
+
+    fun setClassicInterface(enabled: Boolean) {
+        preferences.edit { putBoolean(ClassicInterfaceKey, enabled) }
+        classic = enabled
+    }
+
+    fun dismissNotice() {
+        preferences.edit { putBoolean(InterfaceNoticePendingKey, false) }
+        noticePending = false
+    }
+}
+
 class RexModel @JvmOverloads constructor(application: Application, preferenceName: String="rex") : AndroidViewModel(application) {
     internal var activityVisible by mutableStateOf(false)
         private set
@@ -126,6 +159,31 @@ class RexModel @JvmOverloads constructor(application: Application, preferenceNam
         if(profile==null) {onCopied();images.notice="The original Rex server is no longer available.";return false}
         return images.start(uri,target,onCopied=onCopied)
     }
+    internal val interfacePreference = InterfacePreference(preferences,
+        application.packageManager.getPackageInfo(application.packageName, 0).let { it.lastUpdateTime > it.firstInstallTime })
+    internal val material3Expressive get() = !interfacePreference.classic
+
+    internal var expressiveMonochrome by mutableStateOf(preferences.getBoolean("expressive_monochrome", false))
+        private set
+    internal fun changeExpressiveMonochrome(enabled: Boolean) {
+        preferences.edit { putBoolean("expressive_monochrome", enabled) }
+        expressiveMonochrome = enabled
+    }
+
+    internal var expressiveMonochromeIcons by mutableStateOf(preferences.getBoolean("expressive_monochrome_icons", false))
+        private set
+    internal fun changeExpressiveMonochromeIcons(enabled: Boolean) {
+        preferences.edit { putBoolean("expressive_monochrome_icons", enabled) }
+        expressiveMonochromeIcons = enabled
+    }
+
+    internal var expressiveSidebarPinned by mutableStateOf(preferences.getBoolean("expressive_sidebar_pinned", false))
+        private set
+    internal fun changeExpressiveSidebarPinned(pinned: Boolean) {
+        preferences.edit { putBoolean("expressive_sidebar_pinned", pinned) }
+        expressiveSidebarPinned = pinned
+    }
+
     internal var experimentalCodexAttention by mutableStateOf(CodexAttentionPolicy.enabled(preferences))
         private set
     internal fun changeCodexAttention(enabled: Boolean) {
@@ -368,6 +426,10 @@ class RexModel @JvmOverloads constructor(application: Application, preferenceNam
         preferences.getBoolean(orientation.preferenceKey,preferences.getBoolean("multi_pane_unfolded",orientation==PaneOrientation.LANDSCAPE))
     })
         private set
+    internal fun expressiveMultiplePanes(orientation: PaneOrientation): Boolean =
+        if(preferences.contains(orientation.preferenceKey) || preferences.contains("multi_pane_unfolded"))
+            paneLayouts[orientation]==true else true
+
     internal fun changePaneLayout(orientation: PaneOrientation,multiple: Boolean) {
         paneLayouts=paneLayouts+(orientation to multiple)
         preferences.edit {putBoolean(orientation.preferenceKey,multiple)}

@@ -8,7 +8,6 @@ import android.net.Uri
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import android.widget.Toast
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -50,7 +49,7 @@ internal data class AppBuildInfo(val version: String,val number: Int,val type: S
         AboutContent(AppBuildInfo.current,onClose,onCopy={text->
             (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("Rexling build",text))
         },onOpen={url->
-            runCatching {uri.openUri(url)}.onFailure {Toast.makeText(context,"No browser available",Toast.LENGTH_SHORT).show()}
+            runCatching {uri.openUri(url)}.onFailure {showRexMessage(context,"No browser available")}
         },showHeader=false,updates={ AboutUpdates() })
     }
 }
@@ -58,15 +57,15 @@ internal data class AppBuildInfo(val version: String,val number: Int,val type: S
 @Composable internal fun AboutContent(info: AppBuildInfo,onClose: ()->Unit,onCopy: (String)->Unit,onOpen: (String)->Unit,showHeader: Boolean=true,updates: @Composable () -> Unit = {}) {
     Column(Modifier.fillMaxWidth().heightIn(max=600.dp).settingsVerticalScroll().padding(horizontal=16.dp).padding(top=8.dp,bottom=12.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
         if(showHeader) Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
-            Text("About",Modifier.weight(1f),style=SettingsType.title)
+            Text("About",Modifier.weight(1f),style=PreferenceType.title)
             ChromeButton(ChromeIcon.CLOSE,"Close about",onClick=onClose)
         }
         Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(14.dp)) {
             Image(painterResource(R.drawable.rexlink_dinosaur),contentDescription=null,
                 modifier=Modifier.size(64.dp).clip(RoundedCornerShape(16.dp)).background(Color.White).padding(4.dp))
             Column(verticalArrangement=Arrangement.spacedBy(4.dp)) {
-                Text(stringResource(R.string.app_name),style=SettingsType.title)
-                Text(stringResource(R.string.app_subtitle),style=SettingsType.row,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(stringResource(R.string.app_name),style=PreferenceType.title)
+                Text(stringResource(R.string.app_subtitle),style=PreferenceType.row,color=MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha=.45f)).padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
@@ -81,15 +80,15 @@ internal data class AppBuildInfo(val version: String,val number: Int,val type: S
             TextButton(onClick={onOpen("${AppBuildInfo.repository}/blob/main/LICENSE")}) {Text("Apache License 2.0")}
             TextButton(onClick={onOpen("${AppBuildInfo.repository}/blob/main/THIRD_PARTY_NOTICES.md")}) {Text("Open-source notices")}
         }
-        Text("Built with Kotlin, Jetpack Compose, Rust and libghostty-vt.",style=SettingsType.row,color=MaterialTheme.colorScheme.onSurfaceVariant)
-        Text("Provided on a best-effort basis, without warranty.",style=SettingsType.row,color=MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("Built with Kotlin, Jetpack Compose, Rust and libghostty-vt.",style=PreferenceType.row,color=MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("Provided on a best-effort basis, without warranty.",style=PreferenceType.row,color=MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
 @Composable private fun BuildInfoRow(label: String,value: String) {
     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(16.dp),verticalAlignment=Alignment.Top) {
-        Text(label,Modifier.width(64.dp),style=SettingsType.row,color=MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(value,style=SettingsType.row)
+        Text(label,Modifier.width(64.dp),style=PreferenceType.row,color=MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(value,style=PreferenceType.row)
     }
 }
 
@@ -181,6 +180,6 @@ internal data class AppBuildInfo(val version: String,val number: Int,val type: S
                 }) { Text("Release notes") }
             }
         }
-        message?.let { Text(it, style = SettingsType.detail, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        message?.let { Text(it, style = PreferenceType.detail, color = MaterialTheme.colorScheme.onSurfaceVariant) }
     }
 }

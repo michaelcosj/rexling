@@ -17,6 +17,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -125,9 +128,14 @@ internal class PromptDraft(val pane: PromptPane) {
     }
     DisposableEffect(draft) { onDispose { draft.layout = null } }
     // Keep a tap outside the editor from also activating the terminal underneath it.
-    Box(Modifier.matchParentSize().pointerInput(draft) { detectTapGestures { close() } })
+    val toolbar = LocalWorkspaceNoticeObstacles.current?.get(FloatingControlsNoticeAnchor)
+    var paneBottom by remember { mutableFloatStateOf(0f) }
+    val clearance = with(LocalDensity.current) { toolbar?.let { (paneBottom-it.top).coerceAtLeast(0f).toDp() } ?: 0.dp }
+    Box(Modifier.matchParentSize().then(if(LocalMaterial3Expressive.current) Modifier.onGloballyPositioned {
+        paneBottom=it.boundsInWindow().bottom
+    } else Modifier).pointerInput(draft) { detectTapGestures { close() } })
     val shape = RoundedCornerShape(22.dp)
-    Column(Modifier.align(Alignment.BottomCenter).padding(horizontal = 12.dp, vertical = 10.dp)
+    Column(Modifier.align(Alignment.BottomCenter).padding(start=12.dp,end=12.dp,top=10.dp,bottom=10.dp+clearance)
         .widthIn(max = 600.dp).fillMaxWidth().testTag("Prompt composer")
         .paneControlGlass(haze, backdrop, shape, readable = true, frostLevel = 100)
         .pointerInput(draft) { detectTapGestures { focus.requestFocus(); keyboard?.show() } }

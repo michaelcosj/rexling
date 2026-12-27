@@ -1,0 +1,11 @@
+<resources>
+    <style name="Theme.Rex.ExpressiveLaunch" parent="Theme.Rex">
+        <item name="android:windowSplashScreenBackground">@color/expressive_launch_surface</item>
+    </style>
+    <style name="Theme.Rex.ExpressiveLaunch.Light">
+        <item name="android:windowSplashScreenBackground">#FFFFFF</item>
+    </style>
+    <style name="Theme.Rex.ExpressiveLaunch.Dark">
+        <item name="android:windowSplashScreenBackground">#17181B</item>
+    </style>
+</resources>

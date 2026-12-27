@@ -34,21 +34,26 @@ import androidx.compose.ui.unit.dp
 }
 
 /** Draws the window's geometry with one pane highlighted. */
-@Composable internal fun PanePositionMap(layout: List<PanePlacement>,active: String,modifier: Modifier=Modifier,highContrast: Boolean=false,showOutline: Boolean=true) {
+@Composable internal fun PanePositionMap(layout: List<PanePlacement>,active: String,modifier: Modifier=Modifier,highContrast: Boolean=false,showOutline: Boolean=true,ink: androidx.compose.ui.graphics.Color?=null) {
     val scheme=MaterialTheme.colorScheme
     val highlighted=if(highContrast) lerp(scheme.primary,scheme.onSurface,.20f) else scheme.primary
     val tiledOpacity=if(highContrast) .34f else .16f
     val floatingOpacity=if(highContrast) .46f else .28f
     val outline=if(highContrast) scheme.onSurface.copy(alpha=.40f) else scheme.outlineVariant
+    val expressive=LocalMaterial3Expressive.current
     Canvas(modifier) {
+        val mapWidth=if(expressive) minOf(size.width,size.height*4f/3f) else size.width
+        val mapHeight=if(expressive) mapWidth*3f/4f else size.height
+        val left=(size.width-mapWidth)/2f
+        val top=(size.height-mapHeight)/2f
         val inset=2.dp.toPx();val gap=1.dp.toPx()
-        val width=(size.width-2*inset).coerceAtLeast(0f);val height=(size.height-2*inset).coerceAtLeast(0f)
+        val width=(mapWidth-2*inset).coerceAtLeast(0f);val height=(mapHeight-2*inset).coerceAtLeast(0f)
         layout.forEach {pane->
             val w=(pane.width*width-gap).coerceAtLeast(0f);val h=(pane.height*height-gap).coerceAtLeast(0f)
             val radius=minOf(2.dp.toPx(),w/2,h/2)
-            drawRoundRect(if(pane.id==active) highlighted else scheme.onSurface.copy(alpha=if(pane.floating) floatingOpacity else tiledOpacity),
-                Offset(inset+pane.x*width+gap/2,inset+pane.y*height+gap/2),Size(w,h),CornerRadius(radius))
+            drawRoundRect(if(ink!=null) ink.copy(alpha=if(pane.id==active) 1f else .28f) else if(pane.id==active) highlighted else scheme.onSurface.copy(alpha=if(pane.floating) floatingOpacity else tiledOpacity),
+                Offset(left+inset+pane.x*width+gap/2,top+inset+pane.y*height+gap/2),Size(w,h),CornerRadius(radius))
         }
-        if(showOutline) drawRoundRect(outline,cornerRadius=CornerRadius(5.dp.toPx()),style=Stroke(.7.dp.toPx()))
+        if(showOutline) drawRoundRect(outline,topLeft=Offset(left,top),size=Size(mapWidth,mapHeight),cornerRadius=CornerRadius(5.dp.toPx()),style=Stroke(.7.dp.toPx()))
     }
 }

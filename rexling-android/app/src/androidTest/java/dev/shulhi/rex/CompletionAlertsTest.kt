@@ -90,7 +90,7 @@ class CompletionAlertsTest {
             fun alerts()=manager.activeNotifications.filter {it.id==BackgroundMonitorService.ATTENTION_ID}
             try {
                 context.stopService(Intent(context,BackgroundMonitorService::class.java));Thread.sleep(250)
-                prefs.edit().clear().commit()
+                prefs.edit().clear().putBoolean(CodexAttentionPolicy.ENABLED,false).commit()
                 instrumentation.uiAutomation.executeShellCommand("pm grant ${context.packageName} android.permission.POST_NOTIFICATIONS").close()
                 scenario=ActivityScenario.launch(MainActivity::class.java)
                 val profile=ServerProfile.create("Loopback",peer.endpoint,"completion-fixture")
@@ -125,7 +125,7 @@ class CompletionAlertsTest {
                 peer.report("working","codex question");until("Codex work missing") {ledger().contains("state:working")}
                 scenario!!.moveToState(Lifecycle.State.CREATED)
                 peer.title("[!] Action Required | Fixture task");Thread.sleep(1500)
-                assertTrue("Experimental fallback must default off",alerts().isEmpty())
+                assertTrue("An explicitly disabled fallback must not notify",alerts().isEmpty())
                 prefs.edit().putBoolean(CodexAttentionPolicy.ENABLED,true).commit()
                 until("Codex title attention did not alert") {alerts().size==1}
                 val question=alerts().single()

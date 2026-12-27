@@ -1,4 +1,5 @@
 package dev.shulhi.rex
+import androidx.compose.ui.text.style.TextOverflow
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -6,6 +7,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -59,7 +61,7 @@ internal data class TerminalDrawerAction(
     showProgramResume: Boolean = false,
     programResume: ProgramResumeStatus? = null,
 ) {
-    SettingsDrawer(title, "Close terminal menu", onDismiss, hazeState, subtitle = subtitle.ifBlank { null }) {
+    val rows: @Composable ColumnScope.()->Unit={
         Column(
             Modifier.weight(1f, fill = false).fillMaxWidth()
                 .verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(top = 8.dp, bottom = 12.dp),
@@ -70,17 +72,24 @@ internal data class TerminalDrawerAction(
             TerminalActionRows(sessionActions, onRunAction = onDismiss)
         }
     }
+    if(LocalMaterial3Expressive.current) {
+        ExpressiveSettingsSheet(title,buttons,sessionActions,showProgramResume,programResume,onDismiss)
+    } else SettingsDrawer(title,"Close terminal menu",onDismiss,hazeState,subtitle=subtitle.ifBlank {null},content=rows)
+
 }
 
 @Composable internal fun TerminalActionButtons(
     actions: List<TerminalDrawerAction>,
     onRunAction: () -> Unit,
+    expressive: Boolean = false,
 ) {
     val colors = MaterialTheme.colorScheme
-    val shape = RoundedCornerShape(12.dp)
-    val buttonColor = colors.surfaceVariant.copy(alpha = .45f).compositeOver(colors.surface)
-    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        for (action in actions) {
+    val buttonColor = if (expressive) colors.surfaceVariant else colors.surfaceVariant.copy(alpha = .45f).compositeOver(colors.surface)
+    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(if(expressive) 2.dp else 6.dp)) {
+        for ((index,action) in actions.withIndex()) {
+            val start=if(index==0) 24.dp else 6.dp
+            val end=if(index==actions.lastIndex) 24.dp else 6.dp
+            val shape=if(expressive) RoundedCornerShape(start,end,end,start) else RoundedCornerShape(12.dp)
             val tint = if (action.enabled) colors.onSurface else colors.onSurface.copy(alpha = .38f)
             Column(
                 Modifier.weight(1f).fillMaxHeight().heightIn(min = 48.dp)
@@ -127,6 +136,18 @@ internal data class TerminalDrawerAction(
     actions: List<TerminalDrawerAction>,
     onRunAction: () -> Unit,
 ) {
+    if(LocalMaterial3Expressive.current) {
+        Column(verticalArrangement=Arrangement.spacedBy(2.dp)) {
+            actions.forEachIndexed {index,action->
+                TerminalDrawerRow(action,Modifier.clip(settingsGroupShape(index,actions.lastIndex))
+                    .background(MaterialTheme.colorScheme.surfaceVariant)) {
+                    if(!action.opensDrawer) onRunAction()
+                    action.run()
+                }
+            }
+        }
+        return
+    }
     SettingsCard {
         Column(Modifier.fillMaxWidth()) {
             actions.forEachIndexed { index, action ->
@@ -140,7 +161,7 @@ internal data class TerminalDrawerAction(
     }
 }
 
-@Composable private fun ProgramResumeRow(status: ProgramResumeStatus?) {
+@Composable internal fun ProgramResumeRow(status: ProgramResumeStatus?) {
     val colors = MaterialTheme.colorScheme
     val text = when (status?.state) {
         "ready" -> "Ready to resume"
@@ -171,13 +192,13 @@ internal data class TerminalDrawerAction(
         ChromeSymbol(if (ready) ChromeIcon.CHECK else ChromeIcon.REFRESH, Modifier.size(20.dp),
             if (ready) colors.primary else colors.onSurfaceVariant)
         Column(Modifier.weight(1f)) {
-            Text("Program resume", style = SettingsType.menuLabel)
+            Text("Program resume", style = WorkspaceType.menu)
             Text(detail, style = SettingsType.detail, color = colors.onSurfaceVariant)
         }
     }
 }
 
-@Composable private fun TerminalDrawerRow(action: TerminalDrawerAction, onClick: () -> Unit) {
+@Composable private fun TerminalDrawerRow(action: TerminalDrawerAction, modifier: Modifier=Modifier, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val tint = when {
         !action.enabled -> colors.onSurface.copy(alpha = .38f)
@@ -185,13 +206,13 @@ internal data class TerminalDrawerAction(
         else -> colors.onSurface
     }
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(enabled = action.enabled, role = Role.Button, onClick = onClick)
+        modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(enabled = action.enabled, role = Role.Button, onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         ChromeSymbol(action.icon, Modifier.size(20.dp), if (action.destructive || !action.enabled) tint else colors.onSurfaceVariant)
-        Text(action.label, Modifier.weight(1f), style = SettingsType.menuLabel, color = tint)
+        Text(action.label, Modifier.weight(1f), style = WorkspaceType.menu, color = tint)
         if (action.opensDrawer) ChromeSymbol(ChromeIcon.CHEVRON, Modifier.size(16.dp).rotate(-90f), colors.onSurfaceVariant)
     }
 }

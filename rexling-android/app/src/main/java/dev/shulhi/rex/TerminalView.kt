@@ -3,7 +3,6 @@ package dev.shulhi.rex
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
-import android.widget.Toast
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -890,17 +889,17 @@ class TerminalView(context: Context) : View(context) {
         try {
             context.startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(safe)).addCategory(Intent.CATEGORY_BROWSABLE).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         } catch (_: ActivityNotFoundException) {
-            Toast.makeText(context,"No app can open this web link",Toast.LENGTH_SHORT).show()
+            showRexMessage(context,"No app can open this web link")
         } catch (_: SecurityException) {
-            Toast.makeText(context,"Could not open this web link",Toast.LENGTH_SHORT).show()
+            showRexMessage(context,"Could not open this web link")
         }
     }
     private fun shareWebLink(url: String) {
         val safe=TerminalLinks.webUrl(url) ?: return
         val send=Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT,safe)
         try {context.startActivity(Intent.createChooser(send,"Share link").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))}
-        catch (_: ActivityNotFoundException) {Toast.makeText(context,"No app can share this link",Toast.LENGTH_SHORT).show()}
-        catch (_: SecurityException) {Toast.makeText(context,"Could not share this link",Toast.LENGTH_SHORT).show()}
+        catch (_: ActivityNotFoundException) {showRexMessage(context,"No app can share this link")}
+        catch (_: SecurityException) {showRexMessage(context,"Could not share this link")}
     }
     internal fun selectedLinkAction(action: TerminalLinkAction): Boolean {
         val url=selectionLink?.url?.let(TerminalLinks::openableUrl) ?: return false

@@ -64,8 +64,7 @@ private val arrowIcons=mapOf("left" to ChromeIcon.LEFT,"down" to ChromeIcon.DOWN
         }
     }}
     var atRim by remember(inputKey) {mutableStateOf(false)}
-    Box(modifier.fillMaxHeight().systemGestureExclusion().clip(RoundedCornerShape(11.dp))
-        .background(if(active || popupOpen) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant)
+    Box(modifier.fillMaxHeight().systemGestureExclusion().toolbarKeySurface(active || popupOpen)
         .semantics {
             contentDescription="Arrow keys";role=Role.Button;selected=active || popupOpen
             stateDescription=if(steeringPreview) direction?.let {"${it.replaceFirstChar(Char::uppercaseChar)} arrow"} ?: "Neutral" else if(popupOpen) "Arrow popup expanded" else if(useJoystick && enabled) "Tap for arrows or slide to steer" else "Tap for arrows"

@@ -51,19 +51,25 @@ class PaneChromeTest {
     private var opened=0
     private var scrolledToLatest=0
     private fun carousel(initial: String="a",count: Int=3,history: Boolean=false,titles: Map<String,String> = emptyMap(),directories: Map<String,String> = emptyMap(),colored: Boolean=false,dark: Boolean=false,
-        indicatorStyle: PaneIndicatorStyle=PaneIndicatorStyle.DOTS,glassLevel: Int=0) {
-        val blocks=listOf(BlockItem("a","shell"),BlockItem("b","shell"),BlockItem("c","shell")).take(count)
+        indicatorStyle: PaneIndicatorStyle=PaneIndicatorStyle.DOTS,glassLevel: Int=0,expressive: Boolean=false) {
+        val blocks=listOf(BlockItem("a","shell"),BlockItem("b","shell"),BlockItem("c","shell"),BlockItem("d","shell")).take(count)
         val cells=if(colored) (0 until 60).flatMap {y->(0 until 80).map {x->TerminalCell(x,y,"",-1,if(x%2==0) 0xffff0000.toInt() else 0xff0000ff.toInt(),0,1)}} else emptyList()
         val screen=TerminalScreen(if(colored) 80 else 20,if(colored) 60 else 10,null,null,-1,0,cells,if(history) TerminalScroll(80,10,10) else TerminalScroll())
         ui.setContent {
             var selected by remember {mutableStateOf(initial)}
             MaterialTheme(colorScheme=if(dark) darkColorScheme() else MaterialTheme.colorScheme) {
-                CompositionLocalProvider(LocalOverlayGlassLevel provides glassLevel) {
+                CompositionLocalProvider(LocalMaterial3Expressive provides expressive, LocalOverlayGlassLevel provides glassLevel) {
+                    val swipeMap=remember {mutableStateOf<SwipeMap?>(null)}
+                    androidx.compose.foundation.layout.Column {
                     TerminalCarousel(blocks,selected,selected,screen,{screen},
                         mapOf("a" to ProgramIdentity(ProgramKind.TERMINAL,"fish"),
                             "b" to ProgramIdentity(ProgramKind.CODEX,"Codex"),"c" to ProgramIdentity(ProgramKind.NEOVIM,"Neovim")),
                         false,10f,{},{},{_,_,_,_,_->},{},{scrolledToLatest++},{_,_->},{selected=it;this@PaneChromeTest.selected.add(it)},{opened++},{terminal=it},Modifier.size(320.dp,480.dp).testTag("Terminal carousel"),paneLayout=listOf(PanePlacement("a",0f,0f,.5f,1f),PanePlacement("b",.5f,0f,.5f,.5f),PanePlacement("c",.5f,.5f,.5f,.5f)).filter {p->blocks.any {it.id==p.id}},titles=titles,directories=directories,
-                        paneIndicatorStyle=indicatorStyle)
+                        paneIndicatorStyle=indicatorStyle,dockSwipeMap=swipeMap)
+                    if(expressive) Box(Modifier.testTag("Dock pane slot")) {
+                        ExpressivePanePill(blocks,selected,emptyMap(),emptySet(),{},{},swipeMap=swipeMap.value)
+                    }
+                    }
                 }
             }
         }
@@ -316,6 +322,36 @@ class PaneChromeTest {
         ui.runOnIdle {terminal.onPaneDragEnd?.invoke(dx,0f)}
         repeat(22) {ui.mainClock.advanceTimeByFrame();badge().assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription,expected))}
     }
+    private fun expressiveWrap(count: Int) {
+        carousel(count=count, expressive=true)
+        val ids=listOf("a","b","c","d").take(count)
+        var index=0
+        val steps=listOf(-1)+List(count+1){1}+List(count+1){-1}
+        val expected=mutableListOf<String>()
+        for(step in steps) {
+            index=Math.floorMod(index+step,count)
+            expected+=ids[index]
+            val dx=terminal.width * -.6f * step
+            ui.runOnIdle {terminal.onPaneDrag?.invoke(dx,true)}
+            ui.mainClock.advanceTimeBy(32)
+            ui.onNodeWithContentDescription("Pane switch caption",useUnmergedTree=true).assertDoesNotExist()
+            val map=ui.onNodeWithContentDescription("Pane switch layout")
+            if(count==2) {
+                map.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription,ids[index]))
+                val bounds=map.getUnclippedBoundsInRoot()
+                val slot=ui.onNodeWithTag("Dock pane slot").getUnclippedBoundsInRoot()
+                assertTrue(bounds.left>=slot.left && bounds.right<=slot.right && bounds.top>=slot.top && bounds.bottom<=slot.bottom)
+                ui.onAllNodesWithContentDescription("shell").assertCountEquals(0)
+            } else map.assertDoesNotExist()
+            ui.runOnIdle {terminal.onPaneDragEnd?.invoke(dx,0f)}
+            ui.mainClock.advanceTimeBy(650)
+            map.assertDoesNotExist()
+            ui.onAllNodesWithContentDescription("shell").assertCountEquals(count)
+        }
+        ui.runOnIdle {assertEquals(expected,selected)}
+    }
+    @Test fun expressiveTwoPanesWrapWithMapInDock()=expressiveWrap(2)
+    @Test fun expressiveFourPanesWrapWithIncompleteMapGeometry()=expressiveWrap(4)
     @Test fun firstAndLastPanesWrapWithoutReversingTheAnimationTarget() {
         carousel();swipe(-1,"c");swipe(1,"a")
         ui.runOnIdle {assertEquals(listOf("c","a"),selected)}
@@ -782,10 +818,12 @@ class PaneChromeTest {
         val initialTab=top(firstTab)
         val initialButton=top(newTab)
         ui.mainClock.autoAdvance=false
-        ui.runOnIdle {height=380.dp}
+        // Android delivers intermediate viewport heights during the IME animation.
+        ui.runOnIdle {height=300.dp}
         ui.mainClock.advanceTimeBy(64)
         val movingTab=top(firstTab)
         val movingButton=top(newTab)
+        ui.runOnIdle {height=380.dp}
         ui.mainClock.advanceTimeBy(1000)
         assertTrue("The tab should animate toward its new position",movingTab>initialTab && movingTab<top(firstTab))
         assertEquals(movingTab-initialTab,movingButton-initialButton,1f)

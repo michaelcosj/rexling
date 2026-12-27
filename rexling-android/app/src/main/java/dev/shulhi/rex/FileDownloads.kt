@@ -5,7 +5,6 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.DocumentsContract
 import android.webkit.MimeTypeMap
-import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -13,7 +12,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.LinearProgressIndicator
@@ -69,7 +67,7 @@ internal class FileDownloads(private val context: Context,private val scope: Cor
             try {
                 withContext(Dispatchers.IO) {saveFile(target,destination)}
                 saved=true
-                Toast.makeText(context,"Saved ${target.name}",Toast.LENGTH_SHORT).show()
+                showRexMessage(context,"Saved ${target.name}")
             } catch(canceled: CancellationException) {
                 throw canceled
             } catch(error: Exception) {
@@ -136,14 +134,14 @@ internal class FileDownloads(private val context: Context,private val scope: Cor
         if(target!=null && destination!=null) downloads.start(target,destination)
     }
     downloads.prompt?.let {target->
-        AlertDialog(onDismissRequest={downloads.prompt=null},
-            title={Text("Download from ${target.server.label}?",style=SettingsType.title)},
+        RexAlertDialog(onDismissRequest={downloads.prompt=null},
+            title={Text("Download from ${target.server.label}?",style=PreferenceType.title)},
             text={
                 Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
                     ChromeSymbol(ChromeIcon.FILE,Modifier.size(22.dp),MaterialTheme.colorScheme.onSurfaceVariant)
                     Column(verticalArrangement=Arrangement.spacedBy(4.dp)) {
-                        Text(target.name,style=SettingsType.section)
-                        Text(target.path,style=SettingsType.detail,fontFamily=MonoUi,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(target.name,style=PreferenceType.section)
+                        Text(target.path,style=PreferenceType.detail,fontFamily=MonoUi,color=MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             },
@@ -163,7 +161,7 @@ internal class FileDownloads(private val context: Context,private val scope: Cor
             dismissButton={TextButton(onClick={downloads.prompt=null}) {Text("Cancel")}})
     }
     downloads.active?.let {target->
-        AlertDialog(onDismissRequest={},title={Text("Downloading file")},
+        RexAlertDialog(onDismissRequest={},title={Text("Downloading file")},
             text={
                 Column(verticalArrangement=Arrangement.spacedBy(12.dp)) {
                     Text(target.name)
@@ -174,6 +172,6 @@ internal class FileDownloads(private val context: Context,private val scope: Cor
             },
             confirmButton={TextButton(onClick=downloads::cancel) {Text("Cancel")}})
     }
-    if(downloads.notice.isNotBlank()) AlertDialog(onDismissRequest={downloads.notice=""},title={Text("File download")},
+    if(downloads.notice.isNotBlank()) RexAlertDialog(onDismissRequest={downloads.notice=""},title={Text("File download")},
         text={Text(downloads.notice)},confirmButton={TextButton(onClick={downloads.notice=""}) {Text("OK")}})
 }

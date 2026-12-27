@@ -27,11 +27,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.roundToInt
 
-internal val UploadPillText=ChromeType.section
+internal val UploadPillText @Composable get()=if(LocalMaterial3Expressive.current) ExpressiveType.group else ChromeType.section
 internal val NoticeCardShape=RoundedCornerShape(20.dp)
 
 @Composable internal fun ImageUploadOverlay(status: ImageUploadStatus,onRetry: ()->Unit,onCancel: ()->Unit,modifier: Modifier=Modifier,retryable: Boolean=true,hazeState: dev.chrisbanes.haze.HazeState?=null) {
-    val localHaze=remember {dev.chrisbanes.haze.HazeState()}
     val scheme=MaterialTheme.colorScheme
     val failed=status.phase==ImagePhase.FAILED
     val success=status.phase==ImagePhase.SUCCESS
@@ -46,7 +45,7 @@ internal val NoticeCardShape=RoundedCornerShape(20.dp)
     val container by animateColorAsState(if(success) successSurface else surface,tween(200),label="Upload success fill")
     val accent by animateColorAsState(if(success) green else action,tween(200),label="Upload success ring")
     val titleColor by animateColorAsState(if(success && !dark) Color(0xff1e7143) else ink,tween(200),label="Upload success text")
-    TransferNoticeSurface(modifier,hazeState ?: localHaze,container,ink,"File upload",
+    TransferNoticeSurface(modifier,hazeState,container,ink,"File upload",
         shape=if(failed) NoticeCardShape else CircleShape,outline=accent.copy(alpha=.25f)) {
         Column(Modifier.animateContentSize(spring(dampingRatio=.9f,stiffness=500f),alignment=Alignment.BottomEnd)) {
             if(failed) {
@@ -67,7 +66,7 @@ internal val NoticeCardShape=RoundedCornerShape(20.dp)
                         if(it==EnterExitState.Visible) 0f else 2.5f
                     }
                     Text(label,Modifier.blur(softness.dp,BlurredEdgeTreatment.Unbounded),style=UploadPillText,
-                        color=titleColor,maxLines=1,overflow=TextOverflow.Ellipsis)
+                        color=titleColor,maxLines=if(LocalMaterial3Expressive.current) Int.MAX_VALUE else 1,overflow=TextOverflow.Ellipsis)
                 }
                 if(uploading) UploadPercentage(percent)
                 if(!success) IconButton(onClick=onCancel,modifier=Modifier.size(32.dp).semantics {
@@ -87,8 +86,8 @@ internal val NoticeCardShape=RoundedCornerShape(20.dp)
             horizontalArrangement=Arrangement.spacedBy(10.dp)) {
             ChromeSymbol(icon,Modifier.padding(top=6.dp).size(18.dp),iconColor)
             Column(Modifier.weight(1f).padding(top=5.dp),verticalArrangement=Arrangement.spacedBy(3.dp)) {
-                Text(title,style=ChromeType.section,color=ink)
-                if(detail.isNotBlank()) Text(detail,style=ChromeType.detail,color=ink.copy(alpha=.75f))
+                Text(title,style=if(LocalMaterial3Expressive.current) ExpressiveType.selected else ChromeType.section,color=ink)
+                if(detail.isNotBlank()) Text(detail,style=if(LocalMaterial3Expressive.current) ExpressiveType.detail else ChromeType.detail,color=ink.copy(alpha=.75f))
             }
             IconButton(onClick=onDismiss,modifier=Modifier.size(32.dp).semantics {
                 contentDescription=dismissLabel
@@ -96,7 +95,7 @@ internal val NoticeCardShape=RoundedCornerShape(20.dp)
         }
         if(retry!=null) TextButton(onClick=retry,modifier=Modifier.align(Alignment.End).padding(end=4.dp),
             colors=ButtonDefaults.textButtonColors(contentColor=actionColor)) {
-            Text("Retry",style=ChromeType.section)
+            Text("Retry",style=if(LocalMaterial3Expressive.current) ExpressiveType.group else ChromeType.section)
         }
     }
 }
@@ -129,7 +128,7 @@ private fun uploadTextTransition() =
 }
 
 @Composable private fun UploadPercentage(percent: Int) {
-    val digitWidth=with(LocalDensity.current) {7.5.sp.toDp()}
+    val digitWidth=with(LocalDensity.current) {(if(LocalMaterial3Expressive.current) 9.sp else 7.5.sp).toDp()}
     Row(Modifier.clearAndSetSemantics {contentDescription="$percent%"},verticalAlignment=Alignment.CenterVertically) {
         val digits=percent.toString()
         digits.forEachIndexed {index,digit->
@@ -153,6 +152,20 @@ private fun uploadTextTransition() =
     container: Color?=null,ink: Color=MaterialTheme.colorScheme.onSurface,title: String?,
     shape: Shape=CircleShape,outline: Color?=null,content: @Composable ()->Unit) {
     val localHaze=remember {dev.chrisbanes.haze.HazeState()}
+    if(LocalMaterial3Expressive.current) {
+        val colors=MaterialTheme.colorScheme
+        if (shape == CircleShape) {
+            val semantics = if (title == null) Modifier else Modifier.semantics { paneTitle = title }
+            ExpressiveNoticePill(modifier.then(semantics), hazeState, container ?: colors.surface, ink, content)
+            return
+        }
+        Surface(modifier.widthIn(max=280.dp).then(if(title!=null) Modifier.semantics {paneTitle=title} else Modifier),
+            shape=shape,color=Color.Transparent,contentColor=ink,
+            border=BorderStroke(1.dp,outline ?: colors.outlineVariant),shadowElevation=2.dp) {
+            Box(Modifier.noticeBackdrop(hazeState,container ?: colors.surfaceContainerLowest)) {content()}
+        }
+        return
+    }
     val lightGlass=LocalGlassEffects.current && MaterialTheme.colorScheme.surface.luminance()>=.45f
     Surface(modifier.widthIn(max=280.dp)
         .paneControlGlass(hazeState ?: localHaze,LocalWorkspaceLiquidBackdrop.current,shape,tint=container,

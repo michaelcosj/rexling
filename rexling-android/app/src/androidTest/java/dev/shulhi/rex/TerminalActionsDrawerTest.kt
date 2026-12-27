@@ -31,6 +31,32 @@ import org.junit.runner.RunWith
 class TerminalActionsDrawerTest {
     @get:Rule val ui = createComposeRule()
 
+    private fun expressiveSettings(dark: Boolean) {
+        val themeLabel=if(dark) "Light theme" else "Dark theme"
+        var theme=dark
+        ui.setContent {
+            CompositionLocalProvider(LocalMaterial3Expressive provides true) {
+                RexTheme(dark,ThemeCatalog.defaults[if(dark) 0 else 1]) {
+                    ExpressiveSettingsSheet("Workspace",
+                        listOf(TerminalDrawerAction("Settings",ChromeIcon.SETTINGS,opensDrawer=true){},
+                            TerminalDrawerAction("Port forwards",ChromeIcon.PORT_FORWARD){},
+                            TerminalDrawerAction("Remote hosts",ChromeIcon.SERVER){},
+                            TerminalDrawerAction(themeLabel,ChromeIcon.MOON){theme=!dark}),
+                        emptyList(),false,null,{})
+                }
+            }
+        }
+        ui.onNodeWithText("Settings").assertIsDisplayed()
+        captureExpressiveScreen("settings-$dark")
+        ui.onNodeWithText("Text size").assertDoesNotExist()
+        ui.onNodeWithText("Port forwards").assertHasClickAction()
+        ui.onNodeWithText("Remote hosts").assertHasClickAction()
+        ui.onNodeWithText(themeLabel).performClick()
+        ui.runOnIdle {assertEquals(!dark,theme)}
+    }
+    @Test fun expressiveLight()=expressiveSettings(false)
+    @Test fun expressiveDark()=expressiveSettings(true)
+
     @Test fun quickActionsFitOnTheFoldCoverScreen() {
         ui.setContent {
             val density = Density(LocalWindowInfo.current.containerSize.width / 554f)

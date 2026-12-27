@@ -44,6 +44,25 @@ class KeyboardToolbarTest {
         ui.onNodeWithText("Release control").performScrollTo().performClick()
         ui.runOnIdle {assertEquals(1,releases)}
     }
+    @Test fun expressiveQuickActionsUseConnectedShortcuts() {
+        val calls=mutableListOf<String>()
+        ui.setContent {
+            CompositionLocalProvider(LocalMaterial3Expressive provides true) {
+                RexTheme(true,ThemeCatalog.defaults[0]) {
+                    QuickActionsDrawer(true,true,null,{calls+="paste"},{calls+="photo"},{calls+="file"},
+                        {calls+="compose"},{})
+                }
+            }
+        }
+        val shortcuts=listOf(ui.onNode(hasText("Paste",substring=true) and hasClickAction()),
+            ui.onNodeWithText("Choose photo"),ui.onNodeWithText("Attach file"),ui.onNodeWithText("Compose"))
+        val bounds=shortcuts.map {it.assertIsDisplayed().getUnclippedBoundsInRoot()}
+        bounds.zipWithNext().forEach {(left,right)->assertTrue(right.left-left.right in 1.dp..3.dp)}
+        shortcuts.drop(1).forEach {it.performClick()}
+        ui.runOnIdle {assertEquals(listOf("photo","file","compose"),calls)}
+        captureExpressiveScreen("quick-action-group")
+    }
+
     @Test fun composeKeepsDraftAndUsesTheToolbarForInsertion() {
         val draft = PromptDraft(PromptPane("server", "session", "pane"))
         var open by mutableStateOf(false)
@@ -111,6 +130,40 @@ class KeyboardToolbarTest {
         ui.onNodeWithContentDescription("Close composer").assertIsDisplayed()
         ui.onNodeWithContentDescription("Send prompt").performClick()
         ui.runOnIdle { assertEquals(listOf(text), inserted) }
+    }
+    @Test fun expressiveComposerAndUploadClearTheFloatingControls() {
+        val draft=PromptDraft(PromptPane("host","session","pane"))
+        val target=ImageTarget("host","https://fixture","session","pane",1,1,ProgramKind.CODEX,"Fixture")
+        var composing by mutableStateOf(true)
+        var controlsHeight by mutableStateOf(96.dp)
+        ui.setContent {
+            CompositionLocalProvider(LocalMaterial3Expressive provides true,
+                LocalWorkspaceNoticeObstacles provides remember { mutableStateMapOf<Any,androidx.compose.ui.geometry.Rect>() }) {
+                RexTheme(false,ThemeCatalog.defaults[1]) {
+                    val haze=remember { HazeState() }
+                    Box(Modifier.fillMaxSize().imePadding()) {
+                        if(composing) PromptComposer(draft,haze,null) {}
+                        else WorkspaceTransferNotices(haze) {
+                            ImageUploadOverlay(ImageUploadStatus(target,ImagePhase.UPLOADING,progress=.5f),
+                                {},{},Modifier.testTag("Upload"))
+                        }
+                        Spacer(Modifier.align(androidx.compose.ui.Alignment.BottomCenter).fillMaxWidth().height(controlsHeight)
+                            .workspaceNoticeObstacle(FloatingControlsNoticeAnchor).testTag("Controls"))
+                    }
+                }
+            }
+        }
+        fun assertClear(tag: String) {
+            ui.waitForIdle()
+            val controls=ui.onNodeWithTag("Controls").getUnclippedBoundsInRoot()
+            val panel=ui.onNodeWithTag(tag).assertIsDisplayed().getUnclippedBoundsInRoot()
+            assertTrue("$tag should sit above the controls",panel.bottom <= controls.top-7.dp)
+        }
+        assertClear("Prompt composer")
+        ui.runOnIdle {composing=false}
+        assertClear("Upload")
+        ui.runOnIdle {controlsHeight=60.dp}
+        assertClear("Upload")
     }
     @Test fun complementaryActionReusesTheEnterSlot() {
         var action by mutableStateOf(ToolbarEnterAction.ENTER)

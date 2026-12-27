@@ -37,6 +37,49 @@ class ActivitySheetTest {
             instrumentation.uiAutomation.takeScreenshot().compress(Bitmap.CompressFormat.PNG,100,it)
         }
     }
+    private fun expressivePanel(dark: Boolean) {
+        val host=ServerProfile.create("Linux","https://linux.example","a")
+        val records=listOf(record("working","Building","s1","pane1"),record("blocked","Review","s2","pane2"))
+        var markedAll=false
+        var marked: ActivityTarget?=null
+        var opened: ActivityTarget?=null
+        ui.setContent { androidx.compose.runtime.CompositionLocalProvider(LocalMaterial3Expressive provides true) {
+            RexTheme(dark,ThemeCatalog.defaults[if(dark) 0 else 1]) {
+                ExpressiveSessions(emptyList(),listOf(host),"","",SessionTreeActions({},{_,_->}),
+                    androidx.compose.runtime.remember {SidebarNavigationState().apply {expressiveHosts=setOf("another-host")}},true,1,emptyMap(),{},{},{},{},onMarkAllSeen={markedAll=true}) {query,listPadding,statuses->
+                    ExpressiveActivityList(listOf(ActivitySource(host,true,false,"",false,records)),query,{opened=it},{_,_->},statuses=statuses,contentPadding=listPadding,onSeen={marked=it})
+                }
+            }
+        }}
+        ui.onNodeWithText("Review").assertIsDisplayed()
+        ui.onNodeWithText("Building").assertIsDisplayed()
+        ui.onNodeWithTag("Activity unread dot ${records[1].key}",useUnmergedTree=true).assertIsDisplayed()
+        ui.onNodeWithTag("Activity unread dot ${records[0].key}",useUnmergedTree=true).assertDoesNotExist()
+        ui.onNodeWithContentDescription("Filter").performClick()
+        fun option(label:String)=ui.onNode(hasText(label) and hasAnyAncestor(isPopup()))
+        option("Working").performClick()
+        ui.onNodeWithText("Review").assertDoesNotExist()
+        option("Needs you").performClick()
+        option("Working").assertIsSelected()
+        option("Needs you").assertIsSelected()
+        ui.onNodeWithText("Review").assertExists()
+        option("All activity").performClick()
+        captureExpressiveScreen("activity-$dark")
+        ui.onNodeWithText("Reply").assertIsDisplayed()
+        val eye=ui.onNodeWithContentDescription("Activity").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val dot=ui.onNodeWithTag("Activity unread dot",useUnmergedTree=true).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        assertTrue(dot.center.x>eye.center.x && dot.center.y<eye.center.y && eye.contains(dot.center))
+        ui.onNodeWithContentDescription("Sessions").assertIsDisplayed()
+        ui.onNodeWithContentDescription("New session").assertDoesNotExist()
+        ui.onNodeWithContentDescription("Mark all seen").performClick()
+        ui.runOnIdle {assertTrue(markedAll)}
+        ui.onNodeWithContentDescription("Mark Review seen").performClick()
+        ui.runOnIdle {assertEquals("pane2",marked?.record?.block);assertEquals(null,opened)}
+        ui.onNodeWithText("Review").performClick()
+        ui.runOnIdle {assertEquals("pane2",opened?.record?.block)}
+    }
+    @Test fun expressiveLight()=expressivePanel(false)
+    @Test fun expressiveDark()=expressivePanel(true)
     @Test fun activityIsGroupedAndSelectingPreservesServerAndPaneIdentity() {
         val a=ServerProfile.create("Linux","https://linux.example","a");val b=ServerProfile.create("Mac","https://mac.example","b")
         val first=record("working","Building","s1","pane1");val second=record("blocked","Review","s2","pane2")
@@ -147,10 +190,12 @@ class ActivitySheetTest {
             val color=MaterialTheme.colorScheme.primary
             androidx.compose.foundation.layout.Row {
                 androidx.compose.foundation.Canvas(androidx.compose.ui.Modifier.testTag("horizontal marker").size(39.dp,3.dp)) {
-                    drawTabMarker(color,androidx.compose.ui.geometry.Offset.Zero,size,percent=35,brightness=1f)
+                    drawRect(androidx.compose.ui.graphics.Color.Black)
+                    drawTabMarker(color,androidx.compose.ui.geometry.Offset.Zero,size,percent=35,brightness=1f,rimFrame=null)
                 }
                 androidx.compose.foundation.Canvas(androidx.compose.ui.Modifier.testTag("vertical marker").size(3.dp,39.dp)) {
-                    drawTabMarker(color,androidx.compose.ui.geometry.Offset.Zero,size,percent=35,brightness=1f,vertical=true)
+                    drawRect(androidx.compose.ui.graphics.Color.Black)
+                    drawTabMarker(color,androidx.compose.ui.geometry.Offset.Zero,size,percent=35,brightness=1f,rimFrame=null,vertical=true)
                 }
             }
         }}
@@ -159,7 +204,12 @@ class ActivitySheetTest {
         val filled=horizontal.getPixel(horizontal.width/5,horizontal.height/2)
         val track=horizontal.getPixel(horizontal.width*3/5,horizontal.height/2)
         assertNotEquals(filled,track)
-        assertEquals(filled,vertical.getPixel(vertical.width/2,vertical.height*4/5))
+        // The vertical gradient varies along screen Y. Compare the fill with its own
+        // track, then check both tracks agree to verify the origin of each fill.
+        val verticalFill=vertical.getPixel(vertical.width/2,vertical.height*4/5)
+        val verticalTrack=vertical.getPixel(vertical.width/2,vertical.height*2/5)
+        assertTrue(android.graphics.Color.blue(filled)>android.graphics.Color.blue(track))
+        assertTrue(android.graphics.Color.blue(verticalFill)>android.graphics.Color.blue(verticalTrack))
         assertEquals(track,vertical.getPixel(vertical.width/2,vertical.height*2/5))
     }
     @Test fun backgroundMetadataRefreshDoesNotDrawASecondIndicatorOrMoveRows() {
