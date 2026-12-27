@@ -18,11 +18,13 @@ class ExpressiveTabsTest {
     private fun checkTarget(dark: Boolean) {
         val windows=listOf("Plan","Build","Review").map {WindowItem(it,it,listOf(BlockItem(it,it)))}
         var action=""
+        var dismissed=false
         ui.setContent {
             CompositionLocalProvider(LocalMaterial3Expressive provides true) {
                 RexTheme(dark,ThemeCatalog.defaults[if(dark) 0 else 1]) {
                     ExpressiveTabs(windows,"Review",AppState(),{0},{action="open $it"},{action="new"},
-                        {},{},{action="rename "+it.id},{action="close "+it.id})
+                        {},{dismissed=true},{action="rename "+it.id},{action="close "+it.id},
+                        onPrevious={assertTrue(dismissed);action="previous"})
                 }
             }
         }
@@ -31,6 +33,8 @@ class ExpressiveTabsTest {
             val button = ui.onNodeWithContentDescription(label).getUnclippedBoundsInRoot()
             assertTrue("Selected tab should clear $label", button.top - selected.bottom >= 3.5.dp)
         }
+        ui.onNodeWithContentDescription("Switch to previous tab or session").assertIsEnabled().performClick()
+        ui.runOnIdle {assertEquals("previous",action)}
         ui.onNodeWithText("Build").assertIsDisplayed()
         captureExpressiveScreen("tabs-$dark")
         ui.onNodeWithText("Build").performTouchInput { swipeLeft() }
@@ -56,6 +60,7 @@ class ExpressiveTabsTest {
         val title=ui.onNodeWithText("Editor")
         val anchor=title.getUnclippedBoundsInRoot()
         title.performClick()
+        ui.onNodeWithContentDescription("Switch to previous tab or session").assertIsNotEnabled()
         val footer=ui.onNodeWithContentDescription("All sessions").assertIsDisplayed().getUnclippedBoundsInRoot()
         assertTrue(footer.bottom < anchor.top)
     }

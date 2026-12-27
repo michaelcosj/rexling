@@ -219,7 +219,7 @@ internal fun transferNoticeLift(notice: Rect,workspaceTop: Float,obstacles: Coll
                     Text(label,Modifier.weight(1f,fill=false).clip(RoundedCornerShape(4.dp))
                         .clickable(enabled=ready,role=Role.Button,onClick={PortForwards.openBrowser(context,message.url)})
                         .semantics {contentDescription=if(ready) "Open forwarded link" else "Forwarding status"},
-                        style=UploadPillText,color=ink,maxLines=1,overflow=TextOverflow.Ellipsis)
+                        style=UploadPillText,color=ink,maxLines=if(LocalMaterial3Expressive.current) Int.MAX_VALUE else 1,overflow=TextOverflow.Ellipsis)
                     if(ready) IconButton(onClick={
                         (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("Forwarded link",message.url))
                     },modifier=Modifier.size(32.dp).semantics {contentDescription="Copy forwarded link"}) {

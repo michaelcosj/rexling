@@ -86,6 +86,50 @@ class ConnectionChromeTest {
         ui.runOnIdle {assertEquals(2,undo)}
     }
 
+    @Test fun expressiveStatusAndTransferPillsShareTheSingleLineHeight() {
+        val target = ImageTarget("fixture", "https://fixture", "s", "b", 1, 1, ProgramKind.CODEX, "Fixture")
+        ui.setContent {
+            CompositionLocalProvider(LocalMaterial3Expressive provides true) {
+                Column {
+                    ConnectionNotice(ConnectionFeedback(ConnectionNoticeKind.OFFLINE), {}, Modifier.testTag("status"))
+                    ImageUploadOverlay(ImageUploadStatus(target, ImagePhase.SUCCESS), {}, {}, Modifier.testTag("upload"))
+                    ClosedTerminalNotice(false, remember { HazeState() }, {}, {}, Modifier.testTag("undo"))
+                }
+            }
+        }
+        for (tag in listOf("status", "upload", "undo")) {
+            val pixels = ui.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot.height
+            assertEquals(with(ui.density) { 40.dp.toPx() }, pixels, 1f)
+        }
+    }
+
+    @Test fun expressiveActionNoticesMatchAndWrapWhenThePaneNarrows() {
+        var width by mutableStateOf(360.dp)
+        var taken = false
+        ui.setContent {
+            CompositionLocalProvider(LocalMaterial3Expressive provides true) {
+                Column(Modifier.size(width, 240.dp)) {
+                    ClosedTerminalNotice(false, remember { HazeState() }, {}, {}, Modifier.testTag("undo"))
+                    OtherOwnerNotice("pane", true, true, 120 to 40, { taken = true }, Modifier.testTag("take"))
+                }
+            }
+        }
+        ui.mainClock.advanceTimeBy(500)
+        fun height(tag: String) = ui.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot.height
+        fun labelLayout(): TextLayoutResult {
+            val layouts = mutableListOf<TextLayoutResult>()
+            ui.onNodeWithText("Sized elsewhere 120×40").performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+            return layouts.single()
+        }
+        assertEquals(height("undo"), height("take"), 1f)
+        assertEquals(1, labelLayout().lineCount)
+        ui.runOnIdle { width = 180.dp }
+        assertTrue(labelLayout().lineCount > 1)
+        assertFalse(labelLayout().hasVisualOverflow)
+        ui.onNodeWithText("Take over").performClick()
+        ui.runOnIdle { assertTrue(taken) }
+    }
+
     @Test fun closedTerminalNoticeKeepsCompactLabelsAndInlineUndo() {
         var undos = 0
         var dismisses = 0

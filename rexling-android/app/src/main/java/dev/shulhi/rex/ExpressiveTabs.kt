@@ -120,7 +120,8 @@ internal fun WindowItem.expressiveTabTitle(focus: Int, number: Int, state: AppSt
 
 @Composable internal fun ExpressiveTabs(windows: List<WindowItem>,selected: String,state: AppState,
     paneIndex: (WindowItem)->Int,onSelect: (String)->Unit,onNew: ()->Unit,onSidebar: ()->Unit,
-    onDismiss: ()->Unit,onRename: (WindowItem)->Unit,onClose: (WindowItem)->Unit,onMove: ((String,String?)->Boolean)?=null,controlsClearance: Dp?=null) {
+    onDismiss: ()->Unit,onRename: (WindowItem)->Unit,onClose: (WindowItem)->Unit,onMove: ((String,String?)->Boolean)?=null,controlsClearance: Dp?=null,
+    onPrevious: (() -> Unit)?=null) {
     var revealed by remember {mutableStateOf<String?>(null)}
     WorkspaceMenu(324.dp,onDismiss,controlsClearance) {
         LazyColumn(Modifier.weight(1f,fill=false)) {
@@ -137,6 +138,10 @@ internal fun WindowItem.expressiveTabTitle(focus: Int, number: Int, state: AppSt
             }
         }
         MenuFooter(listOf(SwitcherRowAction("New tab",ChromeIcon.ADD){onDismiss();onNew()},
+            SwitcherRowAction("Switch to previous tab or session",ChromeIcon.LAST_WORKSPACE,enabled=onPrevious!=null) {
+                onDismiss()
+                onPrevious?.invoke()
+            },
             SwitcherRowAction("All sessions",ChromeIcon.WINDOW_STACK,run=onSidebar)))
     }
 }

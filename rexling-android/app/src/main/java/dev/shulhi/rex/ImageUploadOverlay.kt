@@ -66,7 +66,7 @@ internal val NoticeCardShape=RoundedCornerShape(20.dp)
                         if(it==EnterExitState.Visible) 0f else 2.5f
                     }
                     Text(label,Modifier.blur(softness.dp,BlurredEdgeTreatment.Unbounded),style=UploadPillText,
-                        color=titleColor,maxLines=1,overflow=TextOverflow.Ellipsis)
+                        color=titleColor,maxLines=if(LocalMaterial3Expressive.current) Int.MAX_VALUE else 1,overflow=TextOverflow.Ellipsis)
                 }
                 if(uploading) UploadPercentage(percent)
                 if(!success) IconButton(onClick=onCancel,modifier=Modifier.size(32.dp).semantics {
@@ -86,8 +86,8 @@ internal val NoticeCardShape=RoundedCornerShape(20.dp)
             horizontalArrangement=Arrangement.spacedBy(10.dp)) {
             ChromeSymbol(icon,Modifier.padding(top=6.dp).size(18.dp),iconColor)
             Column(Modifier.weight(1f).padding(top=5.dp),verticalArrangement=Arrangement.spacedBy(3.dp)) {
-                Text(title,style=ChromeType.section,color=ink)
-                if(detail.isNotBlank()) Text(detail,style=ChromeType.detail,color=ink.copy(alpha=.75f))
+                Text(title,style=if(LocalMaterial3Expressive.current) ExpressiveType.selected else ChromeType.section,color=ink)
+                if(detail.isNotBlank()) Text(detail,style=if(LocalMaterial3Expressive.current) ExpressiveType.detail else ChromeType.detail,color=ink.copy(alpha=.75f))
             }
             IconButton(onClick=onDismiss,modifier=Modifier.size(32.dp).semantics {
                 contentDescription=dismissLabel
@@ -95,7 +95,7 @@ internal val NoticeCardShape=RoundedCornerShape(20.dp)
         }
         if(retry!=null) TextButton(onClick=retry,modifier=Modifier.align(Alignment.End).padding(end=4.dp),
             colors=ButtonDefaults.textButtonColors(contentColor=actionColor)) {
-            Text("Retry",style=ChromeType.section)
+            Text("Retry",style=if(LocalMaterial3Expressive.current) ExpressiveType.group else ChromeType.section)
         }
     }
 }
@@ -154,6 +154,11 @@ private fun uploadTextTransition() =
     val localHaze=remember {dev.chrisbanes.haze.HazeState()}
     if(LocalMaterial3Expressive.current) {
         val colors=MaterialTheme.colorScheme
+        if (shape == CircleShape) {
+            val semantics = if (title == null) Modifier else Modifier.semantics { paneTitle = title }
+            ExpressiveNoticePill(modifier.then(semantics), hazeState, container ?: colors.surface, ink, content)
+            return
+        }
         Surface(modifier.widthIn(max=280.dp).then(if(title!=null) Modifier.semantics {paneTitle=title} else Modifier),
             shape=shape,color=Color.Transparent,contentColor=ink,
             border=BorderStroke(1.dp,outline ?: colors.outlineVariant),shadowElevation=2.dp) {

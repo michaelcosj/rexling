@@ -1264,7 +1264,7 @@ private val settingsSections=SettingsCategory.entries.map {category->
                     .onSizeChanged { controlsHeight=it.height }) { workspaceControls() }
                 if(expressiveTabs) Box(Modifier.fillMaxSize().windowInsetsPadding(contentInsets.only(WindowInsetsSides.Top))) {
                     ExpressiveTabs(windows,activeWindowId,state,client::tabPaneIndex,client::selectWindow,client::createTab,
-                        onSidebar=::openSessionsSidebar,onDismiss={expressiveTabs=false},
+                        onSidebar=::openSessionsSidebar,onDismiss={expressiveTabs=false},onPrevious=switchWorkspace.takeIf {ready},
                         onRename=::renameExpressiveTab,onClose={closeTarget=closeTabTarget(it)},onMove=client::moveTab,
                         controlsClearance=with(keyboardDensity) { controlsHeight.toDp() }+8.dp)
                 }
