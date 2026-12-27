@@ -25,7 +25,7 @@ Pin the Sessions sidebar to keep the host, session and tab list beside the termi
 
 ### Unfolded landscape
 
-With the sidebar hidden, two Codex panes share the unfolded display.
+In landscape, the pinned Sessions sidebar sits beside two tiled Codex panes.
 
 | Light theme | Dark theme |
 | :---: | :---: |
