@@ -43,7 +43,9 @@ class ModelsTest {
     }
     @Test fun parsesAPaneShownForSomeoneElsesFocusMove() {
         assertTrue(AppState.parse("""{"followed":true}""").followed)
-        assertFalse(AppState.parse("{}").followed)
+        assertTrue(AppState.parse("""{"focusMoved":true}""").focusMoved)
+        val state=AppState.parse("{}")
+        assertFalse(state.followed || state.focusMoved)
     }
     @Test fun disconnectedStateAllowsMissingOptionalCollections() {
         val state = AppState.parse("""{"revision":1,"phase":"disconnected"}""")

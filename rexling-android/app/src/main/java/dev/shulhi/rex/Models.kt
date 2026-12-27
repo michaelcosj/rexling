@@ -80,7 +80,7 @@ data class AppState(
     internal val resumingTerminalStream: Boolean = false,
     internal val otherOwnedBlocks: Set<String> = emptySet(),
     /** The pane is shown for a focus move the user didn't make, or in place of a closed one. */
-    internal val followed: Boolean = false,
+    internal val followed: Boolean = false,internal val focusMoved: Boolean = false,
 ) {
     val connected: Boolean get() = phase == "connected"
     companion object {
@@ -104,7 +104,7 @@ data class AppState(
                 staleSession=root.optString("staleSession"), awaitingPaneSelection=root.optBoolean("awaitingPaneSelection"),
                 mirrorWaiting=root.optJSONArray("mirrorWaiting").objects {it as String}.toSet(),
                 otherOwnedBlocks=root.optJSONArray("otherOwnedBlocks").objects {it as String}.toSet(),
-                followed=root.optBoolean("followed"),
+                followed=root.optBoolean("followed"),focusMoved=root.optBoolean("focusMoved"),
                 previewFrames = root.optJSONObject("previews")?.let { frames -> frames.keys().asSequence().associateWith { TerminalScreen.parse(frames.getJSONObject(it)) } } ?: emptyMap(),
                 sessionDetails = root.optJSONObject("sessionDetails")?.let { details -> details.keys().asSequence().associateWith { key ->
                     val d=details.getJSONObject(key)

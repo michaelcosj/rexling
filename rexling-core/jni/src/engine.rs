@@ -459,6 +459,8 @@ struct Actor {
     replace_closed: Option<String>,
     // The session, pane and navigation of a pane shown for someone else's focus move. The app doesn't claim it.
     followed: Option<(String, String, u64)>,
+    // The same for a pane opened by any focus move, the answer to a tap included. The app slides to it.
+    focus_moved: Option<(String, String, u64)>,
     // The app has its keyboard or composer open.
     typing: bool,
     last_input: Option<(LastInput, tokio::time::Instant)>,
@@ -552,6 +554,7 @@ impl Actor {
             follow_focus: None,
             replace_closed: None,
             followed: None,
+            focus_moved: None,
             typing: false,
             last_input: None,
             awaiting_pane_selection: false,
@@ -623,7 +626,7 @@ impl Actor {
                 "serverVersion":self.server_version, "supportsProgramResume":supports_program_resume, "programResume":resume.map(|watch|&watch.status),
                 "supportsUndoClose":self.phase=="connected" && self.supports_undo_close,
                 "undoClose":self.undo_close.as_ref().map(|close|json!({"serial":close.serial,"tab":close.tab})),
-                "followed":self.followed.as_ref().is_some_and(|(session,block,navigation)|*session==self.selected_session && *block==self.selected_block && *navigation==self.navigation_id),
+                "followed":self.shows(&self.followed),"focusMoved":self.shows(&self.focus_moved),
                 "selectedBlock":self.selected_block,"navigationId":self.navigation_id,"tabMoveId":self.tab_move_id,"paneMoveId":self.pane_move_id,"connectionEpoch":self.connection_epoch,"otherOwner":self.other_owner,"otherOwnedBlocks":self.other_owned_blocks,"controlled":self.controlled,"creating":self.creating,"sessionDetails":self.session_details,"sidebarTabResult":self.sidebar_tab_result,"paneCatalog":self.pane_catalog,"paneCatalogLoading":self.pane_catalog_task.is_some(),"programs":self.programs,"directories":self.directories,"titles":self.titles,"working":self.working,"activityError":self.activity_error,"activityPartial":self.activity_partial,"activityLoading":(self.activity_open || self.monitoring) && (self.activity_task.is_some() || self.activity_full),"attentionCount":self.attention_count}).to_string();
             shared
                 .pending_previews
@@ -2432,6 +2435,11 @@ impl Actor {
         Ok(())
     }
 
+    fn shows(&self, opened: &Option<(String, String, u64)>) -> bool {
+        opened.as_ref().is_some_and(|(session, block, navigation)| {
+            *session == self.selected_session && *block == self.selected_block && *navigation == self.navigation_id
+        })
+    }
     fn last_input_age(&self) -> Option<(LastInput, Duration)> {
         self.last_input.map(|(input, at)| (input, at.elapsed()))
     }
@@ -2445,8 +2453,9 @@ impl Actor {
     }
     async fn follow_to(&mut self, block: String) -> Result<()> {
         let shown = self.selected_block.clone();
+        self.focus_moved = Some((self.selected_session.clone(), block.clone(), self.navigation_id));
         let before = self.followed.take();
-        if !just_tapped(self.last_input_age()) {self.followed = Some((self.selected_session.clone(), block.clone(), self.navigation_id));}
+        if !just_tapped(self.last_input_age()) {self.followed = self.focus_moved.clone();}
         match self.open_block(block).await {
             // The followed pane closed before it opened; nobody chose another pane, so keep showing this one.
             Err(error) if missing_terminal(&error) && !shown.is_empty() => {
@@ -4319,8 +4328,8 @@ mod tests {
 
             // Another client's move is followed while viewing, and while controlling without typing.
             call("session.focus_block",json!({"block_id":agent}));
-            let followed=shows(agent);assert_eq!(followed["followed"],true);assert_eq!(followed["controlled"],false);
-            swipe_to(rail);assert_eq!(state()["followed"],false);
+            let followed=shows(agent);assert_eq!(followed["followed"],true);assert_eq!(followed["focusMoved"],true);assert_eq!(followed["controlled"],false);
+            swipe_to(rail);assert_eq!(state()["followed"],false);assert_eq!(state()["focusMoved"],false);
             call("session.focus_block",json!({"block_id":side}));
             assert_eq!(shows(side)["followed"],true);
 
@@ -4345,7 +4354,7 @@ mod tests {
                 app.command(json!({"type":"click","col":1,"row":1,"cw":10,"ch":20})).unwrap();
                 wait(&app,|v|v["windows"][0]["focused"]==rail);
                 call("session.focus_block",json!({"block_id":agent}));
-                assert_eq!(shows(agent)["followed"],false);
+                let answered=shows(agent);assert_eq!(answered["followed"],false);assert_eq!(answered["focusMoved"],true);
             }
             app.command(json!({"type":"typing","typing":false})).unwrap();
 
