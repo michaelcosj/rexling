@@ -1658,8 +1658,22 @@ impl Actor {
         // Unlike terminal.write, block.event is serialized by Rex on this connection.
         // An unidentified key with text preserves our already-encoded input bytes;
         // it bypasses Lua bindings, matching the previous raw-write behavior.
+        if click {self.focus_tapped_pane().await?;}
         self.last_input=Some((if click {LastInput::Tap} else {LastInput::Keys},tokio::time::Instant::now()));
         self.start_input(target,value["type"]=="paste",text).await
+    }
+    /// Focuses the pane a tap lands in, as a click in a desktop app does. A program that answers the tap by
+    /// moving focus then makes a move to follow, even back to the pane that had it before.
+    async fn focus_tapped_pane(&mut self)->Result<()> {
+        let Some(tab)=pane_window(&self.windows,&self.selected_block)
+            .filter(|w|w["focused"]!=self.selected_block).and_then(|w|w["id"].as_str()).map(str::to_owned) else {return Ok(());};
+        match self.control.as_mut().context("not connected")?.call("session.focus_block",
+            json!({"session_id":self.selected_session,"block_id":self.selected_block})).await {
+            // Record it here: one refresh can cover this move and the program's own.
+            Ok(_)=>{self.seen_focus.insert(tab,Some(self.selected_block.clone()));Ok(())}
+            Err(error) if error.is::<rex_core::control::RpcError>()=>Ok(()),
+            Err(error)=>Err(error),
+        }
     }
     async fn start_input(&mut self,target:Target,paste:bool,text:&str)->Result<()> {
         let payload=json!({"session_id":target.session,"block_id":target.block,"event":input_event(paste,text)});
@@ -4324,11 +4338,15 @@ mod tests {
             call("session.focus_block",json!({"block_id":rail}));
             assert_eq!(settled()["selectedBlock"],side);
 
-            // A program's answer to a tap is followed even with the keyboard open.
-            swipe_to(rail);
-            app.command(json!({"type":"click","col":1,"row":1,"cw":10,"ch":20})).unwrap();settled();
+            // A tap focuses its pane, so the program's answer is followed each time, even with the keyboard open.
             call("session.focus_block",json!({"block_id":agent}));
-            assert_eq!(shows(agent)["followed"],false);
+            for _ in 0..2 {
+                swipe_to(rail);
+                app.command(json!({"type":"click","col":1,"row":1,"cw":10,"ch":20})).unwrap();
+                wait(&app,|v|v["windows"][0]["focused"]==rail);
+                call("session.focus_block",json!({"block_id":agent}));
+                assert_eq!(shows(agent)["followed"],false);
+            }
             app.command(json!({"type":"typing","typing":false})).unwrap();
 
             // The phone's own navigation stays put, whatever else changes in the tab, as does closing another pane.
