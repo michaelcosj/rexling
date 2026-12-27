@@ -13,7 +13,7 @@ turn on **Settings → Advanced → Experimental → Use classic UI**.
 
 | Light · Keyboard open | Dark · Keyboard closed |
 | :---: | :---: |
-| <img src="docs/images/rexlink-android.png" alt="Light cover display with Git history in the terminal and the keyboard open" width="340"> | <img src="docs/images/rexlink-android-dark.png" alt="Dark cover display with the Repository tab and pane icons in the floating dock" width="340"> |
+| <img src="docs/images/rexlink-android.png" alt="Light cover display with Codex in the terminal and the keyboard open" width="340"> | <img src="docs/images/rexlink-android-dark.png" alt="Dark cover display with the Rexling client tab and pane icons in the floating dock" width="340"> |
 
 ### Unfolded portrait
 
@@ -25,11 +25,11 @@ Pin the Sessions sidebar to keep the host, session and tab list beside the termi
 
 ### Unfolded landscape
 
-Two panes share the Repository tab. One shows Git history and the other lists the project files.
+With the sidebar hidden, two Codex panes share the unfolded display.
 
 | Light theme | Dark theme |
 | :---: | :---: |
-| <img src="docs/images/rexlink-android-unfolded-landscape-light.png" alt="Light landscape layout with Git history and project files in side-by-side panes" width="420"> | <img src="docs/images/rexlink-android-unfolded-landscape-dark.png" alt="Dark landscape layout with Git history and project files in side-by-side panes" width="420"> |
+| <img src="docs/images/rexlink-android-unfolded-landscape-light.png" alt="Light landscape layout with two side-by-side Codex panes" width="420"> | <img src="docs/images/rexlink-android-unfolded-landscape-dark.png" alt="Dark landscape layout with two side-by-side Codex panes" width="420"> |
 
 ## Installation and build
 
