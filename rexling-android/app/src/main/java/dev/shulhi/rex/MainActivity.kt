@@ -169,7 +169,7 @@ class MainActivity : ComponentActivity() {
             val dark=when(model.appearance) {Appearance.SYSTEM->isSystemInDarkTheme();Appearance.DARK->true;Appearance.LIGHT->false}
             LaunchedEffect(model.material3Expressive,model.appearance) {
                 if(Build.VERSION.SDK_INT>=Build.VERSION_CODES.S) {
-                    val launchTheme=if(!model.material3Expressive) android.content.res.Resources.ID_NULL else when(model.appearance) {
+                    val launchTheme=if(!model.material3Expressive) R.style.Theme_Rex else when(model.appearance) {
                         Appearance.SYSTEM -> R.style.Theme_Rex_ExpressiveLaunch
                         Appearance.LIGHT -> R.style.Theme_Rex_ExpressiveLaunch_Light
                         Appearance.DARK -> R.style.Theme_Rex_ExpressiveLaunch_Dark
@@ -197,6 +197,9 @@ class MainActivity : ComponentActivity() {
                             RexApp(model,::setLaunchTerminal,::warpConnectionCursor)
                         }
                         if(messages!=null) ExpressiveMessageHost(messages,backdrop)
+                        if(model.interfacePreference.noticePending) {
+                            InterfaceUpdateNotice(model.interfacePreference::dismissNotice)
+                        }
                     }
                 }
             }
@@ -1363,7 +1366,7 @@ private val settingsSections=SettingsCategory.entries.map {category->
                     tabLayouts=model.tabLayouts,tabWidth=tabWidth,onTabLayout=model::changeTabLayout,
                     paneLayouts=model.paneLayouts,paneOrientation=paneOrientation,onPaneLayout=model::changePaneLayout,
                     paneIndicatorStyle=model.paneIndicatorStyle,onPaneIndicatorStyle=model::changePaneIndicatorStyle,
-                    material3Expressive=model.material3Expressive,onMaterial3Expressive=model::changeMaterial3Expressive,
+                    classicInterface=model.interfacePreference.classic,onClassicInterface=model.interfacePreference::setClassicInterface,
                     codexTitleAttention=model.experimentalCodexAttention,onCodexTitleAttention=model::changeCodexAttention,
                     minimizeFloatingPanes=model.minimizeFloatingPanes,onMinimizeFloatingPanes=model::changeMinimizeFloatingPanes,
                     keepScreenAwake=model.keepScreenAwake,onKeepScreenAwake=model::changeKeepScreenAwake,onToolbar={pushDrawer(WorkspaceDrawer.KEYBOARD)},onControlItems={pushDrawer(WorkspaceDrawer.CONTROL)})

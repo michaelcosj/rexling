@@ -62,7 +62,8 @@ private enum class AppearancePage(val title: String) {
     monochrome: Boolean=false,onMonochrome: (Boolean)->Unit={},
     monochromeIcons: Boolean=false,onMonochromeIcons: (Boolean)->Unit={},
     onClose: ()->Unit) {
-    var page by rememberSaveable {mutableStateOf(AppearancePage.OVERVIEW)}
+    val expressive = LocalMaterial3Expressive.current
+    var page by rememberSaveable(expressive) {mutableStateOf(AppearancePage.OVERVIEW)}
     var sizeProfile by rememberSaveable(currentWidth) {mutableStateOf(currentWidth)}
     val overviewScroll=rememberScrollState()
     SettingsDrawer(page.title,"Close appearance",onClose,hazeState,
@@ -111,18 +112,18 @@ private enum class AppearancePage(val title: String) {
                         }
                     }
                 }
-                SettingsSection("Glass") {
+                SettingsSection(if (expressive) "Effects" else "Glass") {
                     Row(Modifier.fillMaxWidth().toggleable(glassEffects,role=Role.Switch,onValueChange=onGlassEffects)
                         .padding(horizontal=16.dp,vertical=12.dp),verticalAlignment=Alignment.CenterVertically,
                         horizontalArrangement=Arrangement.spacedBy(12.dp)) {
                         Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)) {
-                            Text("Glass effects",style=PreferenceType.row)
-                            Text("Use refractive glass on drawers and floating controls.",style=PreferenceType.detail,
+                            Text(if (expressive) "Backdrop blur" else "Glass effects",style=PreferenceType.row)
+                            Text(if (expressive) "Blur terminal content behind the dock and notices." else "Use refractive glass on drawers and floating controls.",style=PreferenceType.detail,
                                 color=MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         Switch(checked=glassEffects,onCheckedChange=null)
                     }
-                    if(glassEffects) {
+                    if(glassEffects && !expressive) {
                         SettingsDivider()
                         val summary=if(overlayGlassLevels.light==overlayGlassLevels.dark)
                             "${overlayGlassLevels.light}% in both modes"

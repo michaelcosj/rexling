@@ -30,6 +30,39 @@ internal const val KEYBOARD_ENTER_SUBMITS = "keyboard_enter_submits"
 internal const val SEPARATE_SEND_AND_NEWLINE = "keyboard_separate_send_and_newline"
 internal const val DefaultSeparateSendAndNewline=true
 
+private const val ClassicInterfaceKey = "experimental_classic_interface"
+private const val InterfaceNoticePendingKey = "material_default_notice_pending"
+private const val FormerExpressiveKey = "experimental_material3_expressive"
+
+internal class InterfacePreference(private val preferences: SharedPreferences, wasUpdated: Boolean) {
+    init {
+        if (!preferences.contains(ClassicInterfaceKey)) {
+            val usedClassic = (wasUpdated || preferences.all.isNotEmpty()) &&
+                !preferences.getBoolean(FormerExpressiveKey, false)
+            preferences.edit {
+                putBoolean(ClassicInterfaceKey, false)
+                putBoolean(InterfaceNoticePendingKey, usedClassic)
+                remove(FormerExpressiveKey)
+            }
+        }
+    }
+
+    var classic by mutableStateOf(preferences.getBoolean(ClassicInterfaceKey, false))
+        private set
+    var noticePending by mutableStateOf(preferences.getBoolean(InterfaceNoticePendingKey, false))
+        private set
+
+    fun setClassicInterface(enabled: Boolean) {
+        preferences.edit { putBoolean(ClassicInterfaceKey, enabled) }
+        classic = enabled
+    }
+
+    fun dismissNotice() {
+        preferences.edit { putBoolean(InterfaceNoticePendingKey, false) }
+        noticePending = false
+    }
+}
+
 class RexModel @JvmOverloads constructor(application: Application, preferenceName: String="rex") : AndroidViewModel(application) {
     internal var activityVisible by mutableStateOf(false)
         private set
@@ -126,12 +159,9 @@ class RexModel @JvmOverloads constructor(application: Application, preferenceNam
         if(profile==null) {onCopied();images.notice="The original Rex server is no longer available.";return false}
         return images.start(uri,target,onCopied=onCopied)
     }
-    internal var material3Expressive by mutableStateOf(preferences.getBoolean("experimental_material3_expressive", false))
-        private set
-    internal fun changeMaterial3Expressive(enabled: Boolean) {
-        preferences.edit { putBoolean("experimental_material3_expressive", enabled) }
-        material3Expressive = enabled
-    }
+    internal val interfacePreference = InterfacePreference(preferences,
+        application.packageManager.getPackageInfo(application.packageName, 0).let { it.lastUpdateTime > it.firstInstallTime })
+    internal val material3Expressive get() = !interfacePreference.classic
 
     internal var expressiveMonochrome by mutableStateOf(preferences.getBoolean("expressive_monochrome", false))
         private set

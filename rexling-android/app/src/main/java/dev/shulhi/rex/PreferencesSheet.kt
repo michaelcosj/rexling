@@ -47,7 +47,7 @@ import androidx.compose.ui.unit.dp
     toolbarSystemColors: Boolean=false,onToolbarSystemColors: (Boolean)->Unit={},
     hideKeyboardAfterSending: Boolean=false,onHideKeyboardAfterSending: (Boolean)->Unit={},
     separateSendAndNewline: Boolean=false,onSeparateSendAndNewline: (Boolean)->Unit={},
-    material3Expressive: Boolean=false,onMaterial3Expressive: (Boolean)->Unit={},
+    classicInterface: Boolean=false,onClassicInterface: (Boolean)->Unit={},
 ) {
     val scroll=rememberScrollState()
     SettingsPage(section.title,onBack=onClose,scrollUnderHeader=true) {
@@ -190,10 +190,10 @@ import androidx.compose.ui.unit.dp
                 }
             }
             if(section==SettingsCategory.ADVANCED) SettingsSection("Experimental",compact=true) {
-                Row(Modifier.fillMaxWidth().toggleable(value=material3Expressive,role=androidx.compose.ui.semantics.Role.Switch,onValueChange=onMaterial3Expressive)
+                Row(Modifier.fillMaxWidth().toggleable(value=classicInterface,role=androidx.compose.ui.semantics.Role.Switch,onValueChange=onClassicInterface)
                     .padding(horizontal=16.dp,vertical=10.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
-                    Text("Material 3 Expressive",Modifier.weight(1f),style=WorkspaceType.row)
-                    Switch(checked=material3Expressive,onCheckedChange=null)
+                    Text("Use classic UI",Modifier.weight(1f),style=WorkspaceType.row)
+                    Switch(checked=classicInterface,onCheckedChange=null)
                 }
                 SettingsDivider()
                 Row(Modifier.fillMaxWidth().toggleable(value=codexTitleAttention,role=androidx.compose.ui.semantics.Role.Switch,onValueChange=onCodexTitleAttention)
@@ -388,4 +388,11 @@ private fun paneLayoutLabel(multiple: Boolean)=if(multiple) "Multiple panes" els
         if(active) drawRoundRect(colors.primaryContainer,origin,device,corner)
         drawRoundRect(if(active) colors.primary else colors.onSurfaceVariant,origin,device,corner,style=Stroke(1.5.dp.toPx()))
     }
+}
+
+@Composable internal fun InterfaceUpdateNotice(onDismiss: () -> Unit) {
+    RexAlertDialog(onDismissRequest = onDismiss,
+        title = { Text("Rexling has a new look") },
+        text = { Text("Material 3 is now the default. To return to the previous interface, turn on Use classic UI in Settings → Advanced → Experimental.") },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Got it") } })
 }
