@@ -1,5 +1,6 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
     <!-- The app window follows the theme. Android 12+ draws the same blue as the animated paper. -->
+    <color name="expressive_launch_surface">#FFFFFF</color>
     <color name="launch_canvas">#f3f4f9</color>
     <color name="launch_paper">#4E8BFF</color>
     <style name="Theme.Rex" parent="android:style/Theme.Material.Light.NoActionBar">

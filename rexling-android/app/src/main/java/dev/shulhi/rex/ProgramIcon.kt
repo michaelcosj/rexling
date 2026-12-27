@@ -42,7 +42,7 @@ import androidx.compose.ui.unit.dp
         ProgramKind.TERMINAL -> "terminal"
         ProgramKind.SSH, ProgramKind.TMUX -> null
     }
-    val tint = color ?: when(program.kind) {
+    val programColor = color ?: when(program.kind) {
         ProgramKind.CLAUDE -> Color(if(dark) 0xffe6a28a else 0xffb65f42)
         ProgramKind.NEOVIM, ProgramKind.VIM -> Color(if(dark) 0xff81be79 else 0xff43853d)
         ProgramKind.GIT -> Color(if(dark) 0xfff2876c else 0xffc7462b)
@@ -51,6 +51,10 @@ import androidx.compose.ui.unit.dp
         ProgramKind.CLOUDFLARE -> Color(if(dark) 0xffffb85c else 0xffb85b00)
         else -> MaterialTheme.colorScheme.onSurface
     }
+    val tint = if (LocalMonochromeIcons.current) {
+        val gray = .2126f * programColor.red + .7152f * programColor.green + .0722f * programColor.blue
+        Color(gray, gray, gray, programColor.alpha)
+    } else programColor
     val iconModifier = modifier.size(16.dp)
     if (resource != null) {
         Icon(painterResource(resource), program.label, iconModifier, tint)

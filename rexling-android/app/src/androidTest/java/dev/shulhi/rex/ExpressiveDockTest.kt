@@ -103,6 +103,53 @@ class ExpressiveDockTest {
         captureExpressiveScreen("dock-haze-$dark")
     }
 
+    @Test fun monochromeIconsToggleWithoutChangingTheSurface() {
+        var monochrome by mutableStateOf(false)
+        ui.setContent {
+            CompositionLocalProvider(LocalMonochromeIcons provides monochrome) {
+                Box(Modifier.testTag("program").background(Color.White)) {
+                    ProgramIcon(ProgramIdentity.resolve(listOf("nvim")))
+                }
+            }
+        }
+        fun coloredPixels(): Int {
+            val image=ui.onNodeWithTag("program").captureToImage().toPixelMap()
+            return (0 until image.height).sumOf {y->
+                (0 until image.width).count {x->val c=image[x,y]; kotlin.math.abs(c.red-c.green)>.05f}
+            }
+        }
+        org.junit.Assert.assertTrue(coloredPixels()>0)
+        ui.runOnIdle {monochrome=true}
+        assertEquals(0,coloredPixels())
+        ui.runOnIdle {monochrome=false}
+        org.junit.Assert.assertTrue(coloredPixels()>0)
+    }
+
+    @Test fun dockUpdatesToTheSelectedLightAndDarkPresets() {
+        val context=androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext
+        val presets=ThemeCatalog.load(context).filterNot {it in ThemeCatalog.defaults}
+        var theme by mutableStateOf(ThemeCatalog.defaults[1])
+        var monochrome by mutableStateOf(false)
+        ui.setContent {
+            CompositionLocalProvider(LocalMaterial3Expressive provides true,LocalExpressiveMonochrome provides monochrome) {
+                RexTheme(theme.terminal.dark,theme) {
+                    ExpressiveDock("Editor","Session",1,false,false,{},{},null,{}) {}
+                }
+            }
+        }
+        for(dark in listOf(false,true)) {
+            val preset=presets.first {it.terminal.dark==dark}
+            ui.runOnIdle {theme=preset;monochrome=false}
+            val pixels=ui.onNodeWithContentDescription("Show keyboard").captureToImage().toPixelMap()
+            assertEquals(preset.name,preset.ui.getValue("accentSolid"),pixels[pixels.width/4,pixels.height/2].toArgb())
+            captureExpressiveScreen("dock-preset-"+preset.id)
+            ui.runOnIdle {monochrome=true}
+            val neutral=ui.onNodeWithContentDescription("Show keyboard").captureToImage().toPixelMap()
+            assertEquals((if(dark) expressiveDark else expressiveLight).primary.toArgb(),
+                neutral[neutral.width/4,neutral.height/2].toArgb())
+        }
+    }
+
     @Test fun lightDockHasAWhiteBodyAndGraySelection() {
         var menuOpen by mutableStateOf(false)
         ui.setContent {

@@ -56,7 +56,7 @@ internal class PaneSwipeBackdrop(val side: TabBarPosition) {
     onView: (TerminalView)->Unit,modifier: Modifier=Modifier,bindLiveView: ((String,TerminalView)->Boolean)?=null,
     onMouseClick: (Int,Int,Int,Int)->Unit={_,_,_,_->},mouseTarget: ()->String={""},onImage: (android.net.Uri,()->Unit)->Boolean={_,release->release();false},onPaste: ()->Boolean={false},imageTarget: ()->String=mouseTarget,bottomControlsInset: androidx.compose.ui.unit.Dp=0.dp,paneLayout: List<PanePlacement> = emptyList(),titles: Map<String,String> = emptyMap(),directories: Map<String,String> = emptyMap(),hazeState: HazeState?=null,captureBackdrop: Boolean=false,imeEnterSubmits: Boolean=false,keyboardChrome: ()->Int={0},squareCorners: Boolean=false,extendsUnderNavigation: Boolean=false,
     navigationClearance: Dp=0.dp,bottomOverlayInset: Dp=0.dp,headerHeightSaved: ()->Int={0},headerOverlap: ()->Int={0},floatingMotion: FloatingPaneMotion?=null,swipeBackdrop: PaneSwipeBackdrop?=null,
-    paneIndicatorStyle: PaneIndicatorStyle=PaneIndicatorStyle.DOTS,scrollbackHeaderPx: Int=0,drawUnderHeader: Boolean=false,fitToKeyboard: Boolean=false,
+    paneIndicatorStyle: PaneIndicatorStyle=PaneIndicatorStyle.DOTS,scrollbackHeaderPx: Int=0,drawUnderHeader: Boolean=false,fitToKeyboard: Boolean=false,wideTypingInset: Dp?=null,
     dockSwipeMap: MutableState<SwipeMap?>?=null,groupedLatestPane: String?=null,onHorizontalWheel: ((Int, Int, Int, Int, Int) -> Unit)? = null,typography: TerminalTypography=TerminalTypography()) {
     val switchLayout=remember(paneLayout,blocks) {paneLayout.filter {p->blocks.any {it.id==p.id}}.sortedBy {it.layer}}
     val hasMinimap=blocks.all {b->switchLayout.any {it.id==b.id}}
@@ -97,7 +97,7 @@ internal class PaneSwipeBackdrop(val side: TabBarPosition) {
     }
     val expressive = LocalMaterial3Expressive.current
     val settleSpec = if (expressive) MaterialTheme.motionScheme.fastSpatialSpec<Float>() else tween(190)
-    val allowPaneSwipe = !expressive || !isUnfoldedFullScreen()
+    val allowPaneSwipe = !expressive || blocks.size > 1
     BoxWithConstraints(if(swipeBackdrop==null) modifier.clipToBounds() else modifier) {
         val cardWidth=maxWidth.coerceAtLeast(80.dp)
         val cardLeft=0.dp
@@ -151,7 +151,7 @@ internal class PaneSwipeBackdrop(val side: TabBarPosition) {
             }
         }
         val floatingChrome = expressive
-        val chromeClearance = if(keyboardOpen) 106.dp else navigationInsets.asPaddingValues().calculateBottomPadding() + 60.dp
+        val chromeClearance = wideTypingInset ?: if(keyboardOpen) 106.dp else navigationInsets.asPaddingValues().calculateBottomPadding() + 60.dp
         val scrollbackBottomExtension=if(floatingChrome) with(density) { chromeClearance.toPx() } else if(showProgramIndicator) with(density) {paneIndicatorStripHeight.toPx()} else 0f
         val pages=offsets.map {offset->blocks[Math.floorMod(index+offset,blocks.size)] to offset}
         val retained=imeHandoff.retainFor(pages.map {it.first})
@@ -253,14 +253,14 @@ internal class PaneSwipeBackdrop(val side: TabBarPosition) {
                                         center && block.id == liveBlock && programs[block.id]?.supportsHorizontalScroll == true
                                     }
                                     view.onScroll=if(center && block.id==liveBlock) onScroll else {_->}
-                                    view.onPaneDrag=if(center && allowPaneSwipe && (!expressive || blocks.size>1)) {dx,active ->
+                                    view.onPaneDrag=if(center && allowPaneSwipe) {dx,active ->
                                         if(!settling) {
                                             dragging=active;toast=false
                                             drag=if(blocks.size<2) dx*.2f else dx
                                             if(!active) drag=0f
                                         }
                                     } else null
-                                    view.onPaneDragEnd=if(center && allowPaneSwipe && (!expressive || blocks.size>1)) {dx,velocity->if(!settling) finish(dx,velocity)} else null
+                                    view.onPaneDragEnd=if(center && allowPaneSwipe) {dx,velocity->if(!settling) finish(dx,velocity)} else null
                                     view.importantForAccessibility=if(center) View.IMPORTANT_FOR_ACCESSIBILITY_YES else View.IMPORTANT_FOR_ACCESSIBILITY_NO
                                     if(center) onView(view)
                                 })

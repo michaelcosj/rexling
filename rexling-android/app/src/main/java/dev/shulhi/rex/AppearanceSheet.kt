@@ -59,6 +59,8 @@ private enum class AppearancePage(val title: String) {
     terminalFonts: List<File> = emptyList(),onImportFont: ((Uri,(String?)->Unit)->Unit)?=null,
     appZoomLevels: Map<TabWidthClass,Int> = emptyMap(),onAppZoom: (TabWidthClass,Int)->Unit={_,_->},
     currentWidth: TabWidthClass=currentTabWidth().first,
+    monochrome: Boolean=false,onMonochrome: (Boolean)->Unit={},
+    monochromeIcons: Boolean=false,onMonochromeIcons: (Boolean)->Unit={},
     onClose: ()->Unit) {
     var page by rememberSaveable {mutableStateOf(AppearancePage.OVERVIEW)}
     var sizeProfile by rememberSaveable(currentWidth) {mutableStateOf(currentWidth)}
@@ -87,6 +89,12 @@ private enum class AppearancePage(val title: String) {
                     AppearanceThemeRow(AppearancePage.LIGHT_THEME.title,light) {page=AppearancePage.LIGHT_THEME}
                     SettingsDivider()
                     AppearanceThemeRow(AppearancePage.DARK_THEME.title,dark) {page=AppearancePage.DARK_THEME}
+                    if(LocalMaterial3Expressive.current) {
+                        SettingsDivider()
+                        AppearanceSwitch("Monochrome","Use neutral colors for app controls in light and dark mode.",monochrome,onMonochrome)
+                        SettingsDivider()
+                        AppearanceSwitch("Monochrome icons","Use grayscale for program icons.",monochromeIcons,onMonochromeIcons)
+                    }
                 }
                 if(fontSizes.isNotEmpty()) {
                     val fontSize=fontSizes.getValue(sizeProfile)
@@ -465,4 +473,16 @@ private enum class AppearancePage(val title: String) {
 private fun fontSizeLabel(size: Float): String {
     val text=if(size==size.toInt().toFloat()) size.toInt().toString() else size.toString()
     return "$text sp"
+}
+
+
+@Composable private fun AppearanceSwitch(label: String,detail: String,checked: Boolean,onChange: (Boolean)->Unit) {
+    Row(Modifier.fillMaxWidth().toggleable(checked,role=Role.Switch,onValueChange=onChange)
+        .padding(horizontal=16.dp,vertical=12.dp),verticalAlignment=Alignment.CenterVertically) {
+        Column(Modifier.weight(1f).padding(end=12.dp)) {
+            Text(label,style=SettingsType.row)
+            Text(detail,style=SettingsType.detail,color=MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Switch(checked=checked,onCheckedChange=null)
+    }
 }

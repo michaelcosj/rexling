@@ -93,7 +93,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
-internal enum class ChromeIcon { SIDEBAR, PIN, FILTER, SPLIT, SPLIT_RIGHT, SPLIT_BELOW, SINGLE_PANE_LAYOUT, MULTI_PANE_LAYOUT, SEARCH, ALL_HOSTS, ONLINE_HOSTS, CURRENT_HOST, CHEVRON, CHEVRONS_DOWN, SESSIONS, WINDOW_STACK, NEW_SESSION, SWITCH_SESSIONS, LAST_WORKSPACE, SCAN_QR, COPY, LINK, OPEN_EXTERNAL, MORE, ADD, ADD_CIRCLE, KEYBOARD, HIDE_KEYBOARD, LEFT, RIGHT, UP, DOWN, MOVE_TAB_UP, MOVE_TAB_DOWN, TAB, CLOSE, ESCAPE, CONTROL, ALT, SHIFT, POINTER, EYE, BACKSPACE, ARROWS, ENTER, SEND, SETTINGS, QUICK_ACTIONS, PASTE, IMAGE, FILE, SERVER, PORT_FORWARD, REFRESH, SUN, MOON, EDIT, COMPOSE, UNPLUG, DELETE, FLOAT, MINIMIZE, RESIZE, CHECK, PLAY, STOP, ZOOM, UNZOOM, MOVE }
+internal enum class ChromeIcon { SIDEBAR, PIN, FILTER, SPLIT, SPLIT_RIGHT, SPLIT_BELOW, SINGLE_PANE_LAYOUT, MULTI_PANE_LAYOUT, SEARCH, ALL_HOSTS, ONLINE_HOSTS, CURRENT_HOST, CHEVRON, CHEVRONS_DOWN, SESSIONS, WINDOW_STACK, NEW_SESSION, SWITCH_SESSIONS, LAST_WORKSPACE, SCAN_QR, COPY, LINK, OPEN_EXTERNAL, MORE, ADD, ADD_CIRCLE, KEYBOARD, HIDE_KEYBOARD, LEFT, RIGHT, UP, DOWN, MOVE_TAB_UP, MOVE_TAB_DOWN, TAB, CLOSE, ESCAPE, CONTROL, ALT, SHIFT, POINTER, EYE, BACKSPACE, ARROWS, ENTER, SEND, SETTINGS, QUICK_ACTIONS, PASTE, IMAGE, FILE, SERVER, PORT_FORWARD, REFRESH, SUN, MOON, EDIT, COMPOSE, UNPLUG, DELETE, FLOAT, MINIMIZE, RESIZE, CHECK, DOUBLE_CHECK, PLAY, STOP, ZOOM, UNZOOM, MOVE }
 
 @Composable internal fun ChromeSymbol(icon: ChromeIcon, modifier: Modifier = Modifier, color: Color = MaterialTheme.colorScheme.onSurface) {
     Canvas(modifier.size(19.dp)) {
@@ -314,6 +314,7 @@ internal enum class ChromeIcon { SIDEBAR, PIN, FILTER, SPLIT, SPLIT_RIGHT, SPLIT
                 drawPath(moon,color,style=Stroke(width))
             }
             ChromeIcon.MORE -> { for(y in listOf(5f,12f,19f)) drawCircle(color,1.4f*u,Offset(12f*u,y*u)) }
+            ChromeIcon.DOUBLE_CHECK -> {line(2f,12f,6f,16f);line(6f,16f,15f,7f);line(10f,14f,12f,16f);line(12f,16f,21f,7f)}
             ChromeIcon.CHECK -> {line(5f,12f,10f,17f);line(10f,17f,20f,6f)}
             ChromeIcon.CLOSE -> {line(6f,6f,18f,18f);line(6f,18f,18f,6f)}
             ChromeIcon.ADD -> { line(5f,12f,19f,12f); line(12f,5f,12f,19f) }
@@ -954,7 +955,8 @@ private fun ToolbarKey?.isGroupedControl() =
 @Composable internal fun KeyboardBar(controlled: Boolean,enabled: Boolean,control: Boolean,alt: Boolean,shift: Boolean,
     keyboardVisible: Boolean,onControl: ()->Unit,onAlt: ()->Unit,onShift: ()->Unit,onShiftPress: ()->Unit,onShiftRelease: (Boolean)->Unit,onKey: (String)->Unit,readable: Boolean=enabled,onControlShortcut: (String)->Unit={},inputKey: String="",shortcutGesture: ControlShortcutGesture=ControlShortcutGesture.HOLD,arrowJoystickEnabled: Boolean=true,onPaste: (() ->Unit)?=null,onPrompt: ((Int)->Unit)?=null,toolbarKeys: List<ToolbarKey> = ToolbarLayout.defaults,controlItems: List<ControlShortcut> = ControlShortcutConfig.defaults,showTopDivider: Boolean=true,
     enterAction: ToolbarEnterAction=ToolbarEnterAction.ENTER,onEnter: (ToolbarEnterAction)->Unit={onKey("enter")},onQuickActions: (() -> Unit)?=null,onKeyboard: (() ->Unit)?,
-    composer: PromptDraft?=null,onCompose: (() -> Unit)?=null) {
+    composer: PromptDraft?=null,onCompose: (() -> Unit)?=null,
+    onSettings: (() -> Unit)?=null,onShowSidebar: (() -> Unit)?=null,inlineTitle: (@Composable ()->Unit)?=null,inlineKeyboard: (@Composable RowScope.()->Unit)?=null) {
     val configuredKeys=if(composer==null) ToolbarLayout.normalize(toolbarKeys)
         else (toolbarKeys+listOf(ToolbarKey.ARROWS,ToolbarKey.ENTER)).distinct()
     val terminalKeys=controlled && composer==null
@@ -970,7 +972,21 @@ private fun ToolbarKey?.isGroupedControl() =
     LaunchedEffect(expanded,toolbar) {if(!expanded) keyScroll.scrollTo(keyScroll.maxValue)}
     val expressive = LocalMaterial3Expressive.current
     val keys: @Composable RowScope.()->Unit={
+        val config=androidx.compose.ui.platform.LocalConfiguration.current
+        val landscapeTitle=inlineTitle!=null && config.screenWidthDp>config.screenHeightDp &&
+            config.screenWidthDp>=toolbar.size*48+260
+        val keySize=if(landscapeTitle) Modifier.width(48.dp) else Modifier.weight(1f)
+        val titleIndex=toolbar.indexOf(ToolbarKey.QUICK_ACTIONS)+1
+        val titleSlot: @Composable ()->Unit = {
+            if(inlineTitle!=null) Box(Modifier.weight(3.5f).fillMaxHeight().padding(start=8.dp),propagateMinConstraints=true) {inlineTitle()}
+        }
+        if(onShowSidebar!=null) {
+            ExpressiveIcon(ChromeIcon.SIDEBAR,"Show sidebar",onShowSidebar,Modifier.width(48.dp).fillMaxHeight(),
+                fill=MaterialTheme.colorScheme.surfaceContainer,iconSize=20.dp,shape=CircleShape)
+            Spacer(Modifier.width(8.dp))
+        }
         toolbar.forEachIndexed {index,item->key(item.id) {
+            if(index==titleIndex) titleSlot()
             val previous=toolbar.getOrNull(index-1)
             val next=toolbar.getOrNull(index+1)
             val joinsPrevious=item.isGroupedControl() && previous.isGroupedControl()
@@ -981,28 +997,33 @@ private fun ToolbarKey?.isGroupedControl() =
             CompositionLocalProvider(LocalToolbarKeyShape provides
                 if(expressive) RoundedCornerShape(start,end,end,start) else RoundedCornerShape(11.dp)) {
                 when(item) {
-                    ToolbarKey.CONTROL->ControlDockKey(terminalKeys,control,readable,Modifier.weight(1f),onControl,onControlShortcut,shortcutGesture,controlItems,inputKey)
-                    ToolbarKey.ALT->DockKey("alt",terminalKeys,alt,description="Alt",modifier=Modifier.weight(1f),icon=ChromeIcon.ALT,readable=readable,onClick=onAlt)
-                    ToolbarKey.SHIFT->ShiftDockKey(terminalKeys,shift,Modifier.weight(1f),onShift,onShiftPress,onShiftRelease,readable=readable)
-                    ToolbarKey.ARROWS->ArrowJoystickDockKey(controlled,Modifier.weight(1f),onKey,readable,inputKey,keyboardVisible,arrowJoystickEnabled,onPrompt)
+                    ToolbarKey.CONTROL->ControlDockKey(terminalKeys,control,readable,keySize,onControl,onControlShortcut,shortcutGesture,controlItems,inputKey)
+                    ToolbarKey.ALT->DockKey("alt",terminalKeys,alt,description="Alt",modifier=keySize,icon=ChromeIcon.ALT,readable=readable,onClick=onAlt)
+                    ToolbarKey.SHIFT->ShiftDockKey(terminalKeys,shift,keySize,onShift,onShiftPress,onShiftRelease,readable=readable)
+                    ToolbarKey.ARROWS->ArrowJoystickDockKey(controlled,keySize,onKey,readable,inputKey,keyboardVisible,arrowJoystickEnabled,onPrompt)
                     ToolbarKey.QUICK_ACTIONS->DockKey(if(composer!=null) "Save draft" else item.label,
                         enabled && onQuickActions!=null,active=composer!=null && !LocalMaterial3Expressive.current,
-                        modifier=Modifier.weight(1f).then(if(enabled && terminalKeys && onCompose!=null)
+                        modifier=keySize.then(if(enabled && terminalKeys && onCompose!=null)
                             Modifier.upwardFlick(inputKey,"Compose",onCompose) else Modifier),
-                        icon=item.icon,readable=readable) {onQuickActions?.invoke()}
-                    ToolbarKey.PASTE->DockKey("paste",controlled && onPaste!=null,description="Paste",modifier=Modifier.weight(1f),icon=ChromeIcon.PASTE,readable=readable) {onPaste?.invoke()}
-                    ToolbarKey.ENTER->DockKey(enterAction.label,controlled && (composer==null || composer.hasContent),modifier=Modifier.weight(1f),icon=enterAction.icon,readable=readable) {
+                        icon=item.icon,readable=readable,onHold=onSettings,onHoldLabel="Open settings") {onQuickActions?.invoke()}
+                    ToolbarKey.PASTE->DockKey("paste",controlled && onPaste!=null,description="Paste",modifier=keySize,icon=ChromeIcon.PASTE,readable=readable) {onPaste?.invoke()}
+                    ToolbarKey.ENTER->DockKey(enterAction.label,controlled && (composer==null || composer.hasContent),modifier=keySize,icon=enterAction.icon,readable=readable) {
                         onEnter(enterAction)
                     }
                     else->DockKey(item.label,terminalKeys || (controlled && item in listOf(
                         ToolbarKey.ESCAPE,ToolbarKey.UP,ToolbarKey.DOWN,ToolbarKey.LEFT,ToolbarKey.RIGHT)),description=if(item==ToolbarKey.TAB) "Tab key" else item.label,
-                        modifier=Modifier.weight(1f),icon=item.icon,readable=readable,
+                        modifier=keySize,icon=item.icon,readable=readable,
                         repeat=item in listOf(ToolbarKey.BACKSPACE,ToolbarKey.DELETE,ToolbarKey.UP,ToolbarKey.DOWN,ToolbarKey.LEFT,ToolbarKey.RIGHT),inputKey=inputKey) {
                         if(item.controlLetter.isNotBlank()) onControlShortcut(item.controlLetter) else onKey(item.terminal)
                     }
                 }
             }
         }}
+        if(titleIndex==toolbar.size) titleSlot()
+        if(inlineKeyboard!=null) {
+            Spacer(Modifier.width(8.dp))
+            inlineKeyboard()
+        }
     }
     if(expressive) {
         Row(Modifier.fillMaxWidth().height(44.dp).padding(horizontal=10.dp,vertical=3.dp),verticalAlignment=Alignment.CenterVertically,content=keys)
@@ -1064,10 +1085,14 @@ private fun ToolbarKey?.isGroupedControl() =
     }
 }
 
-@Composable private fun DockKey(label: String,enabled: Boolean,active: Boolean=false,description: String=label,modifier: Modifier=Modifier.width(if(label=="ctrl") 47.dp else 40.dp),icon: ChromeIcon?=null,readable: Boolean=enabled,repeat: Boolean=false,inputKey: String="",onClick: ()->Unit) {
+@Composable private fun DockKey(label: String,enabled: Boolean,active: Boolean=false,description: String=label,modifier: Modifier=Modifier.width(if(label=="ctrl") 47.dp else 40.dp),icon: ChromeIcon?=null,readable: Boolean=enabled,repeat: Boolean=false,inputKey: String="",onHold: (() -> Unit)?=null,onHoldLabel: String?=null,onClick: ()->Unit) {
     Box(modifier.fillMaxHeight().toolbarKeySurface(active)
         .semantics(mergeDescendants=true) {contentDescription=description;selected=active}
-        .then(if(repeat) Modifier.repeatKey(enabled,inputKey,onKey=onClick) else Modifier.clickable(enabled=enabled,role=Role.Button,onClick=onClick)),contentAlignment=Alignment.Center) {
+        .then(when {
+            repeat -> Modifier.repeatKey(enabled,inputKey,onKey=onClick)
+            onHold!=null -> Modifier.combinedClickable(enabled=enabled,role=Role.Button,onLongClickLabel=onHoldLabel,onLongClick=onHold,onClick=onClick)
+            else -> Modifier.clickable(enabled=enabled,role=Role.Button,onClick=onClick)
+        }),contentAlignment=Alignment.Center) {
         val color=(if(active) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface).copy(alpha=if(readable) 1f else .38f)
         if(icon!=null) ChromeSymbol(icon,Modifier.size(20.dp),color)
         else Text(label,fontFamily=MonoUi,style=ChromeType.detail,fontWeight=if(active) FontWeight.SemiBold else FontWeight.Normal,color=color)

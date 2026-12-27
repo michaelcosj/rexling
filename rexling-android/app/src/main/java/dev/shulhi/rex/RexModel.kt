@@ -133,6 +133,20 @@ class RexModel @JvmOverloads constructor(application: Application, preferenceNam
         material3Expressive = enabled
     }
 
+    internal var expressiveMonochrome by mutableStateOf(preferences.getBoolean("expressive_monochrome", false))
+        private set
+    internal fun changeExpressiveMonochrome(enabled: Boolean) {
+        preferences.edit { putBoolean("expressive_monochrome", enabled) }
+        expressiveMonochrome = enabled
+    }
+
+    internal var expressiveMonochromeIcons by mutableStateOf(preferences.getBoolean("expressive_monochrome_icons", false))
+        private set
+    internal fun changeExpressiveMonochromeIcons(enabled: Boolean) {
+        preferences.edit { putBoolean("expressive_monochrome_icons", enabled) }
+        expressiveMonochromeIcons = enabled
+    }
+
     internal var expressiveSidebarPinned by mutableStateOf(preferences.getBoolean("expressive_sidebar_pinned", false))
         private set
     internal fun changeExpressiveSidebarPinned(pinned: Boolean) {

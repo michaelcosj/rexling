@@ -57,23 +57,30 @@ class ExpressiveViewportTest {
         val prefs=app.getSharedPreferences("expressive-pinned-keys",0)
         prefs.edit().clear().putString("endpoint","ws://127.0.0.1:1").putBoolean("expressive_sidebar_pinned",true).commit()
         lateinit var model:RexModel
+        lateinit var terminal:TerminalView
         ui.runOnUiThread {model=RexModel(app,"expressive-pinned-keys");model.previewServer(model.activeServerId)}
         try {
             ui.setContent {CompositionLocalProvider(LocalMaterial3Expressive provides true) {
-                RexTheme(true,model.theme(true)) {RexApp(model,{},{})}
+                RexTheme(true,model.theme(true)) {RexApp(model,{if(it!=null) terminal=it},{})}
             }}
             val sidebar=ui.onNodeWithContentDescription("Resize sidebar").assertIsDisplayed()
             ui.onNodeWithContentDescription("Search").performClick()
             ui.waitUntil(10000) {ui.onAllNodes(androidx.compose.ui.test.hasContentDescription("Quick actions")).fetchSemanticsNodes().isNotEmpty()}
             val first=ui.onNodeWithContentDescription("Quick actions").assertIsDisplayed().getUnclippedBoundsInRoot()
             val footer=ui.onNodeWithContentDescription("Hide sidebar").getUnclippedBoundsInRoot()
-            val last=ui.onNode(hasContentDescription("Enter") or hasContentDescription("Send prompt") or
+            val enter=ui.onNode(hasContentDescription("Enter") or hasContentDescription("Send prompt") or
                 hasContentDescription("Insert newline")).assertIsDisplayed().getUnclippedBoundsInRoot()
+            val last=ui.onNodeWithContentDescription("Hide keyboard").assertIsDisplayed().getUnclippedBoundsInRoot()
+            assertTrue(last.left>=enter.right && last.top<enter.bottom && enter.top<last.bottom)
             val window=ui.onRoot().getUnclippedBoundsInRoot()
             assertTrue(first.left<sidebar.getUnclippedBoundsInRoot().right)
             assertTrue("First key at ${first.left}, window starts at ${window.left}", first.left-window.left in 0.dp..24.dp)
             assertTrue("Last key at ${last.right}, window ends at ${window.right}", window.right-last.right in 0.dp..24.dp)
             assertTrue(footer.bottom<=first.top)
+            ui.runOnIdle {
+                val inset=with(ui.density) {terminal.scrollbackBottomExtension.toDp()}
+                assertTrue("Single-row toolbar reserved $inset", inset in 43.dp..45.dp)
+            }
             captureExpressiveScreen("pinned-wide-key-row")
         } finally {ui.runOnUiThread {model.activeClient.close()};prefs.edit().clear().commit()}
     }

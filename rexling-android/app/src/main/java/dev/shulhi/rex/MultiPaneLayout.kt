@@ -114,10 +114,11 @@ internal fun MultiPaneLayout(
     bottomPaddingDp: Int = 6, navigationClearance: Dp = 0.dp,
     splits: List<PaneSplitLine> = emptyList(), zoomed: String = "",
     ime: WindowInsets = WindowInsets.ime, navigation: WindowInsets = WindowInsets.navigationBars,
-    headerHeightSaved: () -> Int = {0},headerOverlap: () -> Int = {0},fitToKeyboard: Boolean=false,
+    headerHeightSaved: () -> Int = {0},headerOverlap: () -> Int = {0},fitToKeyboard: Boolean=false,wideTypingInset: Dp?=null,
     groupedLatestPane: String? = null,
     paneActionsEnabled: Boolean = true,
     closedDockVisible: Boolean = true,topActionsClearance: Dp = 0.dp,
+    onPaneToolbarVisible: ((Boolean)->Unit)? = null,
     otherOwnedBlocks: Set<String> = emptySet(),
     onTakePane: (String,Pair<Int,Int>?)->Unit = client::takePaneControl,
     floatingPanes: List<PanePlacement> = emptyList(),
@@ -192,6 +193,12 @@ internal fun MultiPaneLayout(
     val shownSplits=if(zoomedPane!=null || zoomedFloat!=null) emptyList() else laidOutSplits
     val imeHandoff=remember {TerminalImeHandoff(PanePlacement::id)}
     val shownPanes=shownTiles+shownFloating
+    if(onPaneToolbarVisible!=null && shownPanes.any {it.id==menuFor}) {
+        DisposableEffect(onPaneToolbarVisible) {
+            onPaneToolbarVisible(true)
+            onDispose {onPaneToolbarVisible(false)}
+        }
+    }
     val showFocusOutline=shownPanes.size>1
     val outgoingEditor=imeHandoff.retainFor(shownPanes)
     val mountedPanes=shownPanes+listOfNotNull(outgoingEditor?.pane)
@@ -223,7 +230,7 @@ internal fun MultiPaneLayout(
     val expressive=LocalMaterial3Expressive.current
     val paneInset=if(expressive) 0.dp else 2.dp
     @OptIn(ExperimentalLayoutApi::class) val keyboardOpen=WindowInsets.isImeVisible
-    val bottomChrome=if(keyboardOpen) 106.dp else navigation.asPaddingValues().calculateBottomPadding()+(if(closedDockVisible) 60.dp else 0.dp)
+    val bottomChrome=wideTypingInset ?: if(keyboardOpen) 106.dp else navigation.asPaddingValues().calculateBottomPadding()+(if(closedDockVisible) 60.dp else 0.dp)
     val statusGutter=WindowInsets.statusBars.getTop(density)
     val captureFloatingGrip=selectedFloat!=null && selectedFloat.id==menuFor
     val resizeBackdrop=rememberPaneControlBackdrop(captureFloatingGrip,Color(palette.background))

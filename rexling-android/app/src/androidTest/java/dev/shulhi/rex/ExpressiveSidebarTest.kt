@@ -8,6 +8,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -26,10 +27,10 @@ class ExpressiveSidebarTest {
             CompositionLocalProvider(LocalMaterial3Expressive provides true,LocalGlassEffects provides false) {
                 RexTheme(dark,ThemeCatalog.defaults[if(dark) 0 else 1]) {
                     ExpressiveSessions(listOf(session),listOf(host,second),session.key,window.id,
-                        SessionTreeActions({},{_,_->action="open"},tabActions={listOf(
+                        SessionTreeActions({},{_,_->action="open"},newSession={action=it.id},newTab={action=it.key},tabActions={listOf(
                             SwitcherRowAction("Rename tab",ChromeIcon.EDIT){action="rename"},
                             SwitcherRowAction("Close tab",ChromeIcon.CLOSE,destructive=true){action="close"})}),
-                        androidx.compose.runtime.remember {SidebarNavigationState()},false,0,emptyMap(),{},{},{},{})
+                        androidx.compose.runtime.remember {SidebarNavigationState()},false,0,emptyMap(),{},{},{},{action=it?.id.orEmpty()})
 
                 }
             }
@@ -37,18 +38,33 @@ class ExpressiveSidebarTest {
         val row=ui.onNodeWithText("Editor")
         row.assertIsDisplayed()
         ui.onNodeWithContentDescription("Back").assertIsDisplayed()
+        val heading=ui.onNodeWithText("Workstation",useUnmergedTree=true).getUnclippedBoundsInRoot()
+        val sessionName=ui.onNodeWithText("Development",useUnmergedTree=true).getUnclippedBoundsInRoot()
+        assertEquals(23f,(heading.left-sessionName.left).value,.5f)
+        org.junit.Assert.assertTrue(sessionName.top-heading.bottom in 0.dp..16.dp)
+        ui.onNodeWithContentDescription("New session").performClick()
+        ui.onNodeWithText("New session on").assertIsDisplayed()
+        captureExpressiveScreen("new-session-$dark")
+        ui.onNode(hasText("Laptop") and hasAnyAncestor(isPopup())).performClick()
+        ui.runOnIdle {assertEquals(second.id,action);action=""}
+        ui.onNodeWithText("Laptop").performTouchInput { longClick() }
+        ui.onNodeWithText("New session").performClick()
+        ui.runOnIdle {assertEquals(second.id,action)}
+        ui.onNodeWithText("Development").performTouchInput { longClick() }
+        ui.onNodeWithText("New tab").performClick()
+        ui.runOnIdle {assertEquals(session.key,action); action=""}
         captureExpressiveScreen("sidebar-$dark")
         ui.onNodeWithContentDescription("Filter").performClick()
-        ui.onAllNodesWithText("Workstation").onLast().performClick()
-        ui.onNodeWithText("Laptop").performClick()
-        ui.onNodeWithText("Laptop").assertIsSelected()
-        ui.onAllNodesWithText("Workstation").onLast().assertIsSelected()
+        ui.onNode(hasText("Workstation") and isSelectable()).performClick()
+        ui.onNode(hasText("Laptop") and isSelectable()).performClick()
+        ui.onNode(hasText("Laptop") and isSelectable()).assertIsSelected()
+        ui.onNode(hasText("Workstation") and isSelectable()).assertIsSelected()
         captureExpressiveScreen("host-filter-$dark")
-        val firstBounds=ui.onAllNodesWithText("Workstation").onLast().getUnclippedBoundsInRoot()
-        val nextBounds=ui.onNodeWithText("Laptop").getUnclippedBoundsInRoot()
+        val firstBounds=ui.onNode(hasText("Workstation") and isSelectable()).getUnclippedBoundsInRoot()
+        val nextBounds=ui.onNode(hasText("Laptop") and isSelectable()).getUnclippedBoundsInRoot()
         org.junit.Assert.assertTrue(nextBounds.top-firstBounds.bottom >= 3.5.dp)
         ui.onNodeWithContentDescription("Filter by ${tab.program.label}").assertDoesNotExist()
-        ui.onNodeWithText("Laptop").performClick()
+        ui.onNode(hasText("Laptop") and isSelectable()).performClick()
         ui.onNodeWithText("All sessions").performClick()
         row.swipeForSwitcherActions()
         row.assertIsDisplayed().performTouchInput {click()}
@@ -96,9 +112,9 @@ class ExpressiveSidebarTest {
             ui.onNodeWithContentDescription(it).assertIsDisplayed().getUnclippedBoundsInRoot()
         }
         val headerButton=ui.onNodeWithContentDescription("Filter").getUnclippedBoundsInRoot()
-        footer.forEach {button ->
-            assertEquals((headerButton.right-headerButton.left).value,(button.right-button.left).value,.5f)
-            assertEquals((headerButton.bottom-headerButton.top).value,(button.bottom-button.top).value,.5f)
+        footer.forEachIndexed { index, button ->
+            assertEquals(if(index==4) 56f else (headerButton.right-headerButton.left).value,(button.right-button.left).value,.5f)
+            assertEquals(if(index>=3) 52f else headerButton.height.value,button.height.value,.5f)
         }
         org.junit.Assert.assertTrue(footer[3].bottom < footer[0].top)
         for((first,second) in listOf(0 to 1,1 to 2,3 to 4)) {
@@ -130,7 +146,7 @@ class ExpressiveSidebarTest {
         ui.onNodeWithContentDescription("Unpin sidebar").performClick()
         ui.onNodeWithContentDescription("Back").assertIsDisplayed()
     }
-    @Test fun hostWrapsBeforeItEllipsizes() {
+    @Test fun hostHeadingStaysAboveSessionAtPinnedWidths() {
         val width=androidx.compose.runtime.mutableStateOf(360.dp)
         val host=ServerProfile.create("Production workstation","https://work.example","work")
         val session=SessionTarget(host,SessionItem("project","Rexling Development"),tabItems=emptyList())
@@ -149,13 +165,37 @@ class ExpressiveSidebarTest {
             label.performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult) {it(layouts)}
             return layouts.single().isLineEllipsized(0)
         }
-        org.junit.Assert.assertTrue(label.getUnclippedBoundsInRoot().left > title.getUnclippedBoundsInRoot().right)
+        org.junit.Assert.assertTrue(label.getUnclippedBoundsInRoot().bottom <= title.getUnclippedBoundsInRoot().top)
         ui.runOnIdle {width.value=224.dp}
-        org.junit.Assert.assertTrue(label.getUnclippedBoundsInRoot().top >= title.getUnclippedBoundsInRoot().bottom)
+        org.junit.Assert.assertTrue(label.getUnclippedBoundsInRoot().bottom <= title.getUnclippedBoundsInRoot().top)
         assertEquals(false,hostEllipsized())
-        ui.runOnIdle {width.value=152.dp}
+        ui.runOnIdle {width.value=118.dp}
         assertEquals(true,hostEllipsized())
     }
+    @Test fun lastTabScrollsClearOfWrappedFloatingFooter() {
+        val host=ServerProfile.create("Workstation","https://work.example","work")
+        val tabs=(1..32).map { SessionTab("tab-$it","Editor $it","pane-$it") }
+        val session=SessionTarget(host,SessionItem("project","Development"),tabItems=tabs)
+        var opened=""
+        ui.setContent {
+            androidx.compose.foundation.layout.Box(Modifier.width(224.dp)) {
+                ExpressiveSessions(listOf(session),listOf(host),session.key,tabs.first().id,
+                    SessionTreeActions({},{_,tab->opened=tab.id}),androidx.compose.runtime.remember {SidebarNavigationState()},
+                    false,0,emptyMap(),{},{},{},{},pinned=true,onTogglePin={},onHide={},onKeyboard={})
+            }
+        }
+        val list=ui.onNode(hasScrollToIndexAction())
+        val footer=ui.onNodeWithContentDescription("Show keyboard").getUnclippedBoundsInRoot()
+        org.junit.Assert.assertTrue(list.getUnclippedBoundsInRoot().bottom > footer.bottom)
+        list.performScrollToIndex(6)
+        captureExpressiveScreen("sidebar-under-footer")
+        list.performScrollToIndex(tabs.size+1)
+        val last=ui.onNodeWithText("Editor 32")
+        org.junit.Assert.assertTrue(last.getUnclippedBoundsInRoot().bottom <= footer.top-7.dp)
+        last.performTouchInput { click() }
+        ui.runOnIdle {assertEquals(tabs.last().id,opened)}
+    }
+
     @Test fun lightRows()=checkRows(false)
     @Test fun darkRows()=checkRows(true)
 }

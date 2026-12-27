@@ -6,7 +6,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.material3.Typography
-import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.material3.MaterialTheme
@@ -42,15 +41,24 @@ internal object ExpressiveType {
     )
 }
 
+internal val LocalMonochromeIcons = compositionLocalOf { false }
+internal val LocalExpressiveMonochrome = compositionLocalOf { false }
 internal val LocalMaterial3Expressive = compositionLocalOf { false }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable internal fun RexMaterialTheme(dark: Boolean, colors: ColorScheme, content: @Composable () -> Unit) {
+@Composable internal fun RexMaterialTheme(dark: Boolean, theme: AppTheme, content: @Composable () -> Unit) {
     // Keep the open settings page and workspace alive when the user switches themes.
     val currentContent by rememberUpdatedState(content)
     val themedContent = remember { movableContentOf { currentContent() } }
-    if (LocalMaterial3Expressive.current) {
-        MaterialExpressiveTheme(colorScheme = if (dark) expressiveDark else expressiveLight, typography = ExpressiveType.typography, shapes = expressiveShapes, content = themedContent)
+    val expressive = LocalMaterial3Expressive.current
+    val monochrome = LocalExpressiveMonochrome.current
+    val colors = remember(dark, theme, expressive, monochrome) {
+        if (expressive && (monochrome || theme in ThemeCatalog.defaults)) {
+            if (dark) expressiveDark else expressiveLight
+        } else rexColorScheme(dark, theme.ui)
+    }
+    if (expressive) {
+        MaterialExpressiveTheme(colorScheme = colors, typography = ExpressiveType.typography, shapes = expressiveShapes, content = themedContent)
     } else {
         MaterialTheme(colorScheme = colors, typography = SettingsType.material, content = themedContent)
     }

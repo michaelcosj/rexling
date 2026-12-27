@@ -273,6 +273,10 @@ internal fun noticeActionInk(scheme: ColorScheme,dark: Boolean): Color =
 }
 
 @Composable private fun ConnectionLoadingCursor(ink: Color) {
+    if(LocalMaterial3Expressive.current) {
+        WorkingTile(Modifier.size(24.dp),ink)
+        return
+    }
     LaunchLoadingSlot(ink) {
         if (!LocalLaunchCursorVisible.current) {
             BlinkingLoadingCursor(ink, Modifier.align(Alignment.Center))
@@ -314,7 +318,8 @@ internal fun noticeActionInk(scheme: ColorScheme,dark: Boolean): Color =
     color: Color, modifier: Modifier = Modifier, mirrored: Boolean = false,
 ) {
     Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (!mirrored && LocalLaunchCursorVisible.current) LaunchLoadingSlot(MaterialTheme.colorScheme.primary, openingTerminal = true)
+        if (LocalMaterial3Expressive.current) WorkingTile(Modifier.size(20.dp),MaterialTheme.colorScheme.primary)
+        else if (!mirrored && LocalLaunchCursorVisible.current) LaunchLoadingSlot(MaterialTheme.colorScheme.primary, openingTerminal = true)
         else Box(Modifier.size(16.dp), contentAlignment = Alignment.Center) {
             BlinkingLoadingCursor(MaterialTheme.colorScheme.primary, Modifier)
         }

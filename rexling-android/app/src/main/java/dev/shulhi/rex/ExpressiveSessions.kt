@@ -13,14 +13,19 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 
 internal val ExpressiveSidebarMinWidth=224.dp
 
@@ -32,9 +37,10 @@ private val SidebarGroupEnd=RoundedCornerShape(7.dp,22.dp,22.dp,7.dp)
 @Composable internal fun ExpressiveSessions(targets: List<SessionTarget>,hosts: List<ServerProfile>,current: String,
     tabId: String,actions: SessionTreeActions,filters: SidebarNavigationState,activity: Boolean,unreadCount: Int,
     working: Map<ServerProfile,Map<Pair<String,String>,SidebarTabActivity>>,onActivity: (Boolean)->Unit,
-    onClose: ()->Unit,onMore: ()->Unit,onNew: (ServerProfile?)->Unit,pinned: Boolean=false,onTogglePin: (() -> Unit)?=null,
-    footerClearance: androidx.compose.ui.unit.Dp=0.dp,onHide: (() -> Unit)?=null,onKeyboard: (() -> Unit)?=null,onCompose: (() -> Unit)?=null,activityList: @Composable (String)->Unit={}) {
+    onClose: ()->Unit,onMore: ()->Unit,onNew: (ServerProfile?)->Unit,onMarkAllSeen: ()->Unit={},pinned: Boolean=false,onTogglePin: (() -> Unit)?=null,
+    footerClearance: androidx.compose.ui.unit.Dp=0.dp,onHide: (() -> Unit)?=null,onKeyboard: (() -> Unit)?=null,onCompose: (() -> Unit)?=null,activityList: @Composable (String,PaddingValues,Set<ActivityFilter>)->Unit={_,_,_->}) {
     val colors=MaterialTheme.colorScheme
+    var pickingHost by remember(activity) {mutableStateOf(false)}
     var filtering by remember {mutableStateOf(false)}
     var searching by rememberSaveable(activity) {mutableStateOf(false)}
     var query by rememberSaveable(activity) {mutableStateOf("")}
@@ -57,7 +63,8 @@ private val SidebarGroupEnd=RoundedCornerShape(7.dp,22.dp,22.dp,7.dp)
         BoxWithConstraints(Modifier.fillMaxWidth()) {
         val showTitle=!pinned || maxWidth>=280.dp
         val showPin=onTogglePin!=null && !searching
-        val showFilter=!activity && !(pinned && searching)
+        val showFilter=!(pinned && searching)
+        val filterActive=if(activity) filters.activityFilters.isNotEmpty() else hostLabel!=null
         Row(Modifier.fillMaxWidth().height(48.dp).padding(horizontal=if(pinned) 8.dp else 12.dp),
             verticalAlignment=Alignment.CenterVertically,horizontalArrangement=if(pinned && !showTitle && !searching)
                 Arrangement.Center else Arrangement.Start) {
@@ -77,8 +84,8 @@ private val SidebarGroupEnd=RoundedCornerShape(7.dp,22.dp,22.dp,7.dp)
             }
             if(showFilter) {
                 ExpressiveIcon(ChromeIcon.FILTER,"Filter",{filtering=!filtering},SidebarButtonSize,
-                    if(hostLabel!=null) colors.primary else colors.surfaceContainerLowest,
-                    if(hostLabel!=null) colors.onPrimary else colors.onSurface,shape=if(showPin) SidebarGroupMiddle else SidebarGroupStart)
+                    if(filterActive) colors.primary else colors.surfaceContainerLowest,
+                    if(filterActive) colors.onPrimary else colors.onSurface,shape=if(showPin) SidebarGroupMiddle else SidebarGroupStart)
                 Spacer(Modifier.width(gap))
             }
             ExpressiveIcon(ChromeIcon.SEARCH,"Search",{searching=!searching;query=""},SidebarButtonSize,
@@ -89,7 +96,23 @@ private val SidebarGroupEnd=RoundedCornerShape(7.dp,22.dp,22.dp,7.dp)
                 DropdownMenu(filtering,{filtering=false},modifier=Modifier.width(252.dp),shape=RoundedCornerShape(28.dp),
                     containerColor=colors.surface,border=BorderStroke(1.dp,colors.outlineVariant)) {
                     Column(Modifier.padding(horizontal=6.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {
-                        for(h in listOf<ServerProfile?>(null)+hosts) {
+                        if(activity) {
+                            for(status in ActivityFilter.entries) {
+                                val all=status==ActivityFilter.ALL
+                                val selected=if(all) filters.activityFilters.isEmpty() else status in filters.activityFilters
+                                DropdownMenuItem(text={Text(if(all) "All activity" else status.label,style=ExpressiveType.row)},
+                                    modifier=Modifier.semantics { this.selected=selected; role=Role.Checkbox },
+                                    trailingIcon=if(selected) ({ChromeSymbol(ChromeIcon.CHECK,Modifier.size(18.dp),colors.onSurface)}) else null,
+                                    onClick={
+                                        filters.activityFilters=when {
+                                            all -> emptySet()
+                                            selected -> filters.activityFilters-status
+                                            else -> filters.activityFilters+status
+                                        }
+                                        if(all) filtering=false
+                                    })
+                            }
+                        } else for(h in listOf<ServerProfile?>(null)+hosts) {
                             val active=if(h==null) selectedHosts.isEmpty() else h in selectedHosts
                             Row(Modifier.fillMaxWidth().height(52.dp).clip(RoundedCornerShape(22.dp))
                                 .selectable(selected=active,role=Role.Checkbox) {
@@ -115,55 +138,88 @@ private val SidebarGroupEnd=RoundedCornerShape(7.dp,22.dp,22.dp,7.dp)
             }
         }
         }
-        Column(Modifier.padding(top=6.dp).fillMaxSize().clip(RoundedCornerShape(topStart=32.dp,topEnd=32.dp)).background(colors.surface)) {
-            Box(Modifier.weight(1f)) {
-                if(activity) activityList(query) else {
-                    val matches=SessionCatalog.sidebarGroups(hosts,targets,current,query).flatMap {it.sessions}
+        Box(Modifier.padding(top=6.dp).fillMaxSize().clip(RoundedCornerShape(topStart=32.dp,topEnd=32.dp)).background(colors.surface)) {
+            var footerHeightPx by remember { mutableIntStateOf(0) }
+            val listPadding = PaddingValues(start=12.dp,end=12.dp,top=8.dp,
+                bottom=with(LocalDensity.current) { footerHeightPx.toDp() } + 8.dp)
+            Box(Modifier.fillMaxSize()) {
+                if(activity) activityList(query,listPadding,filters.activityFilters) else {
+                    val groups=SessionCatalog.sidebarGroups(hosts,targets,current,query)
                         .filter {selectedHosts.isEmpty() || it.server.id in filters.expressiveHosts}
-                    LazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(horizontal=12.dp,vertical=8.dp)) {
-                        if(matches.isEmpty()) item { Text("Nothing matches.",Modifier.padding(12.dp),color=colors.onSurfaceVariant,style=ExpressiveType.row) }
-                        for(target in matches) {
-                            item(key=target.key) {
-                                LaunchedEffect(target.key,target.tabItems==null) {if(target.tabItems==null) actions.refreshTabs(target)}
-                                var rowMenu by remember {mutableStateOf(false)}
-                                val options=buildList {
-                                    actions.newTab?.let {add(CustomAccessibilityAction("New tab"){it(target);true})}
-                                    actions.renameSession?.let {add(CustomAccessibilityAction("Rename session"){it(target);true})}
-                                    actions.closeSession?.let {add(CustomAccessibilityAction("Close session"){it(target);true})}
-                                }
+                    LazyColumn(Modifier.fillMaxSize(),contentPadding=listPadding) {
+                        if(groups.isEmpty()) item { Text("Nothing matches.",Modifier.padding(12.dp),color=colors.onSurfaceVariant,style=ExpressiveType.row) }
+                        for(group in groups) {
+                            item(key="host:${group.server.id}") {
+                                var menu by remember { mutableStateOf(false) }
+                                val create = actions.newSession
                                 Box {
-                                FlowRow(Modifier.fillMaxWidth().heightIn(min=36.dp).combinedClickable(onLongClick={rowMenu=true},onClick={
-                                    collapsed=if(target.key in collapsed) collapsed-target.key else collapsed+target.key
-                                }).semantics {customActions=options}.padding(horizontal=8.dp,vertical=4.dp),verticalArrangement=Arrangement.Center,itemVerticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-                                    Text(target.session.label,color=colors.onSurfaceVariant,style=ExpressiveType.group,maxLines=1,overflow=TextOverflow.Ellipsis)
-                                    if(host==null) Text(target.server.label,color=colors.secondary,style=ExpressiveType.detail,maxLines=1,overflow=TextOverflow.Ellipsis)
-                                }
-                                if(rowMenu) RowOptions(true,{rowMenu=false},options)
+                                    val openMenu = if (create == null) Modifier else Modifier.combinedClickable(
+                                        role = Role.Button, onClickLabel = "Host actions", onClick = { menu = true },
+                                        onLongClickLabel = "Host actions", onLongClick = { menu = true })
+                                    Row(Modifier.fillMaxWidth().then(openMenu).padding(start=8.dp,end=8.dp,top=7.dp),
+                                        verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                                        ServerGlyph(group.server.icon,Modifier.size(15.dp),colors.secondary)
+                                        Text(group.server.label,Modifier.weight(1f,fill=false),color=colors.secondary,
+                                            style=ExpressiveType.detail.copy(fontSize=12.sp,lineHeight=16.sp),
+                                            maxLines=1,overflow=TextOverflow.Ellipsis)
+                                    }
+                                    if (menu && create != null) RowOptions(true, { menu = false }, listOf(
+                                        CustomAccessibilityAction("New session") { create(group.server); true }
+                                    ))
                                 }
                             }
-                            if(target.key !in collapsed) itemsIndexed(target.tabItems.orEmpty(),key={_,tab->sidebarTabKey(target,tab)}) {i,tab->
-                                val key=sidebarTabKey(target,tab)
-                                val active=target.key==current && tab.id==tabId
-                                WorkspaceMenuRow(tab.program.displayNameForTitle(tab.displayTitle(i+1)),active,revealed==key,{revealed=if(it) key else null},
-                                    {actions.openTab(target,tab)},actions.tabActions(SidebarTabTarget(target,tab)),icon={bg->
-                                        FannedPrograms(List((tab.blocks?.size ?: 1).coerceIn(1,2)){tab.program},0,bg,
-                                            working[target.server]?.get(target.session.id to tab.id)?.working==true,active,useProgramColors=true,iconSize=16.dp,tileSize=32.dp)
-                                    },options=reorderRowActions(target.tabItems.orEmpty().map {it.id},tab.id, actions.moveTab?.let {move->
-                                        {_,before->move(SidebarTabTarget(target,tab),before)}
-                                    }))
+                            for(target in group.sessions) {
+                                item(key="session:${target.key}") {
+                                    LaunchedEffect(target.key,target.tabItems==null) {if(target.tabItems==null) actions.refreshTabs(target)}
+                                    var rowMenu by remember {mutableStateOf(false)}
+                                    val options=buildList {
+                                        actions.newTab?.let {add(CustomAccessibilityAction("New tab"){it(target);true})}
+                                        actions.renameSession?.let {add(CustomAccessibilityAction("Rename session"){it(target);true})}
+                                        actions.closeSession?.let {add(CustomAccessibilityAction("Close session"){it(target);true})}
+                                    }
+                                    Box {
+                                    Row(Modifier.fillMaxWidth().padding(start=8.dp,end=3.dp),verticalAlignment=Alignment.CenterVertically) {
+                                        Row(Modifier.weight(1f).heightIn(min=44.dp).combinedClickable(onLongClick={rowMenu=true},onClick={
+                                            collapsed=if(target.key in collapsed) collapsed-target.key else collapsed+target.key
+                                        }).semantics {customActions=options},verticalAlignment=Alignment.CenterVertically,
+                                            horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                                            Text(target.session.label,Modifier.weight(1f,fill=false),color=colors.onSurface,
+                                                style=ExpressiveType.group,maxLines=1,overflow=TextOverflow.Ellipsis)
+                                            ChromeSymbol(ChromeIcon.CHEVRON,
+                                                Modifier.size(16.dp).rotate(if(target.key in collapsed) -90f else 0f),colors.onSurfaceVariant)
+                                        }
+                                        actions.newTab?.let { create ->
+                                            ChromeButton(ChromeIcon.ADD, "New tab in ${target.session.label}",
+                                                modifier=Modifier.size(sidebarActionSize)) { create(target) }
+                                        }
+                                    }
+                                    if(rowMenu) RowOptions(true,{rowMenu=false},options)
+                                    }
+                                }
+                                if(target.key !in collapsed) itemsIndexed(target.tabItems.orEmpty(),key={_,tab->sidebarTabKey(target,tab)}) {i,tab->
+                                    val key=sidebarTabKey(target,tab)
+                                    val active=target.key==current && tab.id==tabId
+                                    WorkspaceMenuRow(tab.program.displayNameForTitle(tab.displayTitle(i+1)),active,revealed==key,{revealed=if(it) key else null},
+                                        {actions.openTab(target,tab)},actions.tabActions(SidebarTabTarget(target,tab)),icon={bg->
+                                            FannedPrograms(List((tab.blocks?.size ?: 1).coerceIn(1,2)){tab.program},0,bg,
+                                                working[target.server]?.get(target.session.id to tab.id)?.working==true,active,useProgramColors=true,iconSize=16.dp,tileSize=32.dp)
+                                        },options=reorderRowActions(target.tabItems.orEmpty().map {it.id},tab.id, actions.moveTab?.let {move->
+                                            {_,before->move(SidebarTabTarget(target,tab),before)}
+                                        }))
+                                }
                             }
                         }
                     }
                 }
             }
             val navigationButtons: @Composable ()->Unit = {
-                if(onHide!=null) ExpressiveIcon(ChromeIcon.SIDEBAR,"Hide sidebar",onHide,SidebarButtonSize,shape=SidebarGroupStart)
+                if(onHide!=null) ExpressiveIcon(ChromeIcon.SIDEBAR,"Hide sidebar",onHide,SidebarButtonSize,fill=colors.surfaceVariant,shape=SidebarGroupStart)
                 Row(Modifier.selectableGroup(), horizontalArrangement=Arrangement.spacedBy(gap)) {
                     for (isActivity in listOf(false, true)) {
                         val selected = isActivity == activity
                         val shape=if(isActivity) SidebarGroupEnd else if(onHide!=null) SidebarGroupMiddle else SidebarGroupStart
                         Box(SidebarButtonSize.clip(shape)
-                            .background(if (selected) colors.surfaceContainerHighest else colors.surfaceContainerLowest)
+                            .background(if (selected) colors.surfaceContainerHighest else colors.surfaceVariant)
                             .selectable(selected=selected, role=Role.Tab, onClick={onActivity(isActivity)})
                             .semantics {
                                 contentDescription=if (isActivity) "Activity" else "Sessions"
@@ -179,13 +235,30 @@ private val SidebarGroupEnd=RoundedCornerShape(7.dp,22.dp,22.dp,7.dp)
                 }
             }
             val sessionActions: @Composable ()->Unit = {
-                if(onKeyboard!=null) ExpressiveIcon(ChromeIcon.KEYBOARD,"Show keyboard",onKeyboard,SidebarButtonSize
-                    .then(if(onCompose!=null) Modifier.upwardFlick("sidebar keyboard","Compose",onCompose) else Modifier),shape=SidebarGroupStart)
-                ExpressiveIcon(ChromeIcon.ADD,"New session",{onNew(host)},SidebarButtonSize,shape=if(onKeyboard!=null) SidebarGroupEnd else CircleShape)
+                if(onKeyboard!=null) ExpressiveIcon(ChromeIcon.KEYBOARD,"Show keyboard",onKeyboard,Modifier.size(46.dp,DockActionHeight)
+                    .then(if(onCompose!=null) Modifier.upwardFlick("sidebar keyboard","Compose",onCompose) else Modifier),fill=colors.surfaceVariant,shape=SidebarGroupStart)
+                Box {
+                    DockPrimaryAction(if(activity) ChromeIcon.DOUBLE_CHECK else if(pickingHost) ChromeIcon.CLOSE else ChromeIcon.NEW_SESSION,
+                        if(activity) "Mark all seen" else "New session",{
+                        if(activity) onMarkAllSeen()
+                        else if(host != null || hosts.size <= 1) onNew(host ?: hosts.singleOrNull()) else pickingHost=true
+                    },iconSize=22.dp,joined=onKeyboard!=null)
+                    DropdownMenu(pickingHost,{pickingHost=false},modifier=Modifier.width(196.dp),offset=DpOffset(0.dp,6.dp),
+                        shape=RoundedCornerShape(22.dp),containerColor=colors.surface,
+                        border=BorderStroke(1.dp,colors.outlineVariant)) {
+                        Text("New session on",Modifier.padding(horizontal=16.dp,vertical=8.dp),
+                            color=colors.onSurfaceVariant,style=ExpressiveType.detail)
+                        hosts.forEach { server ->
+                            DropdownMenuItem(text={Text(server.label,style=ExpressiveType.row)},
+                                leadingIcon={ServerGlyph(server.icon,Modifier.size(20.dp),colors.onSurfaceVariant)},
+                                onClick={pickingHost=false;onNew(server)})
+                        }
+                    }
+                }
             }
-            BoxWithConstraints(Modifier.navigationBarsPadding().fillMaxWidth().padding(bottom=8.dp)) {
+            BoxWithConstraints(Modifier.align(Alignment.BottomCenter).onSizeChanged { footerHeightPx=it.height }.navigationBarsPadding().fillMaxWidth().padding(bottom=8.dp)) {
                 // Five buttons, three internal gaps, a 12 dp group gap and two 4 dp insets.
-                if(onHide!=null && onKeyboard!=null && maxWidth<46.dp*5+gap*3+20.dp) {
+                if(onHide!=null && onKeyboard!=null && maxWidth<46.dp*4+DockActionWidth+gap*3+20.dp) {
                     Column(Modifier.fillMaxWidth().padding(horizontal=8.dp),verticalArrangement=Arrangement.spacedBy(6.dp)) {
                         Row(Modifier.align(Alignment.End),horizontalArrangement=Arrangement.spacedBy(gap)) {sessionActions()}
                         Row(horizontalArrangement=Arrangement.spacedBy(gap)) {navigationButtons()}

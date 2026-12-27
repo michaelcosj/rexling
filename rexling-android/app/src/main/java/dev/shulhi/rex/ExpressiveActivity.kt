@@ -23,28 +23,28 @@ internal enum class ActivityCommandKind(val label: String,val icon: ChromeIcon) 
 internal data class ActivityCommand(val target: ActivityTarget,val kind: ActivityCommandKind,val request: Long)
 
 @Composable internal fun ExpressiveActivityList(sources: List<ActivitySource>,query: String,
-    onSelect: (ActivityTarget)->Unit,onMarkAll: ()->Unit,onAction: (ActivityTarget,ActivityCommandKind)->Unit,
-    onSeen: (ActivityTarget)->Unit={},onRefresh: ()->Unit={},selected: (ActivityTarget)->Boolean={false},floating: (ActivityTarget)->Boolean={false}) {
+    onSelect: (ActivityTarget)->Unit,onAction: (ActivityTarget,ActivityCommandKind)->Unit,
+    onSeen: (ActivityTarget)->Unit={},onRefresh: ()->Unit={},selected: (ActivityTarget)->Boolean={false},floating: (ActivityTarget)->Boolean={false},
+    statuses: Set<ActivityFilter>,contentPadding: PaddingValues=PaddingValues(horizontal=12.dp,vertical=8.dp)) {
     val colors=MaterialTheme.colorScheme
     var revealed by remember {mutableStateOf<ActivityTarget?>(null)}
-    val groups=ActivityFilter.entries.drop(1).associateWith {group->
+    val groups=ActivityFilter.entries.filter { it!=ActivityFilter.ALL && (statuses.isEmpty() || it in statuses) }.associateWith {group->
         sources.flatMap {source->ActivityCatalog.records(source,group).filter {record->
             listOf(record.label,record.sessionLabel,source.server.label,record.message).any {it.contains(query,true)}
         }.map {ActivityTarget(source.server,it) to source}}
     }
-    LazyColumn(Modifier.fillMaxSize().semantics {customActions=listOf(CustomAccessibilityAction("Refresh activity"){onRefresh();true})},contentPadding=PaddingValues(horizontal=12.dp,vertical=8.dp)) {
+    LazyColumn(Modifier.fillMaxSize().semantics {customActions=listOf(CustomAccessibilityAction("Refresh activity"){onRefresh();true})},contentPadding=contentPadding) {
         sources.filter {it.partial || it.error.isNotBlank()}.forEach {source->item {
             Text(source.server.label+" · "+source.error.ifBlank {"Some activity could not be refreshed."},style=ExpressiveType.detail)
         }}
         if(groups.values.all {it.isEmpty()}) item {
-            Text(if(query.isNotEmpty()) "Nothing matches." else if(sources.any {it.loading}) "Checking activity…" else "No activity to show",
+            Text(if(query.isNotEmpty() || statuses.isNotEmpty()) "Nothing matches." else if(sources.any {it.loading}) "Checking activity…" else "No activity to show",
                 Modifier.padding(12.dp),style=ExpressiveType.row)
         }
         for((group,records) in groups) {
             if(records.isEmpty()) continue
             item {Row(Modifier.fillMaxWidth().heightIn(min=36.dp).padding(start=8.dp),verticalAlignment=Alignment.CenterVertically) {
                 Text(group.label,Modifier.weight(1f),style=ExpressiveType.group,color=colors.onSurfaceVariant)
-                if(group==ActivityFilter.FINISHED) ChromeButton(ChromeIcon.CHECK,"Mark all seen",onClick=onMarkAll)
             }}
             items(records,key={it.first.server.id+":"+it.first.record.key}) {(target,source)->
                 val record=target.record

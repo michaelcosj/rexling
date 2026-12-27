@@ -344,6 +344,34 @@ class MultiPaneMoveTest {
         }
     }
 
+    @Test fun workspaceMenuReturnsWhenPaneToolbarTimesOut() {
+        val app=InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as Application
+        val scope=CoroutineScope(Dispatchers.Main)
+        lateinit var client:RexConnection
+        ui.runOnUiThread {client=RexConnection(app,scope,"")}
+        try {
+            ui.setContent {
+                androidx.compose.runtime.CompositionLocalProvider(LocalMaterial3Expressive provides true) {
+                    val visible=remember {mutableStateOf(false)}
+                    Box(Modifier.width(380.dp).height(320.dp)) {
+                        MultiPaneLayout(client,"session","tab",listOf(PanePlacement("a",0f,0f,.5f,1f),
+                            PanePlacement("b",.5f,0f,.5f,1f)),"a","a",true,emptyMap(),emptySet(),11f,
+                            onFocus={_,_->},onView={},onImage={_,_->false},onPaste={false},imeEnterSubmits=false,
+                            keyboardChrome={0},extendsUnderNavigation=false,hazeState=remember {HazeState()},
+                            captureBackdrop=false,onPaneToolbarVisible={visible.value=it})
+                        ExpressiveTopActions(false,!visible.value,{},{},Modifier.align(Alignment.TopEnd))
+                    }
+                }
+            }
+            val menu=ui.onNodeWithContentDescription("Terminal menu")
+            menu.assertIsDisplayed()
+            ui.onAllNodesWithContentDescription("Pane actions, top left")[0].performClick()
+            menu.assertDoesNotExist()
+            ui.mainClock.advanceTimeBy(4200)
+            menu.assertIsDisplayed()
+        } finally {ui.runOnUiThread {client.close();scope.cancel()}}
+    }
+
     @Test fun eitherCornerRevealsTheHandleAndDropPositionChoosesSwapOrSplit() {
         val application=InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as Application
         val scope=CoroutineScope(Dispatchers.Main)

@@ -5,10 +5,13 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.width
+import androidx.compose.ui.unit.height
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -29,10 +32,10 @@ class ExpressiveTypingTest {
                             false,{last="activity"},{},Modifier.align(Alignment.TopEnd))
                         Column(Modifier.width(360.dp).navigationBarsPadding()) {
                             Box {
-                                TypingControls({last="keyboard"},true,null,tabTitle="Rexling client | rexling",onTabs={last="tabs"},onLatest={last="latest"},onCompose={last="compose"})
+                                TypingControls({last="keyboard"},true,null,tabTitle="Rexling client | rexling",onTabs={last="tabs"},onSessions={last="sessions"},onLatest={last="latest"},onCompose={last="compose"})
                             }
                             KeyboardBar(true,true,false,false,false,true,{},{},{},{},{},{last=it},
-                                onQuickActions={last="actions"},onKeyboard=null)
+                                onQuickActions={last="actions"},onKeyboard=null,onSettings={last="settings"})
                         }
                     }
                 }
@@ -46,6 +49,13 @@ class ExpressiveTypingTest {
         ui.runOnIdle {source.value=source.value.copy(items=listOf(record.copy(state=ActivityState.BLOCKED)))}
         ui.onNodeWithText("Rexling client | rexling").assertIsDisplayed().performClick()
         ui.runOnIdle {assertEquals("tabs",last)}
+        ui.onNodeWithText("Rexling client | rexling").performTouchInput {longClick()}
+        ui.runOnIdle {assertEquals("sessions",last)}
+        val quick=ui.onNodeWithContentDescription("Quick actions")
+        quick.performTouchInput {longClick()}
+        ui.runOnIdle {assertEquals("settings",last)}
+        quick.performTouchInput {click()}
+        ui.runOnIdle {assertEquals("actions",last)}
         val latest=ui.onNodeWithContentDescription("Scroll to latest")
         val keyboard=ui.onNodeWithContentDescription("Hide keyboard")
         val gap=keyboard.getUnclippedBoundsInRoot().left-latest.getUnclippedBoundsInRoot().right
@@ -62,6 +72,82 @@ class ExpressiveTypingTest {
         ui.onNodeWithContentDescription("Enter").assertIsDisplayed().performClick()
         ui.runOnIdle {assertEquals("enter",last)}
     }
+    @Test fun wideTitlePillFillsTheGapEvenWithAShortName() {
+        ui.setContent {
+            CompositionLocalProvider(LocalMaterial3Expressive provides true) {
+                KeyboardBar(true,true,false,false,false,true,{},{},{},{},{},{},
+                    onQuickActions={},onKeyboard=null,
+                    inlineTitle={TypingTabTitle("sh",ProgramIdentity.Terminal,{},{})})
+            }
+        }
+        val quick=ui.onNodeWithContentDescription("Quick actions").getUnclippedBoundsInRoot()
+        val title=ui.onNodeWithText("sh").getUnclippedBoundsInRoot()
+        val escape=ui.onNodeWithContentDescription(ToolbarKey.ESCAPE.label).getUnclippedBoundsInRoot()
+        org.junit.Assert.assertEquals(quick.height,title.height)
+        val config=androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext.resources.configuration
+        if(config.screenWidthDp>=800 && config.screenWidthDp>config.screenHeightDp) {
+            org.junit.Assert.assertTrue(quick.width in 47.dp..49.dp)
+            org.junit.Assert.assertTrue(title.width>quick.width*6)
+        }
+        org.junit.Assert.assertTrue(title.left-quick.right in 7.dp..9.dp)
+        org.junit.Assert.assertTrue(escape.left-title.right in 7.dp..9.dp)
+    }
+
+    @Test fun wideTitleAndPaneIconsHaveSeparateTargetsOnTheKeyRow() {
+        var action=""
+        ui.setContent {
+            CompositionLocalProvider(LocalMaterial3Expressive provides true) {
+                KeyboardBar(true,true,false,false,false,true,{},{},{},{},{},{},
+                    onQuickActions={},onKeyboard=null,onShowSidebar={action="sidebar"},inlineTitle={
+                        TypingTabTitle("Work",ProgramIdentity.Terminal,{action="tabs"},{action="sessions"}) {
+                            ExpressivePanePill(listOf(BlockItem("a","Shell"),BlockItem("b","Editor")),"a",
+                                emptyMap(),emptySet(),{action=it},{action="panes"})
+                        }
+                    })
+            }
+        }
+        val sidebar=ui.onNodeWithContentDescription("Show sidebar").assertIsDisplayed()
+        val bounds=sidebar.getUnclippedBoundsInRoot()
+        val quick=ui.onNodeWithContentDescription("Quick actions").getUnclippedBoundsInRoot()
+        org.junit.Assert.assertTrue(bounds.right<=quick.left && bounds.top==quick.top)
+        sidebar.performClick()
+        ui.runOnIdle {assertEquals("sidebar",action)}
+        val title=ui.onNodeWithText("Work")
+        val pane=ui.onNodeWithContentDescription("Editor").performScrollTo().assertIsDisplayed()
+        val titleBounds=title.getUnclippedBoundsInRoot()
+        val paneBounds=pane.getUnclippedBoundsInRoot()
+        org.junit.Assert.assertTrue(paneBounds.left>=titleBounds.right && paneBounds.top<titleBounds.bottom)
+        pane.performTouchInput {click()}
+        ui.runOnIdle {assertEquals("b",action)}
+        pane.performTouchInput {longClick()}
+        ui.runOnIdle {assertEquals("panes",action)}
+        title.performTouchInput {longClick()}
+        ui.runOnIdle {assertEquals("sessions",action)}
+    }
+
+    @Test fun titleSurfacePassesThroughIntermediateWidths() {
+        org.junit.Assume.assumeTrue(android.animation.ValueAnimator.areAnimatorsEnabled())
+        var typing by mutableStateOf(false)
+        val widths = mutableListOf<Int>()
+        ui.setContent {
+            DockMotionHost(true) {
+                ExpressiveKeyboardTransition(typing) { keys ->
+                    Box(Modifier.dockMorph(DockPart.Title)
+                        .onSizeChanged { widths.add(it.width) }
+                        .size(if (keys) 100.dp else 260.dp, if (keys) 28.dp else 52.dp))
+                }
+            }
+        }
+        ui.mainClock.autoAdvance = false
+        ui.runOnIdle { typing = true }
+        repeat(40) { ui.mainClock.advanceTimeByFrame(); ui.waitForIdle() }
+        ui.runOnIdle {
+            val distinct = widths.distinct()
+            org.junit.Assert.assertTrue("Measured title widths: $distinct", distinct.size >= 5)
+            org.junit.Assert.assertTrue(distinct.first() > widths.last())
+        }
+    }
+
     @Test fun controlsReverseAnInterruptedKeyboardTransition() {
         var typing by mutableStateOf(false)
         val mounted = mutableSetOf<Boolean>()
