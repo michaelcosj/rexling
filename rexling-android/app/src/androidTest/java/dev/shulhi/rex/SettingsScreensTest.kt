@@ -86,12 +86,20 @@ class SettingsScreensTest {
     }
 
     @Test fun settingsRemainReadableInBothThemes() {
+        checkSettingsThemes(false)
+    }
+
+    @Test fun expressiveSettingsRemainReadableInBothThemes() {
+        checkSettingsThemes(true)
+    }
+
+    private fun checkSettingsThemes(expressive: Boolean) {
         var dark by mutableStateOf(false)
         ui.setContent {
-            RexTheme(dark,ThemeCatalog.defaults[if(dark) 0 else 1]) {
+            CompositionLocalProvider(LocalMaterial3Expressive provides expressive) { RexTheme(dark,ThemeCatalog.defaults[if(dark) 0 else 1]) {
                 // Match the workspace: no parent Surface providing a text color.
                 SettingsHome(SettingsCategory.entries.map {it to it},{},{})
-            }
+            } }
         }
         for(isDark in listOf(false,true)) {
             ui.runOnIdle {dark=isDark}
@@ -104,7 +112,7 @@ class SettingsScreensTest {
             assertTrue("Preference header must contrast with its background: dark=$isDark luminance=$luminance",if(isDark) luminance>.5f else luminance<.3f)
             ui.onNodeWithText("Connections").performScrollTo().assertIsDisplayed()
             ui.onNodeWithText("Portside").assertDoesNotExist()
-            capture("preferences",isDark)
+            capture(if(expressive) "expressive" else "preferences",isDark)
 
         }
     }

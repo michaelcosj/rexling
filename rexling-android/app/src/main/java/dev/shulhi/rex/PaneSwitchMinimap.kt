@@ -40,15 +40,20 @@ import androidx.compose.ui.unit.dp
     val tiledOpacity=if(highContrast) .34f else .16f
     val floatingOpacity=if(highContrast) .46f else .28f
     val outline=if(highContrast) scheme.onSurface.copy(alpha=.40f) else scheme.outlineVariant
+    val expressive=LocalMaterial3Expressive.current
     Canvas(modifier) {
+        val mapWidth=if(expressive) minOf(size.width,size.height*4f/3f) else size.width
+        val mapHeight=if(expressive) mapWidth*3f/4f else size.height
+        val left=(size.width-mapWidth)/2f
+        val top=(size.height-mapHeight)/2f
         val inset=2.dp.toPx();val gap=1.dp.toPx()
-        val width=(size.width-2*inset).coerceAtLeast(0f);val height=(size.height-2*inset).coerceAtLeast(0f)
+        val width=(mapWidth-2*inset).coerceAtLeast(0f);val height=(mapHeight-2*inset).coerceAtLeast(0f)
         layout.forEach {pane->
             val w=(pane.width*width-gap).coerceAtLeast(0f);val h=(pane.height*height-gap).coerceAtLeast(0f)
             val radius=minOf(2.dp.toPx(),w/2,h/2)
             drawRoundRect(if(ink!=null) ink.copy(alpha=if(pane.id==active) 1f else .28f) else if(pane.id==active) highlighted else scheme.onSurface.copy(alpha=if(pane.floating) floatingOpacity else tiledOpacity),
-                Offset(inset+pane.x*width+gap/2,inset+pane.y*height+gap/2),Size(w,h),CornerRadius(radius))
+                Offset(left+inset+pane.x*width+gap/2,top+inset+pane.y*height+gap/2),Size(w,h),CornerRadius(radius))
         }
-        if(showOutline) drawRoundRect(outline,cornerRadius=CornerRadius(5.dp.toPx()),style=Stroke(.7.dp.toPx()))
+        if(showOutline) drawRoundRect(outline,topLeft=Offset(left,top),size=Size(mapWidth,mapHeight),cornerRadius=CornerRadius(5.dp.toPx()),style=Stroke(.7.dp.toPx()))
     }
 }

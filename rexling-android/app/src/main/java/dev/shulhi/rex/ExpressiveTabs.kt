@@ -11,6 +11,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.shadow
@@ -87,21 +88,21 @@ internal fun reorderRowActions(ids: List<String>,id: String,onMove: ((String,Str
 
 @Composable internal fun WorkspaceMenuRow(title: String,active: Boolean,revealed: Boolean,onReveal: (Boolean)->Unit,
     onOpen: ()->Unit,actions: List<SwitcherRowAction>,icon: @Composable (Color)->Unit,
-    subtitle: String?=null,options: List<CustomAccessibilityAction> = emptyList(),trailing: @Composable ()->Unit={}) {
+    subtitle: String?=null,options: List<CustomAccessibilityAction> = emptyList(),enabled: Boolean=true,trailing: @Composable ()->Unit={}) {
     val colors=MaterialTheme.colorScheme
     val bg=if(active) colors.surfaceVariant else colors.surface
     var menu by remember {mutableStateOf(false)}
     Box {
-    SwitcherSwipeRow(revealed,onReveal,actions,true,shape=RoundedCornerShape(22.dp),actionHeight=44.dp,transparentAtRest=true) {
-        Row(Modifier.fillMaxWidth().height(if(subtitle==null) 52.dp else 60.dp).clip(RoundedCornerShape(22.dp)).background(bg)
-            .combinedClickable(role=Role.Button,onClick={if(revealed) onReveal(false) else onOpen()},
+    SwitcherSwipeRow(revealed,onReveal,actions,enabled,shape=RoundedCornerShape(22.dp),actionHeight=44.dp,transparentAtRest=true) {
+        Row(Modifier.fillMaxWidth().height(if(subtitle==null) 52.dp else 60.dp).clip(RoundedCornerShape(22.dp)).background(bg).then(if(enabled) Modifier else Modifier.graphicsLayer {alpha=.38f})
+            .combinedClickable(enabled=enabled,role=Role.Button,onClick={if(revealed) onReveal(false) else onOpen()},
                 onLongClick=if(options.isEmpty()) null else ({menu=true}))
             .semantics {selected=active;customActions=options+actions.filter {it.enabled}.map {action->
                 CustomAccessibilityAction(action.label) {onReveal(false);action.run();true}
             }}.padding(horizontal=8.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
             icon(bg)
             Column(Modifier.weight(1f)) {
-                Text(title,color=colors.onSurface,style=if(active) ExpressiveType.selected else ExpressiveType.row,maxLines=1,overflow=TextOverflow.Ellipsis)
+                Text(title,color=colors.onSurface,fontSize=ExpressiveType.group.fontSize,style=if(active) ExpressiveType.selected else ExpressiveType.row,maxLines=1,overflow=TextOverflow.Ellipsis)
                 if(subtitle!=null) Text(subtitle,color=colors.secondary,style=ExpressiveType.detail,maxLines=1,overflow=TextOverflow.Ellipsis)
             }
             trailing()

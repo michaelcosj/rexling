@@ -3,7 +3,6 @@ package dev.shulhi.rex
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
-import android.widget.Toast
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -139,7 +138,6 @@ class TerminalView(context: Context) : View(context) {
     internal var onInputConnectionReady: ()->Unit = {}
     var onScroll: (Int) -> Unit = {}
     internal var onHorizontalWheel: ((Int, Int, Int, Int, Int) -> Unit)? = null
-    internal var expressivePaneGesture = false
     internal var reservePaneSwipeEdges = false
     var onWheel: (Int,Int,Int,Int,Int) -> Unit = {lines,_,_,_,_->onScroll(lines)}
     internal var keyboardPan: TerminalImePanState?=null
@@ -891,17 +889,17 @@ class TerminalView(context: Context) : View(context) {
         try {
             context.startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(safe)).addCategory(Intent.CATEGORY_BROWSABLE).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         } catch (_: ActivityNotFoundException) {
-            Toast.makeText(context,"No app can open this web link",Toast.LENGTH_SHORT).show()
+            showRexMessage(context,"No app can open this web link")
         } catch (_: SecurityException) {
-            Toast.makeText(context,"Could not open this web link",Toast.LENGTH_SHORT).show()
+            showRexMessage(context,"Could not open this web link")
         }
     }
     private fun shareWebLink(url: String) {
         val safe=TerminalLinks.webUrl(url) ?: return
         val send=Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT,safe)
         try {context.startActivity(Intent.createChooser(send,"Share link").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))}
-        catch (_: ActivityNotFoundException) {Toast.makeText(context,"No app can share this link",Toast.LENGTH_SHORT).show()}
-        catch (_: SecurityException) {Toast.makeText(context,"Could not share this link",Toast.LENGTH_SHORT).show()}
+        catch (_: ActivityNotFoundException) {showRexMessage(context,"No app can share this link")}
+        catch (_: SecurityException) {showRexMessage(context,"Could not share this link")}
     }
     internal fun selectedLinkAction(action: TerminalLinkAction): Boolean {
         val url=selectionLink?.url?.let(TerminalLinks::openableUrl) ?: return false
@@ -944,19 +942,14 @@ class TerminalView(context: Context) : View(context) {
                 else {
                     paneGesture.move(event.x,event.y)
                     val dx=event.rawX-startX;val dy=event.rawY-startY
-                    val slop=if(expressivePaneGesture) 10f*resources.displayMetrics.density else ViewConfiguration.get(context).scaledTouchSlop.toFloat()
+                    val slop=ViewConfiguration.get(context).scaledTouchSlop
                     if(kotlin.math.abs(dx)>slop || kotlin.math.abs(dy)>slop) removeCallbacks(longPress)
                     val applicationWheel = onHorizontalWheel.takeIf {
                         !fromMouse && screen?.let { it.mouseTracking && it.scrollsInApplication } == true
                     }
                     if (!scrolling && !dragging && !draggingApplicationHorizontally) {
                         if (kotlin.math.abs(dx) > slop && kotlin.math.abs(dx) > kotlin.math.abs(dy) * 1.5f) {
-                            if (applicationWheel == null || startsInPaneSwipeEdge()) {
-                                val edges = if(expressivePaneGesture && android.os.Build.VERSION.SDK_INT>=29)
-                                    rootWindowInsets?.systemGestureInsets else null
-                                dragging = edges==null || pressX>=edges.left && pressX<width-edges.right
-                                if(!dragging) paneGesture.cancel()
-                            }
+                            if (applicationWheel == null || startsInPaneSwipeEdge()) dragging = true
                             else {
                                 draggingApplicationHorizontally = true
                                 paneGesture.cancel()

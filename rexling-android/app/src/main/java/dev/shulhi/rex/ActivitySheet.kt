@@ -39,12 +39,21 @@ import androidx.compose.ui.unit.dp
     DrawerSheet(onClose,hazeState=hazeState) {dismiss->
         Column(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))) {
         DrawerHandle(dismiss)
+        val expressive=LocalMaterial3Expressive.current
         Column(Modifier.fillMaxWidth().height(panelHeight).padding(bottom=4.dp).semantics {paneTitle="Activity"}) {
             Row(Modifier.fillMaxWidth().heightIn(min=48.dp).padding(start=16.dp,end=4.dp),verticalAlignment=Alignment.CenterVertically) {
-                Text("Activity",Modifier.weight(1f),style=SettingsType.title)
+                Text("Activity",Modifier.weight(1f),style=if(expressive) ExpressiveType.settings else SettingsType.title)
                 TextButton(onClick=onMarkAll,contentPadding=PaddingValues(horizontal=8.dp),enabled=sources.any {source->source.connected && source.items.any {it.notifiable && it.key !in source.seen}}) {Text("Mark seen",style=SettingsType.row)}
+                if(expressive) {
+                    ExpressiveIcon(ChromeIcon.REFRESH,"Refresh activity",onRefresh,Modifier.size(40.dp),
+                        fill=scheme.surfaceVariant,enabled=sources.any {it.connected},shape=RoundedCornerShape(20.dp,6.dp,6.dp,20.dp),iconSize=20.dp)
+                    Spacer(Modifier.width(2.dp))
+                    ExpressiveIcon(ChromeIcon.CLOSE,"Close activity",dismiss,Modifier.size(40.dp),
+                        fill=scheme.surfaceVariant,shape=RoundedCornerShape(6.dp,20.dp,20.dp,6.dp),iconSize=20.dp)
+                } else {
                 ChromeButton(ChromeIcon.REFRESH,"Refresh activity",sources.any {it.connected},onClick=onRefresh)
                 ChromeButton(ChromeIcon.CLOSE,"Close activity",onClick=dismiss)
+                }
             }
             Row(Modifier.fillMaxWidth().padding(horizontal=16.dp).height(40.dp).clip(RoundedCornerShape(12.dp))
                 .background(scheme.surfaceVariant.copy(alpha=.45f)).padding(4.dp).selectableGroup()) {

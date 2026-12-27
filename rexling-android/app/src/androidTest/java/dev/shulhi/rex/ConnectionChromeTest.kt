@@ -28,6 +28,25 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class ConnectionChromeTest {
     @get:Rule val ui=createComposeRule()
+    @Test fun inlineExpressiveFailureKeepsDetailAndRetryInBothThemes() {
+        var dark by mutableStateOf(false)
+        var retries=0
+        val detail="The host did not complete the connection."
+        ui.setContent { CompositionLocalProvider(LocalMaterial3Expressive provides true) {
+            RexTheme(dark,ThemeCatalog.defaults[if(dark) 0 else 1]) {
+                ConnectionNotice(ConnectionFeedback(ConnectionNoticeKind.FAILED,detail),{retries++})
+            }
+        }}
+        for(night in listOf(false,true)) {
+            ui.runOnIdle {dark=night}
+            ui.onNodeWithText("Connection failed").assertIsDisplayed()
+            ui.onNodeWithText(detail).assertIsDisplayed()
+            captureExpressiveScreen("inline-connection-error-$night")
+            ui.onNodeWithText("Retry").performClick()
+        }
+        ui.runOnIdle {assertEquals(2,retries)}
+    }
+
     @Test fun expressiveFailureOffersHostManagementAndRetry() {
         var retries=0
         var hosts=0
@@ -45,6 +64,28 @@ class ConnectionChromeTest {
         ui.onNodeWithText("Remote hosts").performClick()
         ui.runOnIdle {assertEquals(1,retries);assertEquals(1,hosts)}
     }
+    @Test fun expressiveUndoCentersAndClearsTopActionsAtNarrowWidths() {
+        var width by mutableStateOf(220.dp)
+        var undo=0
+        ui.setContent { CompositionLocalProvider(LocalMaterial3Expressive provides true) {
+            Box(Modifier.size(width,180.dp).testTag("Workspace")) {
+                ClosedTerminalNotice(false,remember {HazeState()},{undo++},{},
+                    Modifier.align(Alignment.TopCenter).clearTopActions(width==220.dp,true).testTag("Undo pill"))
+                ExpressiveTopActions(width==220.dp,true,{},{},Modifier.align(Alignment.TopEnd))
+            }
+        }}
+        for(w in listOf(220.dp,360.dp)) {
+            ui.runOnIdle {width=w}
+            val area=ui.onNodeWithTag("Workspace").getUnclippedBoundsInRoot()
+            val pill=ui.onNodeWithTag("Undo pill").getUnclippedBoundsInRoot()
+            assertEquals((area.left+area.right).value/2,(pill.left+pill.right).value/2,.5f)
+            val menu=ui.onNodeWithContentDescription("Terminal menu").getUnclippedBoundsInRoot()
+            if(w==220.dp) assertTrue(pill.top>=menu.bottom) else assertEquals(area.top,pill.top)
+            ui.onNodeWithText("Undo").assertIsDisplayed().performClick()
+        }
+        ui.runOnIdle {assertEquals(2,undo)}
+    }
+
     @Test fun closedTerminalNoticeKeepsCompactLabelsAndInlineUndo() {
         var undos = 0
         var dismisses = 0

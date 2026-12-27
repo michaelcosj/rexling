@@ -96,12 +96,10 @@ internal class PaneSwipeBackdrop(val side: TabBarPosition) {
         if(toast && !dragging && !settling) {delay(1000);toast=false}
     }
     val expressive = LocalMaterial3Expressive.current
-    val settleSpec = if (expressive) MaterialTheme.motionScheme.fastSpatialSpec<Float>() else tween(190)
-    val allowPaneSwipe = !expressive || blocks.size > 1
     BoxWithConstraints(if(swipeBackdrop==null) modifier.clipToBounds() else modifier) {
         val cardWidth=maxWidth.coerceAtLeast(80.dp)
         val cardLeft=0.dp
-        val stride=with(LocalDensity.current){(cardWidth+if(expressive) 12.dp else 8.dp).toPx()}
+        val stride=with(LocalDensity.current){(cardWidth+8.dp).toPx()}
         val leftPx=with(LocalDensity.current){cardLeft.toPx()}
         val revealDistance=with(LocalDensity.current) {24.dp.toPx()}
         DisposableEffect(swipeBackdrop,stride,revealDistance) {
@@ -119,8 +117,7 @@ internal class PaneSwipeBackdrop(val side: TabBarPosition) {
         }}
         val flingSpeed=with(LocalDensity.current){450.dp.toPx()}
         fun finish(dx: Float,velocity: Float) {
-            val threshold=if(expressive) with(density) {80.dp.toPx()} else stride*.18f
-            val step=if(dx < -threshold || (dx< -20f && velocity < -flingSpeed)) 1 else if(dx > threshold || (dx>20f && velocity>flingSpeed)) -1 else 0
+            val step=if(dx < -stride*.18f || (dx< -20f && velocity < -flingSpeed)) 1 else if(dx > stride*.18f || (dx>20f && velocity>flingSpeed)) -1 else 0
             val target=if(blocks.isEmpty()) 0 else Math.floorMod(index+step,blocks.size)
             Snapshot.withMutableSnapshot {
                 settlingTarget=blocks.getOrNull(target)?.id;toast=target!=index;settling=true;dragging=false
@@ -128,9 +125,7 @@ internal class PaneSwipeBackdrop(val side: TabBarPosition) {
             if(target!=index) blocks.getOrNull(target)?.let {latestSelect(it.id)}
             scope.launch {
                 val animation=Animatable(drag)
-                val destination=if(target==index) 0f else if(step>0) -stride else stride
-                val releaseVelocity=if(expressive && target!=index) velocity.coerceIn(-stride*5f,stride*5f) else 0f
-                animation.animateTo(destination,settleSpec,initialVelocity=releaseVelocity) {drag=value}
+                animation.animateTo(if(target==index) 0f else if(step>0) -stride else stride,tween(190)) {drag=value}
                 Snapshot.withMutableSnapshot {
                     if(target!=index) visualId=blocks[target].id
                     drag=0f;settling=false
@@ -199,7 +194,7 @@ internal class PaneSwipeBackdrop(val side: TabBarPosition) {
                 val keyboardPan=remember {TerminalImePanState()}
                 Box(Modifier.width(cardWidth).fillMaxHeight().graphicsLayer {
                     val position=pageOffset+drag
-                    translationX=if(expressive) leftPx+position else kotlin.math.round(leftPx+position)
+                    translationX=kotlin.math.round(leftPx+position)
                     alpha=if(retiring && outgoing==null) 0f else 1f
                     if(outgoing!=null)
                         applyFloatingMinimize(checkNotNull(floatingMotion),outgoing)
@@ -247,20 +242,19 @@ internal class PaneSwipeBackdrop(val side: TabBarPosition) {
                                     view.mouseTarget=mouseTarget
                                     view.onActivate=if(center && block.id==liveBlock) onActivate else ({})
                                     view.onWheel=if(center && block.id==liveBlock) onWheel else ({_,_,_,_,_->})
-                                    view.reservePaneSwipeEdges=!expressive && center && blocks.size>1
-                                    view.expressivePaneGesture=expressive
+                                    view.reservePaneSwipeEdges=center && blocks.size>1
                                     view.onHorizontalWheel = onHorizontalWheel.takeIf {
                                         center && block.id == liveBlock && programs[block.id]?.supportsHorizontalScroll == true
                                     }
                                     view.onScroll=if(center && block.id==liveBlock) onScroll else {_->}
-                                    view.onPaneDrag=if(center && allowPaneSwipe) {dx,active ->
+                                    view.onPaneDrag=if(center) {dx,active ->
                                         if(!settling) {
                                             dragging=active;toast=false
                                             drag=if(blocks.size<2) dx*.2f else dx
                                             if(!active) drag=0f
                                         }
                                     } else null
-                                    view.onPaneDragEnd=if(center && allowPaneSwipe) {dx,velocity->if(!settling) finish(dx,velocity)} else null
+                                    view.onPaneDragEnd=if(center) {dx,velocity->if(!settling) finish(dx,velocity)} else null
                                     view.importantForAccessibility=if(center) View.IMPORTANT_FOR_ACCESSIBILITY_YES else View.IMPORTANT_FOR_ACCESSIBILITY_NO
                                     if(center) onView(view)
                                 })

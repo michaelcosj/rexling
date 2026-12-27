@@ -5,7 +5,6 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.DocumentsContract
 import android.webkit.MimeTypeMap
-import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -68,7 +67,7 @@ internal class FileDownloads(private val context: Context,private val scope: Cor
             try {
                 withContext(Dispatchers.IO) {saveFile(target,destination)}
                 saved=true
-                Toast.makeText(context,"Saved ${target.name}",Toast.LENGTH_SHORT).show()
+                showRexMessage(context,"Saved ${target.name}")
             } catch(canceled: CancellationException) {
                 throw canceled
             } catch(error: Exception) {
@@ -136,13 +135,13 @@ internal class FileDownloads(private val context: Context,private val scope: Cor
     }
     downloads.prompt?.let {target->
         RexAlertDialog(onDismissRequest={downloads.prompt=null},
-            title={Text("Download from ${target.server.label}?",style=SettingsType.title)},
+            title={Text("Download from ${target.server.label}?",style=PreferenceType.title)},
             text={
                 Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
                     ChromeSymbol(ChromeIcon.FILE,Modifier.size(22.dp),MaterialTheme.colorScheme.onSurfaceVariant)
                     Column(verticalArrangement=Arrangement.spacedBy(4.dp)) {
-                        Text(target.name,style=SettingsType.section)
-                        Text(target.path,style=SettingsType.detail,fontFamily=MonoUi,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(target.name,style=PreferenceType.section)
+                        Text(target.path,style=PreferenceType.detail,fontFamily=MonoUi,color=MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             },

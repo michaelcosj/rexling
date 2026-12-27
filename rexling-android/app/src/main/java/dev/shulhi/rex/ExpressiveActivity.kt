@@ -55,12 +55,12 @@ internal data class ActivityCommand(val target: ActivityTarget,val kind: Activit
                         kind.icon,enabled=source.connected,destructive=kind==ActivityCommandKind.CLOSE){onAction(target,kind)}
                 }
                 WorkspaceMenuRow(record.label,selected(target),revealed==target,{revealed=if(it) target else null},
-                    {if(source.connected) onSelect(target)},actions,icon={bg->
+                    {onSelect(target)},actions,icon={bg->
                         Box(Modifier.semantics {if(unread) stateDescription="Unread activity"}) {
                             FannedPrograms(listOf(record.program),0,bg,group==ActivityFilter.WORKING,selected(target),useProgramColors=true,iconSize=16.dp,tileSize=32.dp)
                             if(unread) ExpressiveUnreadDot("Activity unread dot ${record.key}")
                         }
-                    },options=if(source.connected && unread) listOf(
+                    },enabled=source.connected,options=if(source.connected && unread) listOf(
                         CustomAccessibilityAction("Mark seen"){onSeen(target);true}) else emptyList(),subtitle=if(attention) record.message.takeIf {record.kind=="question" && it.isNotBlank()} ?: "Waiting for you"
                         else record.sessionLabel+" · "+source.server.label) {
                     if(attention) Text("Reply",Modifier.background(colors.secondaryContainer,CircleShape).padding(horizontal=10.dp,vertical=4.dp),

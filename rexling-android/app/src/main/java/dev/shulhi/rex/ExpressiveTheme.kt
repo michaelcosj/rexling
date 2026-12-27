@@ -68,8 +68,8 @@ internal val LocalMaterial3Expressive = compositionLocalOf { false }
     text: @Composable () -> Unit, confirmButton: @Composable () -> Unit, dismissButton: (@Composable () -> Unit)? = null) {
     if (LocalMaterial3Expressive.current) {
         androidx.compose.material3.AlertDialog(onDismissRequest, confirmButton, dismissButton=dismissButton,
-            shape=MaterialTheme.shapes.extraLarge, containerColor=MaterialTheme.colorScheme.surface,
-            title={ androidx.compose.material3.ProvideTextStyle(ExpressiveType.header, title) },
+            shape=MaterialTheme.shapes.extraLarge, containerColor=MaterialTheme.colorScheme.surfaceContainerHigh,
+            title={ androidx.compose.material3.ProvideTextStyle(ExpressiveType.settings, title) },
             text={ androidx.compose.material3.ProvideTextStyle(ExpressiveType.row, text) })
     } else androidx.compose.material3.AlertDialog(onDismissRequest, confirmButton, title=title, text=text, dismissButton=dismissButton)
 }

@@ -88,8 +88,8 @@ import androidx.compose.ui.unit.dp
             .padding(vertical=8.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=if(compact) Arrangement.Center else Arrangement.spacedBy(10.dp)) {
             ServerGlyph(selected,color=MaterialTheme.colorScheme.onSurface)
             if(!compact) {
-                Text("Icon",Modifier.weight(1f),style=SettingsType.row)
-                Text(selected.label,style=SettingsType.detail,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Icon",Modifier.weight(1f),style=PreferenceType.row)
+                Text(selected.label,style=PreferenceType.detail,color=MaterialTheme.colorScheme.onSurfaceVariant)
             } else Spacer(Modifier.width(4.dp))
             ChromeSymbol(ChromeIcon.CHEVRON,Modifier.size(14.dp),MaterialTheme.colorScheme.onSurfaceVariant)
         }

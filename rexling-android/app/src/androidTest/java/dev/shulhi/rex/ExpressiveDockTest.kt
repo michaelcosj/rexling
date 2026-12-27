@@ -175,6 +175,26 @@ class ExpressiveDockTest {
         org.junit.Assert.assertTrue("Tabs and the selected pane need a visible gap", pane.left - tabs.right >= 3.5.dp)
     }
 
+    @Test fun activityAndMenuShareAContainerColorInBothThemes() {
+        var dark by mutableStateOf(false)
+        ui.setContent {
+            CompositionLocalProvider(LocalMaterial3Expressive provides true) {
+                RexTheme(dark,ThemeCatalog.defaults[if(dark) 0 else 1]) {
+                    ExpressiveTopActions(true,true,{},{})
+                }
+            }
+        }
+        fun fill(label: String): Color {
+            val pixels=ui.onNodeWithContentDescription(label).captureToImage().toPixelMap()
+            return pixels[pixels.width/2,pixels.height*4/5]
+        }
+        for(night in listOf(false,true)) {
+            ui.runOnIdle {dark=night}
+            assertEquals(fill("Terminal menu"),fill("Activity"))
+            ui.onNodeWithTag("Unread dot Activity",useUnmergedTree=true).assertIsDisplayed()
+        }
+    }
+
     @Test fun unreadMovesBetweenPaneDotAndEyeWhenSwitchingTabs() {
         var current by mutableStateOf("editor")
         val badges=ActivityBadges(tabs=mapOf("editor" to 1),panes=mapOf("nvim" to 1))
@@ -198,6 +218,20 @@ class ExpressiveDockTest {
         val menu=ui.onNodeWithContentDescription("Terminal menu").getUnclippedBoundsInRoot()
         assertEquals(menu.top,eye.top)
         org.junit.Assert.assertTrue(menu.left-eye.right in 1.dp..3.dp)
+    }
+
+    @Test fun lonePaneOpensPaneListInEachDockSize() {
+        var mode by mutableStateOf(0)
+        var opens = 0
+        ui.setContent {
+            ExpressivePanePill(listOf(BlockItem("shell", "Shell")), "shell", emptyMap(), emptySet(),
+                {}, { opens++ }, compactWhenNeeded = mode != 0, miniDock = mode == 1)
+        }
+        for (size in 0..2) {
+            ui.runOnIdle { mode = size }
+            ui.onNodeWithContentDescription("Shell").assertIsDisplayed().performTouchInput { longClick() }
+            ui.runOnIdle { assertEquals(size + 1, opens) }
+        }
     }
 
     @Test fun workingPaneReplacesItsSelectionFill() {

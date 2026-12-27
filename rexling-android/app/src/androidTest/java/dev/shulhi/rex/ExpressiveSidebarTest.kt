@@ -1,7 +1,11 @@
 package dev.shulhi.rex
 
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.runtime.CompositionLocalProvider
@@ -35,6 +39,11 @@ class ExpressiveSidebarTest {
                 }
             }
         }
+        // A uniform sidebar stays the same color all the way through the blur.
+        val image=ui.onRoot().captureToImage().toPixelMap()
+        val x=image.width/2
+        assertEquals(image[x,image.height/2],image[x,image.height-2])
+        if(!dark) assertEquals(androidx.compose.ui.graphics.Color.White,image[x,image.height-2])
         val row=ui.onNodeWithText("Editor")
         row.assertIsDisplayed()
         ui.onNodeWithContentDescription("Back").assertIsDisplayed()
@@ -112,9 +121,9 @@ class ExpressiveSidebarTest {
             ui.onNodeWithContentDescription(it).assertIsDisplayed().getUnclippedBoundsInRoot()
         }
         val headerButton=ui.onNodeWithContentDescription("Filter").getUnclippedBoundsInRoot()
-        footer.forEachIndexed { index, button ->
-            assertEquals(if(index==4) 56f else (headerButton.right-headerButton.left).value,(button.right-button.left).value,.5f)
-            assertEquals(if(index>=3) 52f else headerButton.height.value,button.height.value,.5f)
+        footer.forEach { button ->
+            assertEquals((headerButton.right-headerButton.left).value,(button.right-button.left).value,.5f)
+            assertEquals(headerButton.height.value,button.height.value,.5f)
         }
         org.junit.Assert.assertTrue(footer[3].bottom < footer[0].top)
         for((first,second) in listOf(0 to 1,1 to 2,3 to 4)) {
@@ -194,6 +203,33 @@ class ExpressiveSidebarTest {
         org.junit.Assert.assertTrue(last.getUnclippedBoundsInRoot().bottom <= footer.top-7.dp)
         last.performTouchInput { click() }
         ui.runOnIdle {assertEquals(tabs.last().id,opened)}
+    }
+
+    @Test fun listStaysSharpAndFadesBehindFooter() {
+        ui.setContent {
+            ExpressiveSessions(emptyList(),emptyList(),"","",SessionTreeActions({},{_,_->}),
+                androidx.compose.runtime.remember {SidebarNavigationState()},true,0,emptyMap(),{},{},{},{},
+                activityList={_,_,_ ->
+                    Canvas(Modifier.fillMaxSize()) {
+                        drawRect(Color.White)
+                        for (x in 0 until size.width.toInt() step 6) {
+                            drawLine(Color.Black,Offset(x.toFloat(),0f),Offset(x.toFloat(),size.height),3f)
+                        }
+                    }
+                })
+        }
+        val image=ui.onRoot().captureToImage().toPixelMap()
+        fun contrast(y: Int): Float {
+            val samples=(image.width/2 until image.width/2+18).map {image[it,y].red}
+            return samples.max()-samples.min()
+        }
+        org.junit.Assert.assertTrue("List details above the footer must stay sharp",contrast(image.height/2)>.95f)
+        val footerTop = ui.onNodeWithContentDescription("Mark all seen").getUnclippedBoundsInRoot().top
+        val y = with(ui.density) { footerTop.roundToPx() }
+        org.junit.Assert.assertTrue("Rows should fade as they reach the buttons",contrast(y) in .35f.. .98f)
+        val brightest = (image.width/2 until image.width/2+18).maxOf {image[it,y].red}
+        org.junit.Assert.assertTrue("White gaps between strokes must stay white",brightest > .99f)
+        org.junit.Assert.assertTrue("Rows should disappear at the bottom edge",contrast(image.height-2)<.05f)
     }
 
     @Test fun lightRows()=checkRows(false)

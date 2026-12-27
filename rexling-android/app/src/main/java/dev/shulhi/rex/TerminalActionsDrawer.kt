@@ -136,6 +136,18 @@ internal data class TerminalDrawerAction(
     actions: List<TerminalDrawerAction>,
     onRunAction: () -> Unit,
 ) {
+    if(LocalMaterial3Expressive.current) {
+        Column(verticalArrangement=Arrangement.spacedBy(2.dp)) {
+            actions.forEachIndexed {index,action->
+                TerminalDrawerRow(action,Modifier.clip(settingsGroupShape(index,actions.lastIndex))
+                    .background(MaterialTheme.colorScheme.surfaceVariant)) {
+                    if(!action.opensDrawer) onRunAction()
+                    action.run()
+                }
+            }
+        }
+        return
+    }
     SettingsCard {
         Column(Modifier.fillMaxWidth()) {
             actions.forEachIndexed { index, action ->
@@ -186,7 +198,7 @@ internal data class TerminalDrawerAction(
     }
 }
 
-@Composable private fun TerminalDrawerRow(action: TerminalDrawerAction, onClick: () -> Unit) {
+@Composable private fun TerminalDrawerRow(action: TerminalDrawerAction, modifier: Modifier=Modifier, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val tint = when {
         !action.enabled -> colors.onSurface.copy(alpha = .38f)
@@ -194,7 +206,7 @@ internal data class TerminalDrawerAction(
         else -> colors.onSurface
     }
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(enabled = action.enabled, role = Role.Button, onClick = onClick)
+        modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(enabled = action.enabled, role = Role.Button, onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),

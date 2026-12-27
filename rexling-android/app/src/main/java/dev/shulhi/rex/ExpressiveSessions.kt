@@ -29,6 +29,13 @@ import androidx.compose.ui.unit.sp
 
 internal val ExpressiveSidebarMinWidth=224.dp
 
+@Composable private fun FilterCheckmark() {
+    val colors=MaterialTheme.colorScheme
+    Box(Modifier.size(26.dp).background(colors.surfaceVariant,CircleShape),contentAlignment=Alignment.Center) {
+        ChromeSymbol(ChromeIcon.CHECK,Modifier.size(16.dp),colors.onSurface)
+    }
+}
+
 private val SidebarButtonSize=Modifier.size(46.dp,44.dp)
 private val SidebarGroupStart=RoundedCornerShape(22.dp,7.dp,7.dp,22.dp)
 private val SidebarGroupMiddle=RoundedCornerShape(7.dp)
@@ -38,7 +45,7 @@ private val SidebarGroupEnd=RoundedCornerShape(7.dp,22.dp,22.dp,7.dp)
     tabId: String,actions: SessionTreeActions,filters: SidebarNavigationState,activity: Boolean,unreadCount: Int,
     working: Map<ServerProfile,Map<Pair<String,String>,SidebarTabActivity>>,onActivity: (Boolean)->Unit,
     onClose: ()->Unit,onMore: ()->Unit,onNew: (ServerProfile?)->Unit,onMarkAllSeen: ()->Unit={},pinned: Boolean=false,onTogglePin: (() -> Unit)?=null,
-    footerClearance: androidx.compose.ui.unit.Dp=0.dp,onHide: (() -> Unit)?=null,onKeyboard: (() -> Unit)?=null,onCompose: (() -> Unit)?=null,activityList: @Composable (String,PaddingValues,Set<ActivityFilter>)->Unit={_,_,_->}) {
+    footerClearance: androidx.compose.ui.unit.Dp=0.dp,onHide: (() -> Unit)?=null,onKeyboard: (() -> Unit)?=null,onCompose: (() -> Unit)?=null,floatingButton: (@Composable (Modifier)->Unit)?=null,activityList: @Composable (String,PaddingValues,Set<ActivityFilter>)->Unit={_,_,_->}) {
     val colors=MaterialTheme.colorScheme
     var pickingHost by remember(activity) {mutableStateOf(false)}
     var filtering by remember {mutableStateOf(false)}
@@ -77,18 +84,19 @@ private val SidebarGroupEnd=RoundedCornerShape(7.dp,22.dp,22.dp,7.dp)
                 LaunchedEffect(Unit) {focus.requestFocus()}
             } else if(showTitle) Text(title,Modifier.weight(1f).padding(horizontal=10.dp),color=colors.onSurface,style=ExpressiveType.header,maxLines=1,overflow=TextOverflow.Ellipsis)
             if(showPin && onTogglePin!=null) {
-                ExpressiveIcon(ChromeIcon.PIN,if(pinned) "Unpin sidebar" else "Pin sidebar",onTogglePin,Modifier.size(44.dp),
+                ExpressiveIcon(ChromeIcon.PIN,if(pinned) "Unpin sidebar" else "Pin sidebar",onTogglePin,Modifier.size(44.dp).semantics {selected=pinned},
                     fill=if(pinned) colors.surfaceContainerHighest else colors.surfaceContainerLowest,
                     shape=SidebarGroupStart)
                 Spacer(Modifier.width(gap))
             }
             if(showFilter) {
-                ExpressiveIcon(ChromeIcon.FILTER,"Filter",{filtering=!filtering},SidebarButtonSize,
+                ExpressiveIcon(ChromeIcon.FILTER,"Filter",{filtering=!filtering},SidebarButtonSize.semantics { stateDescription=if(filterActive) "Filtered" else "All" },
                     if(filterActive) colors.primary else colors.surfaceContainerLowest,
                     if(filterActive) colors.onPrimary else colors.onSurface,shape=if(showPin) SidebarGroupMiddle else SidebarGroupStart)
                 Spacer(Modifier.width(gap))
             }
-            ExpressiveIcon(ChromeIcon.SEARCH,"Search",{searching=!searching;query=""},SidebarButtonSize,
+            ExpressiveIcon(ChromeIcon.SEARCH,"Search",{searching=!searching;query=""},SidebarButtonSize.semantics {selected=searching},
+                fill=if(searching) colors.surfaceContainerHighest else colors.surfaceContainerLowest,
                 shape=if(showPin || showFilter) SidebarGroupMiddle else SidebarGroupStart)
             Spacer(Modifier.width(gap))
             Box {
@@ -102,7 +110,7 @@ private val SidebarGroupEnd=RoundedCornerShape(7.dp,22.dp,22.dp,7.dp)
                                 val selected=if(all) filters.activityFilters.isEmpty() else status in filters.activityFilters
                                 DropdownMenuItem(text={Text(if(all) "All activity" else status.label,style=ExpressiveType.row)},
                                     modifier=Modifier.semantics { this.selected=selected; role=Role.Checkbox },
-                                    trailingIcon=if(selected) ({ChromeSymbol(ChromeIcon.CHECK,Modifier.size(18.dp),colors.onSurface)}) else null,
+                                    trailingIcon=if(selected) ({FilterCheckmark()}) else null,
                                     onClick={
                                         filters.activityFilters=when {
                                             all -> emptySet()
@@ -127,9 +135,7 @@ private val SidebarGroupEnd=RoundedCornerShape(7.dp,22.dp,22.dp,7.dp)
                                 if(h==null) ChromeSymbol(ChromeIcon.WINDOW_STACK,Modifier.size(21.dp),colors.onSurface)
                                 else ServerGlyph(h.icon,Modifier.size(21.dp),colors.onSurface)
                                 Text(h?.label ?: "All sessions",Modifier.weight(1f),color=colors.onSurface,style=ExpressiveType.row)
-                                if(active) Box(Modifier.size(26.dp).background(colors.surfaceVariant,CircleShape),contentAlignment=Alignment.Center) {
-                                    ChromeSymbol(ChromeIcon.CHECK,Modifier.size(16.dp),colors.onSurface)
-                                }
+                                if(active) FilterCheckmark()
                             }
                         }
 
@@ -140,8 +146,10 @@ private val SidebarGroupEnd=RoundedCornerShape(7.dp,22.dp,22.dp,7.dp)
         }
         Box(Modifier.padding(top=6.dp).fillMaxSize().clip(RoundedCornerShape(topStart=32.dp,topEnd=32.dp)).background(colors.surface)) {
             var footerHeightPx by remember { mutableIntStateOf(0) }
+            val footerHeight=with(LocalDensity.current) { footerHeightPx.toDp() }
+            val listEndClearance=36.dp
             val listPadding = PaddingValues(start=12.dp,end=12.dp,top=8.dp,
-                bottom=with(LocalDensity.current) { footerHeightPx.toDp() } + 8.dp)
+                bottom=footerHeight + listEndClearance)
             Box(Modifier.fillMaxSize()) {
                 if(activity) activityList(query,listPadding,filters.activityFilters) else {
                     val groups=SessionCatalog.sidebarGroups(hosts,targets,current,query)
@@ -212,6 +220,9 @@ private val SidebarGroupEnd=RoundedCornerShape(7.dp,22.dp,22.dp,7.dp)
                     }
                 }
             }
+            val fadeHeight = footerHeight + 12.dp
+            Spacer(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(fadeHeight)
+                .surfaceEdgeFade(colors.surface, atTop = false))
             val navigationButtons: @Composable ()->Unit = {
                 if(onHide!=null) ExpressiveIcon(ChromeIcon.SIDEBAR,"Hide sidebar",onHide,SidebarButtonSize,fill=colors.surfaceVariant,shape=SidebarGroupStart)
                 Row(Modifier.selectableGroup(), horizontalArrangement=Arrangement.spacedBy(gap)) {
@@ -235,14 +246,15 @@ private val SidebarGroupEnd=RoundedCornerShape(7.dp,22.dp,22.dp,7.dp)
                 }
             }
             val sessionActions: @Composable ()->Unit = {
-                if(onKeyboard!=null) ExpressiveIcon(ChromeIcon.KEYBOARD,"Show keyboard",onKeyboard,Modifier.size(46.dp,DockActionHeight)
-                    .then(if(onCompose!=null) Modifier.upwardFlick("sidebar keyboard","Compose",onCompose) else Modifier),fill=colors.surfaceVariant,shape=SidebarGroupStart)
+                if(onKeyboard!=null) floatingButton?.invoke(SidebarButtonSize)
+                if(onKeyboard!=null) ExpressiveIcon(ChromeIcon.KEYBOARD,"Show keyboard",onKeyboard,SidebarButtonSize
+                    .then(if(onCompose!=null) Modifier.upwardFlick("sidebar keyboard","Compose",onCompose) else Modifier),fill=colors.surfaceVariant,shape=if(floatingButton!=null) SidebarGroupMiddle else SidebarGroupStart)
                 Box {
                     DockPrimaryAction(if(activity) ChromeIcon.DOUBLE_CHECK else if(pickingHost) ChromeIcon.CLOSE else ChromeIcon.NEW_SESSION,
                         if(activity) "Mark all seen" else "New session",{
                         if(activity) onMarkAllSeen()
                         else if(host != null || hosts.size <= 1) onNew(host ?: hosts.singleOrNull()) else pickingHost=true
-                    },iconSize=22.dp,joined=onKeyboard!=null)
+                    },modifier=SidebarButtonSize,iconSize=22.dp,joined=onKeyboard!=null)
                     DropdownMenu(pickingHost,{pickingHost=false},modifier=Modifier.width(196.dp),offset=DpOffset(0.dp,6.dp),
                         shape=RoundedCornerShape(22.dp),containerColor=colors.surface,
                         border=BorderStroke(1.dp,colors.outlineVariant)) {
@@ -258,7 +270,7 @@ private val SidebarGroupEnd=RoundedCornerShape(7.dp,22.dp,22.dp,7.dp)
             }
             BoxWithConstraints(Modifier.align(Alignment.BottomCenter).onSizeChanged { footerHeightPx=it.height }.navigationBarsPadding().fillMaxWidth().padding(bottom=8.dp)) {
                 // Five buttons, three internal gaps, a 12 dp group gap and two 4 dp insets.
-                if(onHide!=null && onKeyboard!=null && maxWidth<46.dp*4+DockActionWidth+gap*3+20.dp) {
+                if(onHide!=null && onKeyboard!=null && maxWidth<46.dp*5+gap*3+20.dp+(if(floatingButton!=null) 46.dp+gap else 0.dp)) {
                     Column(Modifier.fillMaxWidth().padding(horizontal=8.dp),verticalArrangement=Arrangement.spacedBy(6.dp)) {
                         Row(Modifier.align(Alignment.End),horizontalArrangement=Arrangement.spacedBy(gap)) {sessionActions()}
                         Row(horizontalArrangement=Arrangement.spacedBy(gap)) {navigationButtons()}
@@ -276,6 +288,8 @@ private val SidebarGroupEnd=RoundedCornerShape(7.dp,22.dp,22.dp,7.dp)
     }
 }
 
+internal val PinnedSidebarGap = 4.dp
+
 @Composable internal fun ExpressiveCatalogPanel(wide: Boolean,onDismiss: ()->Unit,pinnedWidth: androidx.compose.ui.unit.Dp=0.dp,
     resizeHandle: @Composable BoxScope.()->Unit={},content: @Composable ()->Unit) {
     if (!wide) {
@@ -289,6 +303,10 @@ private val SidebarGroupEnd=RoundedCornerShape(7.dp,22.dp,22.dp,7.dp)
             modifier = Modifier.width(if(pinnedWidth>0.dp) pinnedWidth else 440.dp).fillMaxHeight(),
             shape = if(pinnedWidth>0.dp) androidx.compose.ui.graphics.RectangleShape else RoundedCornerShape(topEnd = 32.dp, bottomEnd = 32.dp),
             color = MaterialTheme.colorScheme.background,
-        ) { Box { content();if(pinnedWidth>0.dp) resizeHandle() } }
+            content = content,
+        )
+        if(pinnedWidth>0.dp) {
+            Box(Modifier.width(pinnedWidth+PinnedSidebarGap).fillMaxHeight(),content=resizeHandle)
+        }
     }
 }

@@ -5,6 +5,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.*
@@ -73,20 +74,20 @@ import androidx.compose.ui.unit.dp
                     Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)) {
                         Text("Immersive mode",style=WorkspaceType.row)
                         Text("Hide the Android status bar. Swipe down from the top to show it briefly.",
-                            style=SettingsType.detail,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                            style=PreferenceType.detail,color=MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     Switch(checked=immersiveStatusBar,onCheckedChange=null)
                 }
                 SettingsDivider()
                 Column(Modifier.fillMaxWidth().padding(horizontal=16.dp,vertical=10.dp)) {
                     Text("Keep screen awake",style=WorkspaceType.row)
-                    Text("Applies while Rexling is in the foreground.",style=SettingsType.detail,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Applies while Rexling is in the foreground.",style=PreferenceType.detail,color=MaterialTheme.colorScheme.onSurfaceVariant)
                     KeepScreenAwake.entries.forEach {mode->
                         Row(Modifier.fillMaxWidth().selectable(mode==keepScreenAwake,role=androidx.compose.ui.semantics.Role.RadioButton,onClick={onKeepScreenAwake(mode)}).padding(vertical=6.dp),verticalAlignment=Alignment.CenterVertically) {
                             RadioButton(selected=mode==keepScreenAwake,onClick=null)
                             Column(Modifier.padding(start=8.dp)) {
                                 Text(mode.label,style=WorkspaceType.row)
-                                Text(mode.detail,style=SettingsType.detail,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(mode.detail,style=PreferenceType.detail,color=MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
                     }
@@ -99,7 +100,7 @@ import androidx.compose.ui.unit.dp
                     .padding(horizontal=16.dp,vertical=10.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
                     Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)) {
                         Text("Show toolbar only with keyboard",style=WorkspaceType.row)
-                        Text("Hide the key row when the keyboard closes.",style=SettingsType.detail,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("Hide the key row when the keyboard closes.",style=PreferenceType.detail,color=MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     Switch(checked=toolbarWithKeyboardOnly,onCheckedChange=null)
                 }
@@ -110,7 +111,7 @@ import androidx.compose.ui.unit.dp
                         Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)) {
                             Text("Use system colors for toolbar",style=WorkspaceType.row)
                             Text("Fade to Android’s light or dark palette when the keyboard opens.",
-                                style=SettingsType.detail,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                                style=PreferenceType.detail,color=MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         Switch(checked=toolbarSystemColors,onCheckedChange=null)
                     }
@@ -120,7 +121,7 @@ import androidx.compose.ui.unit.dp
                     .padding(horizontal=16.dp,vertical=10.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
                     Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)) {
                         Text("Use joystick for arrows",style=WorkspaceType.row)
-                        Text(if(arrowJoystickEnabled) "Tap for arrow buttons. Slide for one step or push farther to repeat." else "Tap for arrow buttons",style=SettingsType.detail,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(if(arrowJoystickEnabled) "Tap for arrow buttons. Slide for one step or push farther to repeat." else "Tap for arrow buttons",style=PreferenceType.detail,color=MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     Switch(checked=arrowJoystickEnabled,onCheckedChange=null)
                 }
@@ -129,7 +130,7 @@ import androidx.compose.ui.unit.dp
                     .padding(horizontal=16.dp,vertical=10.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
                     Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)) {
                         Text("Keyboard Enter sends",style=WorkspaceType.row)
-                        Text(if(enterSubmits) "Submits, like a hardware Enter. Hold toolbar Shift for a newline." else "A newline. Programs such as Claude Code insert a line instead of submitting.",style=SettingsType.detail,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(if(enterSubmits) "Submits, like a hardware Enter. Hold toolbar Shift for a newline." else "A newline. Programs such as Claude Code insert a line instead of submitting.",style=PreferenceType.detail,color=MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     Switch(checked=enterSubmits,onCheckedChange=null)
                 }
@@ -139,7 +140,7 @@ import androidx.compose.ui.unit.dp
                     Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)) {
                         Text("Adaptive toolbar Enter",style=WorkspaceType.row)
                         Text("In Claude Code, Codex, OpenCode, and Pi, the toolbar offers the action your Android Enter key doesn’t.",
-                            style=SettingsType.detail,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                            style=PreferenceType.detail,color=MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     Switch(checked=separateSendAndNewline,onCheckedChange=null)
                 }
@@ -149,14 +150,14 @@ import androidx.compose.ui.unit.dp
                     Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)) {
                         Text("Hide keyboard after sending",style=WorkspaceType.row)
                         Text("After sending with the toolbar, or with Android Enter when Keyboard Enter sends is on.",
-                            style=SettingsType.detail,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                            style=PreferenceType.detail,color=MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     Switch(checked=hideKeyboardAfterSending,onCheckedChange=null)
                 }
                 SettingsDivider()
                 Column(Modifier.fillMaxWidth().padding(horizontal=16.dp,vertical=10.dp),verticalArrangement=Arrangement.spacedBy(6.dp)) {
                     Text("Ctrl shortcuts",style=WorkspaceType.pane)
-                    Text("Open the ^ shortcut list with",style=SettingsType.detail,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Open the ^ shortcut list with",style=PreferenceType.detail,color=MaterialTheme.colorScheme.onSurfaceVariant)
                     PreferenceSegments(ControlShortcutGesture.entries,shortcutGesture,
                         {if(it==ControlShortcutGesture.HOLD) "Hold" else "Double tap"},showCheck=true,onSelect=onShortcutGesture)
                 }
@@ -179,7 +180,7 @@ import androidx.compose.ui.unit.dp
                 SettingsDivider()
                 Column(Modifier.fillMaxWidth().padding(horizontal=16.dp,vertical=12.dp)) {
                     Text("When the phone port is in use",style=WorkspaceType.row)
-                    Text("Prefer the remote port number. Only Rexling forwards can be replaced.",style=SettingsType.detail,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Prefer the remote port number. Only Rexling forwards can be replaced.",style=PreferenceType.detail,color=MaterialTheme.colorScheme.onSurfaceVariant)
                     PortConflictPolicy.entries.forEach {choice->
                         Row(Modifier.fillMaxWidth().selectable(PortForwards.policy==choice,role=androidx.compose.ui.semantics.Role.RadioButton,onClick={PortForwards.changePolicy(choice)}).padding(vertical=4.dp),verticalAlignment=Alignment.CenterVertically) {
                             RadioButton(selected=PortForwards.policy==choice,onClick=null)
@@ -199,7 +200,7 @@ import androidx.compose.ui.unit.dp
                     .padding(horizontal=16.dp,vertical=10.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
                     Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)) {
                         Text("Codex title attention",style=WorkspaceType.row)
-                        Text("Use Codex’s explicit Action Required title when its status stays Working. Depends on Codex’s title format.",style=SettingsType.detail,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("Use Codex’s explicit Action Required title when its status stays Working. Depends on Codex’s title format.",style=PreferenceType.detail,color=MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     Switch(checked=codexTitleAttention,onCheckedChange=null)
                 }
@@ -241,7 +242,7 @@ import androidx.compose.ui.unit.dp
             .padding(horizontal=12.dp,vertical=10.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
             Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)) {
                 Text("Minimize floating panes",style=WorkspaceType.pane)
-                Text("Show floating panes in a corner dock. Swipe between tiled panes.",style=SettingsType.detail,
+                Text("Show floating panes in a corner dock. Swipe between tiled panes.",style=PreferenceType.detail,
                     color=MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Switch(checked=minimizeFloatingPanes,onCheckedChange=null)
@@ -259,7 +260,7 @@ private fun paneLayoutLabel(multiple: Boolean)=if(multiple) "Multiple panes" els
         Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
             Column(Modifier.padding(horizontal=4.dp),verticalArrangement=Arrangement.spacedBy(2.dp)) {
                 Text(title,style=WorkspaceType.pane,color=colors.primary)
-                Text(description,style=SettingsType.detail,color=colors.onSurfaceVariant)
+                Text(description,style=PreferenceType.detail,color=colors.onSurfaceVariant)
             }
             Surface(shape=RoundedCornerShape(12.dp),color=colors.surfaceVariant.copy(alpha=.25f),border=BorderStroke(.5.dp,border)) {
                 Column(Modifier.fillMaxWidth(),content=content)
@@ -289,7 +290,7 @@ private fun paneLayoutLabel(multiple: Boolean)=if(multiple) "Multiple panes" els
             PreferenceSegments(TabRailStyle.entries,layout.style,{it.label}) {onChange(layout.copy(style=it))}
         }
         Text(if(current && widthDp>0) "${profile.range} · This window is $widthDp dp" else profile.range,
-            style=SettingsType.paneDetail,color=MaterialTheme.colorScheme.onSurfaceVariant)
+            style=PreferenceType.paneDetail,color=MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -305,11 +306,11 @@ private fun paneLayoutLabel(multiple: Boolean)=if(multiple) "Multiple panes" els
                 Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)) {
                     Text(title,style=WorkspaceType.pane)
                     if(current) Surface(shape=RoundedCornerShape(6.dp),color=colors.primaryContainer,contentColor=colors.onPrimaryContainer) {
-                        Text("Now",Modifier.padding(horizontal=6.dp,vertical=1.dp),style=SettingsType.paneDetail)
+                        Text("Now",Modifier.padding(horizontal=6.dp,vertical=1.dp),style=PreferenceType.paneDetail)
                     }
                 }
-                description?.let {Text(it,style=SettingsType.detail,color=colors.onSurfaceVariant)}
-                if(!expanded) Text(summary,style=SettingsType.paneDetail,color=colors.onSurfaceVariant)
+                description?.let {Text(it,style=PreferenceType.detail,color=colors.onSurfaceVariant)}
+                if(!expanded) Text(summary,style=PreferenceType.paneDetail,color=colors.onSurfaceVariant)
             }
             ChromeSymbol(ChromeIcon.CHEVRON,Modifier.size(16.dp).rotate(if(expanded) 180f else 0f),colors.onSurfaceVariant)
         }
@@ -321,6 +322,25 @@ private fun paneLayoutLabel(multiple: Boolean)=if(multiple) "Multiple panes" els
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable internal fun <T> PreferenceSegments(options: List<T>,selected: T?,label: (T)->String,showCheck: Boolean=false,onSelect: (T)->Unit) {
     val colors=MaterialTheme.colorScheme
+    if(LocalMaterial3Expressive.current) {
+        Row(Modifier.fillMaxWidth().selectableGroup(),horizontalArrangement=Arrangement.spacedBy(3.dp)) {
+            options.forEachIndexed {index,option->
+                val active=option==selected
+                val start=if(active || index==0) 26.dp else 7.dp
+                val end=if(active || index==options.lastIndex) 26.dp else 7.dp
+                Surface(selected=active,onClick={onSelect(option)},modifier=Modifier.weight(1f),
+                    shape=RoundedCornerShape(start,end,end,start),
+                    color=if(active) colors.inverseSurface else colors.surface,
+                    contentColor=if(active) colors.inverseOnSurface else colors.onSurface) {
+                    Box(Modifier.heightIn(min=52.dp).padding(horizontal=4.dp,vertical=4.dp),contentAlignment=Alignment.Center) {
+                        Text(label(option),style=if(active) ExpressiveType.selected else ExpressiveType.row,
+                            textAlign=TextAlign.Center)
+                    }
+                }
+            }
+        }
+        return
+    }
     SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
         options.forEachIndexed {index,option->
             val active=option==selected

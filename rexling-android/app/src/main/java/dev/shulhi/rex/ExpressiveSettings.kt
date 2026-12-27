@@ -13,6 +13,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
+internal fun settingsGroupShape(index: Int,lastIndex: Int): RoundedCornerShape {
+    val top=if(index==0) 22.dp else 7.dp
+    val bottom=if(index==lastIndex) 22.dp else 7.dp
+    return RoundedCornerShape(top,top,bottom,bottom)
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable internal fun ExpressiveSettingsSheet(
     title: String,
@@ -40,15 +46,19 @@ import androidx.compose.ui.unit.sp
                 if(showResume) ProgramResumeRow(resume)
                 val rows=sessionActions
                 rows.forEachIndexed {i,action->
-                    val top=if(i==0) 22.dp else 7.dp
-                    val bottom=if(i==rows.lastIndex) 22.dp else 7.dp
-                    Row(Modifier.fillMaxWidth().height(58.dp).clip(RoundedCornerShape(top,top,bottom,bottom)).background(colors.surfaceVariant)
+                    val ink=when {
+                        !action.enabled -> colors.onSurface.copy(alpha=.38f)
+                        action.destructive -> colors.error
+                        else -> colors.onSurface
+                    }
+                    val detailInk=if(action.enabled && !action.destructive) colors.onSurfaceVariant else ink
+                    Row(Modifier.fillMaxWidth().height(58.dp).clip(settingsGroupShape(i,rows.lastIndex)).background(colors.surfaceVariant)
                         .clickable(enabled=action.enabled){if(!action.opensDrawer) onDismiss();action.run()}
                         .padding(horizontal=20.dp),verticalAlignment=Alignment.CenterVertically) {
-                        Text(action.label,Modifier.weight(1f),style=ExpressiveType.row,color=if(action.enabled) colors.onSurface else colors.secondary)
-                        action.onlineHostCount?.let { Text(it.toString(),style=ExpressiveType.count,color=colors.onSurfaceVariant) }
+                        Text(action.label,Modifier.weight(1f),style=ExpressiveType.row,color=ink)
+                        action.onlineHostCount?.let { Text(it.toString(),style=ExpressiveType.count,color=detailInk) }
                         if(action.opensDrawer || action.destructive) ChromeSymbol(if(action.destructive) ChromeIcon.CLOSE else ChromeIcon.RIGHT,
-                            Modifier.size(20.dp),if(action.destructive) colors.error else colors.onSurfaceVariant)
+                            Modifier.size(20.dp),detailInk)
                     }
                 }
             }

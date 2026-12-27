@@ -15,7 +15,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.draw.scale
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
@@ -36,7 +35,7 @@ import androidx.compose.ui.unit.sp
     val scale by animateFloatAsState(if(pressed) .95f else 1f,MaterialTheme.motionScheme.fastSpatialSpec(),label="Control press")
     Box(modifier.graphicsLayer {scaleX=scale;scaleY=scale}.clip(shape).background(fill).combinedClickable(interactionSource=interaction,indication=LocalIndication.current,enabled=enabled,role=Role.Button,onLongClick=onHold,onClick=onClick)
         .semantics {contentDescription=label;if(showDot) stateDescription="Unread activity"},contentAlignment=Alignment.Center) {
-        ChromeSymbol(icon,Modifier.size(iconSize),ink)
+        ChromeSymbol(icon,Modifier.size(iconSize),if(enabled) ink else MaterialTheme.colorScheme.onSurface.copy(alpha=.38f))
         if(showDot) ExpressiveUnreadDot("Unread dot $label")
         if(badge>0) Badge(Modifier.align(Alignment.TopEnd).padding(top=2.dp,end=2.dp),containerColor=MaterialTheme.colorScheme.onTertiaryContainer) {
             Text(badge.toString(),color=MaterialTheme.colorScheme.tertiaryContainer)
@@ -56,6 +55,12 @@ import androidx.compose.ui.unit.sp
 private val ColorScheme.dockFill: Color
     get() = if (surface.luminance() > .5f) surface else surfaceContainer
 
+@Composable private fun Modifier.dockSurface(colors: ColorScheme, haze: HazeState? = null): Modifier =
+    clip(CircleShape)
+        .then(if (haze == null) Modifier.background(colors.dockFill)
+            else Modifier.chromeBlur(haze, colors.dockFill, opacity = .68f, radius = 18.dp, desaturate = false))
+        .border(1.dp,colors.outlineVariant,CircleShape)
+
 private val ColorScheme.dockHighlight: Color
     get() = if (surface.luminance() > .5f) surfaceVariant else surfaceContainerHigh
 
@@ -66,12 +71,14 @@ private val ColorScheme.dockHighlight: Color
 internal data class SwipeMap(val layout: List<PanePlacement>, val pane: String)
 
 @Composable internal fun ExpressivePanePill(blocks: List<BlockItem>, selected: String,
-    programs: Map<String,ProgramIdentity>, working: Set<String>, onPane: (String)->Unit,onList: ()->Unit, unreadPanes: Map<String,Int> = emptyMap(), swipeMap: SwipeMap?=null, compactIcons: Boolean=false) {
-    if (blocks.size < 2 && blocks.none { it.id in unreadPanes }) return
+    programs: Map<String,ProgramIdentity>, working: Set<String>, onPane: (String)->Unit,onList: ()->Unit, unreadPanes: Map<String,Int> = emptyMap(), swipeMap: SwipeMap?=null, compactWhenNeeded: Boolean=false, miniDock: Boolean=false) {
+    if (blocks.isEmpty()) return
     val colors = MaterialTheme.colorScheme
     val scroll=rememberScrollState()
+    val slotWidth=if(miniDock) 28.dp else if(compactWhenNeeded) 24.dp else 46.dp
+    val slotHeight=if(miniDock) 28.dp else if(compactWhenNeeded) 22.dp else 44.dp
     if(swipeMap!=null) {
-        Box(Modifier.padding(start=4.dp).size(46.dp*blocks.size,44.dp),contentAlignment=Alignment.Center) {
+        Box(Modifier.padding(start=4.dp).size(slotWidth*blocks.size,slotHeight),contentAlignment=Alignment.Center) {
             PanePositionMap(swipeMap.layout,swipeMap.pane,Modifier.size(58.dp,36.dp).semantics {
                 contentDescription="Pane switch layout"
                 stateDescription=swipeMap.pane
@@ -79,27 +86,45 @@ internal data class SwipeMap(val layout: List<PanePlacement>, val pane: String)
         }
         return
     }
-    Row(Modifier.padding(start = 4.dp).horizontalScroll(scroll)) {
-        for (block in blocks) {
-            val active = block.id == selected
-            val busy = block.id in working
-            Box(Modifier.size(46.dp,44.dp).clip(CircleShape)
-                .background(if(active && !busy) colors.dockHighlight else Color.Transparent)
-                .combinedClickable(role=Role.Button, onLongClickLabel="Pane list", onLongClick=onList, onClick={onPane(block.id)})
+    BoxWithConstraints(Modifier.padding(start=4.dp)) {
+        val dots=compactWhenNeeded && slotWidth*blocks.size>maxWidth
+        if(dots) {
+            val index=blocks.indexOfFirst {it.id==selected}.coerceAtLeast(0)
+            Box(Modifier.height(slotHeight).clip(CircleShape)
+                .combinedClickable(role=Role.Button,onClick=onList,onLongClickLabel="Pane list",onLongClick=onList)
                 .semantics {
-                    contentDescription = block.label.ifBlank { "Pane" }
-                    this.selected = active
-                    when {
-                        block.id in unreadPanes -> stateDescription = if (busy) "Working, unread activity" else "Unread activity"
-                        busy -> stateDescription = "Working"
+                    contentDescription="Pane position indicator"
+                    stateDescription=buildString {
+                        append("Pane ${index+1} of ${blocks.size}")
+                        if(working.isNotEmpty()) append(", working")
+                        if(unreadPanes.isNotEmpty()) append(", unread activity")
                     }
-                },
-                contentAlignment=Alignment.Center) {
-                if (busy) WorkingTile(Modifier.size(44.dp),
-                    if (active && colors.surface.luminance() < .5f) colors.dockHighlight else colors.surfaceContainerHighest, glyphScale = 1.38f)
-                ProgramIcon(programs[block.id] ?: ProgramIdentity.Terminal, Modifier.size(if(compactIcons) 15.dp else if (busy) 16.dp else 21.dp),
-                    if(active) colors.onSurface else colors.secondary)
-                if (block.id in unreadPanes) ExpressiveUnreadDot("Pane unread dot ${block.id}")
+                },contentAlignment=Alignment.Center) {
+                PanePositionIndicator(index,blocks.size,offset={0f})
+                if(unreadPanes.isNotEmpty()) ExpressiveUnreadDot("Pane indicator unread dot")
+            }
+        } else Row(Modifier.horizontalScroll(scroll)) {
+            for (block in blocks) {
+                val active = block.id == selected
+                val busy = block.id in working
+                Box(Modifier.size(slotWidth,slotHeight).clip(CircleShape)
+                    .background(if(active && !busy) colors.dockHighlight else Color.Transparent)
+                    .combinedClickable(role=Role.Button, onLongClickLabel="Pane list", onLongClick=onList, onClick={onPane(block.id)})
+                    .semantics {
+                        contentDescription = block.label.ifBlank { "Pane" }
+                        this.selected = active
+                        when {
+                            block.id in unreadPanes -> stateDescription = if (busy) "Working, unread activity" else "Unread activity"
+                            busy -> stateDescription = "Working"
+                        }
+                    },
+                    contentAlignment=Alignment.Center) {
+                    if (busy) WorkingTile(Modifier.size(slotHeight),
+                        if (active && colors.surface.luminance() < .5f) colors.dockHighlight else colors.surfaceContainerHighest, glyphScale = 1.38f)
+                    ProgramIcon(programs[block.id] ?: ProgramIdentity.Terminal, Modifier.size(if(compactWhenNeeded) 13.dp else 16.dp),
+                        if(active) colors.onSurface else colors.secondary)
+                    if (block.id in unreadPanes) ExpressiveUnreadDot("Pane unread dot ${block.id}")
+                }
             }
         }
     }
@@ -109,17 +134,20 @@ internal data class SwipeMap(val layout: List<PanePlacement>, val pane: String)
     onActivity: () -> Unit, onMenu: () -> Unit, modifier: Modifier=Modifier) {
     if(!showEye && !showMenu) return
     val colors=MaterialTheme.colorScheme
-    Row(modifier.shadow(3.dp,CircleShape),horizontalArrangement=Arrangement.spacedBy(2.dp)) {
+    Row(modifier,horizontalArrangement=Arrangement.spacedBy(2.dp)) {
         if(showEye) ExpressiveIcon(ChromeIcon.EYE,"Activity",onActivity,Modifier.size(44.dp),
-            fill=colors.secondaryContainer,ink=colors.onSecondaryContainer,iconSize=22.dp,showDot=true,
+            fill=colors.surfaceContainer,iconSize=22.dp,showDot=true,
             shape=if(showMenu) RoundedCornerShape(22.dp,7.dp,7.dp,22.dp) else CircleShape)
         if(showMenu) ExpressiveIcon(ChromeIcon.MORE,"Terminal menu",onMenu,Modifier.size(44.dp),
-            fill=colors.surfaceContainerLowest,iconSize=22.dp,
+            fill=colors.surfaceContainer,iconSize=22.dp,
             shape=if(showEye) RoundedCornerShape(7.dp,22.dp,22.dp,7.dp) else CircleShape)
     }
 }
 
 internal val DockKeyboardShape=RoundedCornerShape(18.dp)
+
+internal val DockHorizontalInset = 12.dp
+internal val KeyRowHorizontalInset = 10.dp
 
 internal val DockActionWidth = 56.dp
 internal val DockActionHeight = 52.dp
@@ -142,17 +170,14 @@ internal val DockActionHeight = 52.dp
 
 @Composable internal fun ExpressiveDock(tabTitle: String, session: String, tabs: Int, menuOpen: Boolean,
     anotherTabWorking: Boolean, onTabs: ()->Unit, onSessions: ()->Unit, onPrevious: (()->Unit)?,
-    onKeyboard: ()->Unit, wide: Boolean=false, haze: HazeState?=null, onLatest: (() -> Unit)?=null, onCompose: (() -> Unit)?=null,onRestoreSidebar: (() -> Unit)?=null, panes: @Composable ()->Unit) {
+    onKeyboard: ()->Unit, wide: Boolean=false, haze: HazeState?=null, onLatest: (() -> Unit)?=null, onCompose: (() -> Unit)?=null,onRestoreSidebar: (() -> Unit)?=null,floatingButton: (@Composable (Modifier)->Unit)?=null, panes: @Composable ()->Unit) {
     val colors=MaterialTheme.colorScheme
-    Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(start=12.dp,end=12.dp,bottom=8.dp),
+    Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(start=DockHorizontalInset,end=DockHorizontalInset,bottom=8.dp),
         verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
         if(onRestoreSidebar!=null) SidebarVisibilityButton(true,onRestoreSidebar,Modifier.size(56.dp,52.dp))
         Box(Modifier.weight(1f)) {
         BoxWithConstraints((if(wide) Modifier.widthIn(max=531.dp) else Modifier).dockMorph(DockPart.Title).fillMaxWidth().height(52.dp)
-            .clip(CircleShape)
-            .then(if (haze == null) Modifier.background(colors.dockFill)
-                else Modifier.chromeBlur(haze, colors.dockFill, opacity = .68f, radius = 18.dp, desaturate = false))
-            .border(1.dp,colors.outlineVariant,CircleShape).padding(3.dp)) {
+            .dockSurface(colors,haze).padding(3.dp)) {
             val narrow = maxWidth < 260.dp
             val paneLimit=(maxWidth-96.dp).coerceAtLeast(0.dp)
             Row(Modifier.fillMaxSize(),verticalAlignment=Alignment.CenterVertically) {
@@ -188,63 +213,68 @@ internal val DockActionHeight = 52.dp
         }
         }
         Row(horizontalArrangement=Arrangement.spacedBy(2.dp)) {
+            floatingButton?.invoke(Modifier.size(48.dp,52.dp))
             if(onLatest!=null) ExpressiveIcon(ChromeIcon.CHEVRONS_DOWN,"Scroll to latest",onLatest,Modifier.size(48.dp,52.dp),
-                shape=RoundedCornerShape(26.dp,7.dp,7.dp,26.dp))
+                fill=colors.surfaceContainer,shape=if(floatingButton==null) RoundedCornerShape(26.dp,7.dp,7.dp,26.dp) else RoundedCornerShape(7.dp))
             DockPrimaryAction(ChromeIcon.KEYBOARD,"Show keyboard",onKeyboard,Modifier.dockMorph(DockPart.Keyboard),
                 gesture=if(onCompose!=null) Modifier.upwardFlick("keyboard","Compose",onCompose) else Modifier,
-                joined=onLatest!=null)
+                joined=onLatest!=null || floatingButton!=null)
         }
     }
 }
 
 @Composable internal fun TypingControls(onKeyboard: ()->Unit, ready: Boolean, onPaste: (() -> Unit)?, tabTitle: String="",
-    program: ProgramIdentity=ProgramIdentity.Terminal, onTabs: ()->Unit={}, onSessions: (() -> Unit)?=null, onLatest: (() -> Unit)?=null, onCompose: (() -> Unit)?=null,onRestoreSidebar: (() -> Unit)?=null, panes: @Composable () -> Unit = {}) {
-    Row(Modifier.fillMaxWidth().padding(horizontal=12.dp).padding(bottom=8.dp),
+    program: ProgramIdentity=ProgramIdentity.Terminal, onTabs: ()->Unit={}, onSessions: (() -> Unit)?=null, onLatest: (() -> Unit)?=null, onCompose: (() -> Unit)?=null,onRestoreSidebar: (() -> Unit)?=null,onPrevious: (() -> Unit)?=null,floatingButton: (@Composable (Modifier)->Unit)?=null, panes: (@Composable () -> Unit)? = null) {
+    Row(Modifier.fillMaxWidth().padding(horizontal=DockHorizontalInset).padding(bottom=8.dp),
         verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.End) {
         if(onRestoreSidebar!=null) SidebarVisibilityButton(true,onRestoreSidebar,Modifier.padding(end=4.dp).size(50.dp,44.dp),shape=CircleShape)
-        Row(Modifier.weight(1f).padding(end=6.dp),verticalAlignment=Alignment.CenterVertically) {
-            if(tabTitle.isNotBlank()) Box(Modifier.weight(1f),contentAlignment=Alignment.CenterStart) {
-                TypingTabTitle(tabTitle,program,onTabs,onSessions)
-            }
-            Box(Modifier.widthIn(max=132.dp)) { panes() }
+        Box(Modifier.weight(1f).padding(end=6.dp),contentAlignment=Alignment.CenterStart) {
+            if(tabTitle.isNotBlank() || panes!=null)
+                TypingTabTitle(tabTitle,program,onTabs,onSessions,onPrevious=onPrevious,panes=panes)
         }
-        TypingKeyboardButtons(onKeyboard,ready,onPaste,onLatest,onCompose)
+        TypingKeyboardButtons(onKeyboard,ready,onPaste,onLatest,onCompose,floatingButton)
     }
 }
 
 @Composable internal fun TypingTabTitle(tabTitle: String,program: ProgramIdentity,onTabs: ()->Unit,
-    onSessions: (() -> Unit)?,panes: (@Composable ()->Unit)?=null) {
+    onSessions: (() -> Unit)?,docked: Boolean=false,onPrevious: (() -> Unit)?=null,panes: (@Composable ()->Unit)?=null) {
     val colors=MaterialTheme.colorScheme
-    val surface=Modifier.dockMorph(DockPart.Title).shadow(2.dp,CircleShape).background(colors.surfaceVariant,CircleShape).clip(CircleShape)
+    val surface=Modifier.dockMorph(DockPart.Title).dockSurface(colors)
+    val minHeight=if(docked) 28.dp else 34.dp
     val title: @Composable (Modifier)->Unit = {modifier->
-        Row(modifier.combinedClickable(role=Role.Button,onClickLabel="Open tabs",onClick=onTabs,
+        Row(modifier.then(if(onPrevious!=null) Modifier.upwardFlick("tabs","Previous tab",onPrevious) else Modifier)
+            .combinedClickable(role=Role.Button,onClickLabel="Open tabs",onClick=onTabs,
             onLongClickLabel="Sessions",onLongClick=onSessions)
-            .heightIn(min=28.dp).padding(horizontal=10.dp),verticalAlignment=Alignment.CenterVertically,
+            .heightIn(min=minHeight).padding(horizontal=10.dp),verticalAlignment=Alignment.CenterVertically,
             horizontalArrangement=Arrangement.spacedBy(6.dp)) {
             ProgramIcon(program,Modifier.size(14.dp),colors.onSurface)
             Text(tabTitle,style=ExpressiveType.detail.copy(fontWeight=FontWeight.SemiBold),
                 color=colors.onSurface,maxLines=1,overflow=TextOverflow.Ellipsis)
         }
     }
-    if(panes==null) title(surface) else BoxWithConstraints(surface.fillMaxSize()) {
+    if(panes==null) title(surface) else BoxWithConstraints(if(docked) Modifier.fillMaxSize() else Modifier) {
         val paneLimit=minOf(142.dp,maxWidth*.48f)
-        Row(Modifier.fillMaxSize(),verticalAlignment=Alignment.CenterVertically) {
-            title(Modifier.weight(1f).fillMaxHeight())
-            Box(Modifier.widthIn(max=paneLimit).padding(end=3.dp)) {panes()}
+        Row(if(docked) surface.fillMaxSize() else surface.heightIn(min=minHeight),verticalAlignment=Alignment.CenterVertically) {
+            if(tabTitle.isNotBlank()) title(Modifier.weight(1f,fill=docked).then(if(docked) Modifier.fillMaxHeight() else Modifier))
+            Box(Modifier.widthIn(max=paneLimit).padding(top=3.dp,end=3.dp,bottom=3.dp)) {panes()}
         }
     }
 }
 
 @Composable internal fun RowScope.TypingKeyboardButtons(onKeyboard: ()->Unit,ready: Boolean,onPaste: (() -> Unit)?,
-    onLatest: (() -> Unit)?,onCompose: (() -> Unit)?) {
+    onLatest: (() -> Unit)?,onCompose: (() -> Unit)?,floatingButton: (@Composable (Modifier)->Unit)?=null) {
     val colors=MaterialTheme.colorScheme
+    if(floatingButton!=null) {
+        floatingButton(Modifier.size(50.dp,44.dp))
+        Spacer(Modifier.width(2.dp))
+    }
     if(onLatest!=null) {
         ExpressiveIcon(ChromeIcon.CHEVRONS_DOWN,"Scroll to latest",onLatest,Modifier.size(50.dp,44.dp),
-            fill=colors.surfaceContainer,shape=RoundedCornerShape(22.dp,7.dp,7.dp,22.dp))
+            fill=colors.surfaceContainer,shape=if(floatingButton==null) RoundedCornerShape(22.dp,7.dp,7.dp,22.dp) else RoundedCornerShape(7.dp))
         Spacer(Modifier.width(2.dp))
     }
     ExpressiveIcon(ChromeIcon.HIDE_KEYBOARD,"Hide keyboard",onKeyboard,Modifier.dockMorph(DockPart.Keyboard).size(50.dp,44.dp)
         .then(if(ready && onCompose!=null) Modifier.upwardFlick("keyboard","Compose",onCompose) else Modifier),
         fill=colors.surfaceContainer,enabled=ready,onHold=onPaste,
-        shape=if(onLatest!=null) RoundedCornerShape(7.dp,22.dp,22.dp,7.dp) else CircleShape)
+        shape=if(onLatest!=null || floatingButton!=null) RoundedCornerShape(7.dp,22.dp,22.dp,7.dp) else CircleShape)
 }

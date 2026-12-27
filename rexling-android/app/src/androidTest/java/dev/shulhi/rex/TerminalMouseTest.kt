@@ -22,7 +22,7 @@ class TerminalMouseTest {
             val terminal=view()
             var steps=0
             var paneDrags=0
-            terminal.expressivePaneGesture=true
+            terminal.reservePaneSwipeEdges=true
             terminal.onHorizontalWheel={delta,_,_,_,_->steps+=delta}
             terminal.onPaneDrag={_,active->if(active) paneDrags++}
             event(terminal,MotionEvent.ACTION_DOWN,800f,300f,0)

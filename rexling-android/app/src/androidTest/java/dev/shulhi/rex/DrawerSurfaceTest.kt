@@ -25,6 +25,57 @@ import org.junit.runner.RunWith
 class DrawerSurfaceTest {
     @get:Rule val ui=createComposeRule()
 
+    @Test fun expressiveNoticeAndConfirmationKeepTheirActions() {
+        var dialog by mutableStateOf(false)
+        ui.setContent {
+            CompositionLocalProvider(LocalMaterial3Expressive provides true) {
+                RexTheme(false,ThemeCatalog.defaults[1]) {
+                    val context=androidx.compose.ui.platform.LocalContext.current
+                    Box(Modifier.fillMaxSize()) {
+                        Button(onClick={showRexMessage(context,"File saved")}) { Text("Notify") }
+                        ExpressiveMessageHost()
+                    }
+                    if(dialog) ConfirmationDrawer("Close pane","Dismiss","Shell","Close this pane?",
+                        "Close",true,null,onCancel={dialog=false},onConfirm={dialog=false})
+                }
+            }
+        }
+        ui.onNodeWithText("Notify").performClick()
+        ui.onNodeWithText("File saved").assertIsDisplayed()
+        ui.runOnIdle {dialog=true}
+        ui.onNodeWithText("Close this pane?").assertIsDisplayed()
+        ui.onNodeWithText("Cancel").performClick()
+        ui.onNodeWithText("Close this pane?").assertDoesNotExist()
+    }
+
+    @Test @SdkSuppress(minSdkVersion=33)
+    fun expressiveNoticeSamplesTheWorkspaceInBothThemes() {
+        var dark by mutableStateOf(false)
+        var backdrop by mutableStateOf(Color.Blue)
+        ui.setContent {
+            CompositionLocalProvider(LocalMaterial3Expressive provides true) {
+                RexTheme(dark,ThemeCatalog.defaults[if(dark) 0 else 1]) {
+                    val haze=remember {HazeState()}
+                    Box(Modifier.fillMaxSize()) {
+                        Canvas(Modifier.matchParentSize().captureHaze(haze)) {drawRect(backdrop)}
+                        TransferNoticeSurface(Modifier,haze,title="Backdrop sample") {
+                            Spacer(Modifier.size(120.dp,40.dp))
+                        }
+                    }
+                }
+            }
+        }
+        for(night in listOf(false,true)) {
+            for(background in listOf(Color.Blue,Color.Green)) {
+                ui.runOnIdle {dark=night;backdrop=background}
+                val image=ui.onRoot().captureToImage().toPixelMap()
+                val pixel=image[with(ui.density){60.dp.roundToPx()},with(ui.density){20.dp.roundToPx()}]
+                val difference=if(background==Color.Blue) pixel.blue-pixel.green else pixel.green-pixel.blue
+                assertTrue("Notice over $background, dark=$night, rendered $pixel",difference>.06f)
+            }
+        }
+    }
+
     @Test @SdkSuppress(minSdkVersion=33)
     fun lightDrawerUsesBackdropWithoutRequiringAHazeSource() {
         val backdropColor=mutableStateOf(Color.Blue)

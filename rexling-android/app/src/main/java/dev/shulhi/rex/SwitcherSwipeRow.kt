@@ -106,14 +106,14 @@ internal data class SwitcherRowAction(
                 if (regular.isNotEmpty()) {
                     SwipeActionIsland(
                         regular, if(expressive) colors.surfaceVariant else if(sidebarActions && !expressive) colors.surfaceContainerHighest else colors.primaryContainer,
-                        if(sidebarActions && !expressive) colors.onSurface else colors.onPrimaryContainer,
+                        if(expressive || sidebarActions) colors.onSurface else colors.onPrimaryContainer,
                         visible, enabled, onReveal, actionHeight, Modifier.weight(regular.size.toFloat()), sidebarActions,
                     )
                 }
                 if (destructive.isNotEmpty()) {
                     SwipeActionIsland(
                         destructive, if(expressive) colors.surfaceVariant else if(sidebarActions && !expressive) lerp(colors.surface,colors.error,.13f) else colors.errorContainer,
-                        if(sidebarActions && !expressive) colors.error else colors.onErrorContainer,
+                        if(expressive || sidebarActions) colors.error else colors.onErrorContainer,
                         visible, enabled, onReveal, actionHeight, Modifier.weight(destructive.size.toFloat()), sidebarActions,
                     )
                 }
@@ -158,7 +158,7 @@ internal data class SwitcherRowAction(
                     .background(background).then(if(visible) Modifier.clickable(enabled && action.enabled,role=Role.Button) {
                         onReveal(false);action.run()
                     }.semantics {contentDescription=action.label} else Modifier),contentAlignment=Alignment.Center) {
-                    ChromeSymbol(action.icon,Modifier.size(20.dp),tint.copy(alpha=if(action.enabled) 1f else .38f))
+                    ChromeSymbol(action.icon,Modifier.size(20.dp),if(enabled && action.enabled) tint else MaterialTheme.colorScheme.onSurface.copy(alpha=.38f))
                 }
             }
         }

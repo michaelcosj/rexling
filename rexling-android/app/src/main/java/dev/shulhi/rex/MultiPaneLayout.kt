@@ -23,12 +23,16 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -121,7 +125,7 @@ internal fun MultiPaneLayout(
     onPaneToolbarVisible: ((Boolean)->Unit)? = null,
     otherOwnedBlocks: Set<String> = emptySet(),
     onTakePane: (String,Pair<Int,Int>?)->Unit = client::takePaneControl,
-    floatingPanes: List<PanePlacement> = emptyList(),
+    floatingPanes: List<PanePlacement> = emptyList(), floatingControlsHeight: Dp = 0.dp,
     allowFloat: Boolean = false,
     onMinimizeFloating: (String)->Unit = {},
     onDockFloating: (String)->Unit = {},
@@ -240,14 +244,15 @@ internal fun MultiPaneLayout(
         .then(if(overlayLayer!=null) Modifier.layerBackdrop(overlayLayer) else Modifier)
         .background(scheme.background).padding(paneInset)) {
         val visibleHeight=maxHeight
+        val floatingHeight=(visibleHeight-floatingControlsHeight).coerceAtLeast(0.dp)
         val canAdjustFloat=paneActionsEnabled && selectedFloat?.layerId?.isNotBlank()==true && originalBounds!=null && zoomedFloat==null
         val viewportWidth=with(density) {maxWidth.toPx()}.coerceAtLeast(1f)
-        val viewportHeight=with(density) {visibleHeight.toPx()}.coerceAtLeast(1f)
+        val viewportHeight=with(density) {floatingHeight.toPx()}.coerceAtLeast(1f)
         fun adjustFloat(delta: Offset,resize: Boolean) {
             val bounds=draftBounds ?: originalBounds ?: return
             adjustingFloat=true
             val dx=delta.x/viewportWidth;val dy=delta.y/viewportHeight
-            draftBounds=if(resize) bounds.resize(dx,dy,120.dp/maxWidth,100.dp/visibleHeight) else bounds.move(dx,dy)
+            draftBounds=if(resize) bounds.resize(dx,dy,120.dp/maxWidth,100.dp/floatingHeight.coerceAtLeast(1.dp)) else bounds.move(dx,dy)
         }
         fun cancelFloatAdjustment() {adjustingFloat=false;draftBounds=null}
         fun finishFloatAdjustment() {
@@ -258,8 +263,8 @@ internal fun MultiPaneLayout(
         if(zoomedFloat==null) for((layer,panes) in floatingLayers) key(layer) {
             val bounds=if(layer==selectedFloat?.layer) layerBounds else panes.first().layerBounds
             val restoringSinglePane=floatingMotion?.restoring?.let {it==panes.singleOrNull()?.id}==true
-            if(bounds!=null && !restoringSinglePane) Box(Modifier.offset(maxWidth*bounds.x,visibleHeight*bounds.y)
-                .size(maxWidth*bounds.width,visibleHeight*bounds.height).zIndex(layerZ(layer))
+            if(bounds!=null && !restoringSinglePane) Box(Modifier.offset(maxWidth*bounds.x,floatingHeight*bounds.y)
+                .size(maxWidth*bounds.width,floatingHeight*bounds.height).zIndex(layerZ(layer))
                 .shadow(16.dp,shape,clip=false).background(scheme.background,shape))
         }
         for(pane in mountedPanes) key(pane.id) {
@@ -268,10 +273,11 @@ internal fun MultiPaneLayout(
             val floating=pane.floating
             val inset=if(floating && floatingLayers[pane.layer]?.size==1) 0.dp else paneInset
             val x=maxWidth*(if(floating) pane.x else (pane.x-left)/spanX)
-            val y=visibleHeight*(if(floating) pane.y else (pane.y-top)/spanY)
+            val paneViewportHeight=if(floating) floatingHeight else visibleHeight
+            val y=paneViewportHeight*(if(floating) pane.y else (pane.y-top)/spanY)
             val width=maxWidth*(if(floating) pane.width else pane.width/spanX)
             val heightFraction=if(floating) pane.height else pane.height/spanY
-            val height=visibleHeight*heightFraction
+            val height=paneViewportHeight*heightFraction
             val active=!retiring && pane.id==focused
             val radius=if(expressive) (if(shownPanes.size>1) 18.dp else 0.dp) else 10.dp
             val leftInset=if(expressive && !floating && x>0.5.dp) 3.dp else inset
@@ -293,26 +299,42 @@ internal fun MultiPaneLayout(
                 .then(if(floating && !retiring && zoomedFloat==null) Modifier.workspaceNoticeObstacle() else Modifier)
                 .onGloballyPositioned {if(!retiring) paneCoordinates[pane.id]=it}
                 .clip(shape).background(Color(palette.background))
-                .drawWithContent {
-                    drawContent()
-                    val border=ceil((if(expressive && active) 2.dp else 1.5.dp).toPx())
-                    if((!expressive || active && showFocusOutline) && size.width>border && size.height>border) {
-                        val opacity=if(!showFocusOutline) 0f else if(moveSource) 1f
-                            else focusOutline.value*tabOutlineOpacity()
-                        val half=border/2
-                        drawRoundRect(if(expressive && active) scheme.outline else lerp(scheme.outline.copy(alpha=.25f),scheme.primary,opacity),
-                            topLeft=Offset(half,half),size=Size(size.width-border,size.height-border),
-                            cornerRadius=CornerRadius((radius.toPx()-half).coerceAtLeast(0f)),style=Stroke(border))
-                    }
-                    if(dropPosition!=null) {
-                        val preview=dropPosition.preview(size)
-                        val edge=1.5.dp.toPx()
-                        if(preview.width>edge*2 && preview.height>edge*2) {
-                            val origin=preview.topLeft+Offset(edge,edge)
-                            val extent=Size(preview.width-edge*2,preview.height-edge*2)
-                            val radius=CornerRadius(8.dp.toPx())
-                            drawRoundRect(scheme.primary.copy(alpha=.22f),origin,extent,radius)
-                            drawRoundRect(scheme.primary,origin,extent,radius,style=Stroke(edge))
+                .drawWithCache {
+                    val border=ceil((if(!expressive) 1.5.dp else if(active) 2.dp else 1.dp).toPx())
+                    val frameTop=if(expressive && !floating) (statusGutter-y.toPx()).coerceAtLeast(0f) else 0f
+                    val frameBottom=if(expressive && !floating && touchesBottom) wideTypingInset?.toPx() ?: 0f else 0f
+                    val frameHeight=size.height-frameTop-frameBottom
+                    val corners=if(expressive && !floating && showFocusOutline && frameHeight>0f) {
+                        val frame=Rect(0f,frameTop,size.width,frameTop+frameHeight)
+                        Path().apply {
+                            fillType=PathFillType.EvenOdd
+                            addRect(frame)
+                            addRoundRect(RoundRect(frame,CornerRadius(radius.toPx())))
+                        }
+                    } else null
+                    onDrawWithContent {
+                        drawContent()
+                        if(corners!=null) drawPath(corners,scheme.background)
+                        if((!expressive || showFocusOutline) && size.width>border && frameHeight>border) {
+                            val opacity=if(!showFocusOutline) 0f else if(moveSource) 1f
+                                else focusOutline.value*tabOutlineOpacity()
+                            val half=border/2
+                            val strokeColor=if(!expressive) lerp(scheme.outline.copy(alpha=.25f),scheme.primary,opacity)
+                                else if(active) scheme.onSurfaceVariant else scheme.outline
+                            drawRoundRect(strokeColor,
+                                topLeft=Offset(half,frameTop+half),size=Size(size.width-border,frameHeight-border),
+                                cornerRadius=CornerRadius((radius.toPx()-half).coerceAtLeast(0f)),style=Stroke(border))
+                        }
+                        if(dropPosition!=null) {
+                            val preview=dropPosition.preview(size)
+                            val edge=1.5.dp.toPx()
+                            if(preview.width>edge*2 && preview.height>edge*2) {
+                                val origin=preview.topLeft+Offset(edge,edge)
+                                val extent=Size(preview.width-edge*2,preview.height-edge*2)
+                                val radius=CornerRadius(8.dp.toPx())
+                                drawRoundRect(scheme.primary.copy(alpha=.22f),origin,extent,radius)
+                                drawRoundRect(scheme.primary,origin,extent,radius,style=Stroke(edge))
+                            }
                         }
                     }
                 }
@@ -371,7 +393,7 @@ internal fun MultiPaneLayout(
                         val reclaimed=minOf(navigationClearance.roundToPx(),ime.getBottom(this))
                         val cover=(keyboardCoverage(ime,navigation,keyboardChrome,extendsUnderNavigation,headerHeightSaved)-reclaimed).coerceAtLeast(0)
                         if(fitToKeyboard) 0 else {
-                            val fullHeight=visibleHeight+cover.toDp()
+                            val fullHeight=paneViewportHeight+cover.toDp()
                             (fullHeight*heightFraction-trim).coerceAtLeast(0.dp).roundToPx() -
                                 (height-trim).coerceAtLeast(0.dp).roundToPx()
                         }
@@ -544,8 +566,8 @@ internal fun MultiPaneLayout(
         val resizePane=selectedFloat?.takeIf {canAdjustFloat && it.id==menuFor}
         if(resizePane!=null && layerBounds!=null) {
             val grip=36.dp
-            val gripTop=(visibleHeight*(layerBounds.y+layerBounds.height)-grip-5.dp)
-                .coerceAtMost(visibleHeight-grip-34.dp)
+            val gripTop=(floatingHeight*(layerBounds.y+layerBounds.height)-grip-5.dp)
+                .coerceAtMost(floatingHeight-grip-34.dp).coerceAtLeast(0.dp)
             FloatingLayerGrip(
                 ChromeIcon.RESIZE,"Resize floating pane",
                 Modifier.offset(maxWidth*(layerBounds.x+layerBounds.width)-grip-5.dp,gripTop).zIndex(layerZ(resizePane.layer)+2f),
@@ -656,7 +678,7 @@ internal fun PaneCornerActions(
                 val end=if(index==actions.lastIndex) 22.dp else 7.dp
                 val ink=if(action.icon==ChromeIcon.CLOSE) colors.error else colors.onSurface
                 ExpressiveIcon(action.icon,action.label,action.run,Modifier.size(44.dp),
-                    fill=colors.surfaceContainer,ink=if(enabled) ink else ink.copy(alpha=.38f),
+                    fill=colors.surfaceContainer,ink=ink,
                     enabled=enabled,shape=RoundedCornerShape(start,end,end,start),iconSize=20.dp)
             }
         }

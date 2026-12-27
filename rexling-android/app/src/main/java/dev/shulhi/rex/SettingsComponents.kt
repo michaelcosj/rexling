@@ -57,11 +57,21 @@ internal object WorkspaceType {
     val pane @Composable get()=if(LocalMaterial3Expressive.current) ExpressiveType.row else SettingsType.paneTitle
 }
 
+internal object PreferenceType {
+    val title @Composable get()=if(LocalMaterial3Expressive.current) ExpressiveType.settings else SettingsType.title
+    val row @Composable get()=if(LocalMaterial3Expressive.current) ExpressiveType.row else SettingsType.row
+    val detail @Composable get()=if(LocalMaterial3Expressive.current) ExpressiveType.detail else SettingsType.detail
+    val section @Composable get()=if(LocalMaterial3Expressive.current) ExpressiveType.group else SettingsType.section
+    val paneTitle @Composable get()=if(LocalMaterial3Expressive.current) ExpressiveType.selected else SettingsType.paneTitle
+    val paneDetail @Composable get()=if(LocalMaterial3Expressive.current) ExpressiveType.detail else SettingsType.paneDetail
+    val body @Composable get()=if(LocalMaterial3Expressive.current) ExpressiveType.row else SettingsType.body
+}
+
 @Composable internal fun SettingsHeader(title: String,closeDescription: String,onClose: ()->Unit,subtitle: String?=null) {
     Row(Modifier.fillMaxWidth().padding(bottom=8.dp),verticalAlignment=Alignment.CenterVertically) {
         Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)) {
             Text(title,style=WorkspaceType.heading)
-            subtitle?.let {Text(it,style=SettingsType.detail,color=MaterialTheme.colorScheme.onSurfaceVariant)}
+            subtitle?.let {Text(it,style=PreferenceType.detail,color=MaterialTheme.colorScheme.onSurfaceVariant)}
         }
         IconButton(onClick=onClose,modifier=Modifier.semantics {contentDescription=closeDescription}) {ChromeSymbol(ChromeIcon.CLOSE,Modifier.size(20.dp))}
     }
@@ -69,33 +79,37 @@ internal object WorkspaceType {
 
 @Composable internal fun SettingsSection(title: String,compact: Boolean=true,showTitle: Boolean=true,content: @Composable ColumnScope.()->Unit) {
     Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
-        if(showTitle) Text(title,Modifier.padding(start=4.dp),style=SettingsType.section,color=MaterialTheme.colorScheme.primary)
+        if(showTitle) Text(title,Modifier.padding(start=4.dp),style=PreferenceType.section,color=MaterialTheme.colorScheme.primary)
         SettingsCard(compact=compact) {Column(Modifier.fillMaxWidth(),content=content)}
     }
 }
 
 @Composable internal fun SettingsCard(modifier: Modifier=Modifier,compact: Boolean=true,content: @Composable ()->Unit) {
-    Surface(modifier,shape=RoundedCornerShape(if(compact) 12.dp else 20.dp),
-        color=MaterialTheme.colorScheme.surfaceVariant.copy(alpha=.45f),content=content)
+    val expressive=LocalMaterial3Expressive.current
+    Surface(modifier,shape=RoundedCornerShape(if(expressive) 22.dp else if(compact) 12.dp else 20.dp),
+        color=if(expressive) MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.surfaceVariant.copy(alpha=.45f),content=content)
 }
 
 @Composable internal fun SettingsDivider() {
-    HorizontalDivider(Modifier.padding(start=64.dp,end=16.dp),color=MaterialTheme.colorScheme.outlineVariant.copy(alpha=.5f))
+    if(LocalMaterial3Expressive.current) Spacer(Modifier.fillMaxWidth().height(3.dp).background(MaterialTheme.colorScheme.surface))
+    else HorizontalDivider(Modifier.padding(start=64.dp,end=16.dp),color=MaterialTheme.colorScheme.outlineVariant.copy(alpha=.5f))
 }
 
 @Composable internal fun SettingsDisclosureHeader(title: String,expanded: Boolean,enabled: Boolean,
     subtitle: String?=null,onClick: ()->Unit) {
     val colors=MaterialTheme.colorScheme
+    val muted=!enabled && LocalMaterial3Expressive.current
+    val detailInk=if(muted) colors.onSurface.copy(alpha=.38f) else colors.onSurfaceVariant
     Row(Modifier.fillMaxWidth().heightIn(min=48.dp).clickable(enabled=enabled,role=Role.Button,onClick=onClick)
         .semantics {stateDescription=if(expanded) "Expanded" else "Collapsed"}
         .padding(horizontal=16.dp,vertical=10.dp),verticalAlignment=Alignment.CenterVertically) {
         Column(Modifier.weight(1f).padding(end=8.dp),verticalArrangement=Arrangement.spacedBy(2.dp)) {
-            Text(title,style=SettingsType.section)
-            if(!expanded && subtitle!=null) Text(subtitle,style=SettingsType.detail,color=colors.onSurfaceVariant,
+            Text(title,style=PreferenceType.section,color=if(muted) detailInk else LocalContentColor.current)
+            if(!expanded && subtitle!=null) Text(subtitle,style=PreferenceType.detail,color=detailInk,
                 maxLines=1,overflow=TextOverflow.Ellipsis)
         }
         ChromeSymbol(ChromeIcon.CHEVRON,Modifier.size(18.dp).graphicsLayer {rotationZ=if(expanded) 180f else 0f},
-            color=colors.onSurfaceVariant)
+            color=detailInk)
     }
 }
 
@@ -115,7 +129,7 @@ internal object WorkspaceType {
             ChromeSymbol(icon,Modifier.size(18.dp),tint)
         }
         Text(label,Modifier.weight(1f),style=WorkspaceType.row,color=tint)
-        trailing?.let {Text(it,style=SettingsType.detail,color=colors.onSurfaceVariant)}
+        trailing?.let {Text(it,style=PreferenceType.detail,color=if(!enabled && LocalMaterial3Expressive.current) tint else colors.onSurfaceVariant)}
     }
 }
 
@@ -128,9 +142,9 @@ internal enum class SettingsGlyph { APPEARANCE,FONT,ALERTS,UPLOAD,INFO,SERVER,CO
         SettingsIcon(glyph)
         Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)) {
             Text(title,style=WorkspaceType.row)
-            Text(subtitle,style=SettingsType.detail,color=MaterialTheme.colorScheme.onSurfaceVariant,maxLines=3,overflow=TextOverflow.Ellipsis)
+            Text(subtitle,style=PreferenceType.detail,color=MaterialTheme.colorScheme.onSurfaceVariant,maxLines=3,overflow=TextOverflow.Ellipsis)
         }
-        badge?.let {Text(it,style=SettingsType.section,color=MaterialTheme.colorScheme.onSurfaceVariant)}
+        badge?.let {Text(it,style=PreferenceType.section,color=MaterialTheme.colorScheme.onSurfaceVariant)}
         // A chevron indicates navigation without implying a terminal key action.
         Canvas(Modifier.size(16.dp)) {
             val u=size.minDimension/24f

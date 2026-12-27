@@ -354,9 +354,9 @@ internal fun collapsedChromeTint(surface: Color): Color =
 
 /** Blur only the edge where scrolling content meets a fixed control. */
 @Composable internal fun Modifier.scrollEdgeHaze(
-    background: Color,atTop: Boolean,strength: ()->Float={1f},
+    background: Color,atTop: Boolean,extent: Dp=22.dp,input: HazeInput=HazeInput.Content,strength: ()->Float={1f},
 ): Modifier {
-    val edgePx=with(LocalDensity.current) {22.dp.toPx()}
+    val edgePx=with(LocalDensity.current) {extent.toPx()}
     val currentStrength by rememberUpdatedState(strength)
     val style=remember(background,atTop,edgePx) {
         val edge=object : ShaderBrush() {
@@ -375,7 +375,7 @@ internal fun collapsedChromeTint(surface: Color): Color =
             progressive(HazeProgressive.Brush(edge))
         }
     }
-    return hazeBlur(HazeInput.Content,style,performanceMode=HazePerformanceMode.Performance,expandLayerBounds=false)
+    return hazeBlur(input,style,performanceMode=HazePerformanceMode.Performance,expandLayerBounds=false)
 }
 
 /** Retain the captured backdrop through sheet/menu exit animations. */
@@ -386,4 +386,11 @@ internal fun collapsedChromeTint(surface: Color): Color =
         capture=visible
     }
     return visible || capture
+}
+
+internal fun Modifier.surfaceEdgeFade(surface: Color, atTop: Boolean): Modifier {
+    val clear = surface.copy(alpha = 0f)
+    val solidFraction = .45f
+    return background(if (atTop) Brush.verticalGradient(0f to surface, solidFraction to surface, 1f to clear)
+        else Brush.verticalGradient(0f to clear, 1f - solidFraction to surface, 1f to surface))
 }
