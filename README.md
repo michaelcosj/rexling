@@ -6,8 +6,9 @@ Rexling is an unofficial native Android client for Superlogical Rex.
 Access your terminal sessions from your phone or tablet, with touch controls
 for everyday shell work, Neovim, Codex and Claude.
 
-Material 3 Expressive is the default interface. To return to the previous layout,
-turn on **Settings → Advanced → Experimental → Use classic UI**.
+Rexling’s redesigned interface follows **Material 3 Expressive**, from the floating
+terminal dock to the grouped controls in the Sessions sidebar. This layout is
+the default. To switch back, turn on **Settings → Advanced → Experimental → Use classic UI**.
 
 ### Fold cover display
 
