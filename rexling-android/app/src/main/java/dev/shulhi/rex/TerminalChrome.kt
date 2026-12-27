@@ -93,7 +93,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
-internal enum class ChromeIcon { SIDEBAR, PIN, FILTER, SPLIT, SPLIT_RIGHT, SPLIT_BELOW, SINGLE_PANE_LAYOUT, MULTI_PANE_LAYOUT, SEARCH, ALL_HOSTS, ONLINE_HOSTS, CURRENT_HOST, CHEVRON, CHEVRONS_DOWN, SESSIONS, WINDOW_STACK, NEW_SESSION, SWITCH_SESSIONS, LAST_WORKSPACE, SCAN_QR, COPY, LINK, OPEN_EXTERNAL, MORE, ADD, ADD_CIRCLE, KEYBOARD, HIDE_KEYBOARD, LEFT, RIGHT, UP, DOWN, MOVE_TAB_UP, MOVE_TAB_DOWN, TAB, CLOSE, ESCAPE, CONTROL, ALT, SHIFT, POINTER, EYE, BACKSPACE, ARROWS, ENTER, SEND, SETTINGS, QUICK_ACTIONS, PASTE, IMAGE, FILE, SERVER, PORT_FORWARD, REFRESH, SUN, MOON, EDIT, COMPOSE, UNPLUG, DELETE, FLOAT, MINIMIZE, RESIZE, CHECK, DOUBLE_CHECK, PLAY, STOP, ZOOM, UNZOOM, MOVE }
+internal enum class ChromeIcon { SIDEBAR, PIN, FILTER, SPLIT, SPLIT_RIGHT, SPLIT_BELOW, SINGLE_PANE_LAYOUT, FUNCTION_KEYS, MULTI_PANE_LAYOUT, SEARCH, ALL_HOSTS, ONLINE_HOSTS, CURRENT_HOST, CHEVRON, CHEVRONS_DOWN, SESSIONS, WINDOW_STACK, NEW_SESSION, SWITCH_SESSIONS, LAST_WORKSPACE, SCAN_QR, COPY, LINK, OPEN_EXTERNAL, MORE, ADD, ADD_CIRCLE, KEYBOARD, HIDE_KEYBOARD, LEFT, RIGHT, UP, DOWN, MOVE_TAB_UP, MOVE_TAB_DOWN, TAB, CLOSE, ESCAPE, CONTROL, ALT, SHIFT, POINTER, EYE, BACKSPACE, ARROWS, ENTER, SEND, SETTINGS, QUICK_ACTIONS, PASTE, IMAGE, FILE, SERVER, PORT_FORWARD, REFRESH, SUN, MOON, EDIT, COMPOSE, UNPLUG, DELETE, FLOAT, MINIMIZE, RESIZE, CHECK, DOUBLE_CHECK, PLAY, STOP, ZOOM, UNZOOM, MOVE }
 
 @Composable internal fun ChromeSymbol(icon: ChromeIcon, modifier: Modifier = Modifier, color: Color = MaterialTheme.colorScheme.onSurface) {
     Canvas(modifier.size(19.dp)) {
@@ -159,6 +159,24 @@ internal enum class ChromeIcon { SIDEBAR, PIN, FILTER, SPLIT, SPLIT_RIGHT, SPLIT
                 box(3f, 9f, 18f, 12f, 2.5f)
                 line(5f, 6f, 19f, 6f)
                 line(8f, 3f, 16f, 3f)
+            }
+            ChromeIcon.FUNCTION_KEYS -> {
+                line(8f, 1f, 16f, 1f)
+                line(5f, 4f, 19f, 4f)
+                box(3f, 7f, 18f, 16f, 2.5f)
+                val letters=Path().apply {
+                    moveTo(6.75f*u,19.25f*u)
+                    lineTo(6.75f*u,10.75f*u)
+                    lineTo(11f*u,10.75f*u)
+                    moveTo(6.75f*u,14.5f*u)
+                    lineTo(10.5f*u,14.5f*u)
+                    moveTo(13.25f*u,19.25f*u)
+                    lineTo(13.25f*u,13.5f*u)
+                    moveTo(13.25f*u,15.75f*u)
+                    cubicTo(13.25f*u,12.75f*u,17.25f*u,12.75f*u,17.25f*u,15.75f*u)
+                    lineTo(17.25f*u,19.25f*u)
+                }
+                drawPath(letters,color,style=Stroke(1.4f*u,cap=StrokeCap.Round,join=StrokeJoin.Round))
             }
             ChromeIcon.NEW_SESSION -> {
                 line(10f,3f,20f,3f)
@@ -952,11 +970,17 @@ private val LocalToolbarKeyShape = compositionLocalOf { RoundedCornerShape(11.dp
 private fun ToolbarKey?.isGroupedControl() =
     this != null && this != ToolbarKey.QUICK_ACTIONS && this != ToolbarKey.ENTER
 
+private fun toolbarKeysJoin(left: ToolbarKey?,right: ToolbarKey?): Boolean =
+    if(left==ToolbarKey.FUNCTION_KEYS || right==ToolbarKey.FUNCTION_KEYS)
+        left==ToolbarKey.QUICK_ACTIONS || right==ToolbarKey.QUICK_ACTIONS
+    else left.isGroupedControl() && right.isGroupedControl()
+
 @Composable internal fun KeyboardBar(controlled: Boolean,enabled: Boolean,control: Boolean,alt: Boolean,shift: Boolean,
     keyboardVisible: Boolean,onControl: ()->Unit,onAlt: ()->Unit,onShift: ()->Unit,onShiftPress: ()->Unit,onShiftRelease: (Boolean)->Unit,onKey: (String)->Unit,readable: Boolean=enabled,onControlShortcut: (String)->Unit={},inputKey: String="",shortcutGesture: ControlShortcutGesture=ControlShortcutGesture.HOLD,arrowJoystickEnabled: Boolean=true,onPaste: (() ->Unit)?=null,onPrompt: ((Int)->Unit)?=null,toolbarKeys: List<ToolbarKey> = ToolbarLayout.defaults,controlItems: List<ControlShortcut> = ControlShortcutConfig.defaults,showTopDivider: Boolean=true,
     enterAction: ToolbarEnterAction=ToolbarEnterAction.ENTER,onEnter: (ToolbarEnterAction)->Unit={onKey("enter")},onQuickActions: (() -> Unit)?=null,onKeyboard: (() ->Unit)?,
     composer: PromptDraft?=null,onCompose: (() -> Unit)?=null,
-    onSettings: (() -> Unit)?=null,onShowSidebar: (() -> Unit)?=null,inlineTitle: (@Composable ()->Unit)?=null,dockColors: androidx.compose.material3.ColorScheme=MaterialTheme.colorScheme,inlineKeyboard: (@Composable RowScope.()->Unit)?=null) {
+    onSettings: (() -> Unit)?=null,onShowSidebar: (() -> Unit)?=null,inlineTitle: (@Composable ()->Unit)?=null,dockColors: androidx.compose.material3.ColorScheme=MaterialTheme.colorScheme,inlineKeyboard: (@Composable RowScope.()->Unit)?=null,
+    extraKeys: androidx.compose.runtime.MutableState<Boolean> = remember(composer) {mutableStateOf(false)}) {
     val configuredKeys=if(composer==null) ToolbarLayout.normalize(toolbarKeys)
         else (toolbarKeys+listOf(ToolbarKey.ARROWS,ToolbarKey.ENTER)).distinct()
     val terminalKeys=controlled && composer==null
@@ -965,25 +989,35 @@ private fun ToolbarKey?.isGroupedControl() =
         ToolbarKey.QUICK_ACTIONS !in configuredKeys -> listOf(ToolbarKey.QUICK_ACTIONS)+configuredKeys
         else -> configuredKeys
     }
-    var expanded by remember(composer) {mutableStateOf(false)}
+    var expanded by extraKeys
     // The extra-key trigger starts outside the initial viewport.
     val keyScroll=rememberScrollState(initial=Int.MAX_VALUE)
-    LaunchedEffect(keyboardVisible) {if(!keyboardVisible) {expanded=false;keyScroll.scrollTo(keyScroll.maxValue)}}
+    val keyFling=remember {object : androidx.compose.foundation.gestures.FlingBehavior {
+        override suspend fun androidx.compose.foundation.gestures.ScrollScope.performFling(initialVelocity: Float): Float {
+            // This row reveals one button. Settle immediately so it accepts the next tap.
+            if(initialVelocity!=0f) scrollBy(if(initialVelocity>0f) keyScroll.maxValue.toFloat() else -keyScroll.maxValue.toFloat())
+            return 0f
+        }
+    }}
+    var previouslyVisible by remember {mutableStateOf(keyboardVisible)}
+    LaunchedEffect(keyboardVisible) {
+        if(previouslyVisible && !keyboardVisible) {expanded=false;keyScroll.scrollTo(keyScroll.maxValue)}
+        previouslyVisible=keyboardVisible
+    }
     LaunchedEffect(expanded,toolbar) {if(!expanded) keyScroll.scrollTo(keyScroll.maxValue)}
     val expressive = LocalMaterial3Expressive.current
+    val swipeFn=!expressive || ToolbarKey.FUNCTION_KEYS !in toolbar
+    val fnBeforeQuick=expressive && swipeFn && toolbar.firstOrNull()==ToolbarKey.QUICK_ACTIONS
+    val revealedFn by remember(keyScroll) {derivedStateOf {keyScroll.value<keyScroll.maxValue}}
     val keys: @Composable RowScope.()->Unit={
         val config=androidx.compose.ui.platform.LocalConfiguration.current
         val landscapeTitle=inlineTitle!=null && config.screenWidthDp>config.screenHeightDp &&
             config.screenWidthDp>=toolbar.size*48+260
-        if(onShowSidebar!=null) {
-            ExpressiveIcon(ChromeIcon.SIDEBAR,"Show sidebar",onShowSidebar,Modifier.width(48.dp).fillMaxHeight(),
-                fill=MaterialTheme.colorScheme.surfaceContainer,iconSize=20.dp,shape=CircleShape)
-            Spacer(Modifier.width(8.dp))
-        }
         val keyButtons: @Composable RowScope.(Modifier)->Unit = { keySize ->
             // With the default eight keys this grows the portrait title from 30% to 42% of weighted space.
             val titleWeight=if(config.screenHeightDp>config.screenWidthDp) 5.9f else if(config.screenWidthDp>config.screenHeightDp) 2.2f else 3.5f
-            val titleIndex=toolbar.indexOf(ToolbarKey.QUICK_ACTIONS)+1
+            val afterQuick=toolbar.indexOf(ToolbarKey.QUICK_ACTIONS)+1
+            val titleIndex=if(afterQuick>0 && toolbar.getOrNull(afterQuick)==ToolbarKey.FUNCTION_KEYS) afterQuick+1 else afterQuick
             val titleSlot: @Composable ()->Unit = {
                 if(inlineTitle!=null) Box(Modifier.weight(titleWeight).fillMaxHeight().padding(start=8.dp),propagateMinConstraints=true) {
                     MaterialTheme(colorScheme=dockColors) { inlineTitle() }
@@ -993,14 +1027,15 @@ private fun ToolbarKey?.isGroupedControl() =
                 if(index==titleIndex) titleSlot()
                 val previous=toolbar.getOrNull(index-1)
                 val next=toolbar.getOrNull(index+1)
-                val joinsPrevious=item.isGroupedControl() && previous.isGroupedControl()
-                val joinsNext=item.isGroupedControl() && next.isGroupedControl()
+                val joinsPrevious=toolbarKeysJoin(previous,item) || (index==0 && fnBeforeQuick && revealedFn)
+                val joinsNext=toolbarKeysJoin(item,next)
                 if(expressive && index>0) Spacer(Modifier.width(if(joinsPrevious) 2.dp else 8.dp))
                 val start=if(joinsPrevious) 6.dp else 24.dp
                 val end=if(joinsNext) 6.dp else 24.dp
                 CompositionLocalProvider(LocalToolbarKeyShape provides
                     if(expressive) RoundedCornerShape(start,end,end,start) else RoundedCornerShape(11.dp)) {
                     when(item) {
+                        ToolbarKey.FUNCTION_KEYS->DockKey("Fn",terminalKeys,expanded,description="Function keys",modifier=keySize,icon=item.icon,readable=readable) {expanded=!expanded}
                         ToolbarKey.CONTROL->ControlDockKey(terminalKeys,control,readable,keySize,onControl,onControlShortcut,shortcutGesture,controlItems,inputKey)
                         ToolbarKey.ALT->DockKey("alt",terminalKeys,alt,description="Alt",modifier=keySize,icon=ChromeIcon.ALT,readable=readable,onClick=onAlt)
                         ToolbarKey.SHIFT->ShiftDockKey(terminalKeys,shift,keySize,onShift,onShiftPress,onShiftRelease,readable=readable)
@@ -1028,7 +1063,7 @@ private fun ToolbarKey?.isGroupedControl() =
         if(landscapeTitle && toolbar.isNotEmpty()) {
             BoxWithConstraints(Modifier.weight(1f).fillMaxHeight()) {
                 val gaps=toolbar.zipWithNext().sumOf { (left,right) ->
-                    if(left.isGroupedControl() && right.isGroupedControl()) 2L else 8L
+                    if(toolbarKeysJoin(left,right)) 2L else 8L
                 }.toInt().dp + 8.dp
                 val previousTitle=(maxWidth-gaps-48.dp*toolbar.size).coerceAtLeast(0.dp)
                 val keyWidth=48.dp+previousTitle*.30f/toolbar.size
@@ -1048,17 +1083,22 @@ private fun ToolbarKey?.isGroupedControl() =
         val rowModifier=if(expressive) Modifier.fillMaxWidth().height(44.dp).padding(horizontal=KeyRowHorizontalInset,vertical=3.dp)
             else Modifier.fillMaxWidth().height(45.dp).padding(horizontal=8.dp,vertical=4.dp)
         Row(rowModifier,horizontalArrangement=Arrangement.spacedBy(4.dp),verticalAlignment=Alignment.CenterVertically) {
-            if(toolbar.isEmpty() && !expressive) Box(Modifier.weight(1f).fillMaxHeight(),contentAlignment=Alignment.CenterStart) {
-                ChromeButton(ChromeIcon.CHEVRON,if(expanded) "Hide extra keys" else "Show extra keys",enabled && composer==null) {expanded=!expanded}
+            if(onShowSidebar!=null) {
+                ExpressiveIcon(ChromeIcon.SIDEBAR,"Show sidebar",onShowSidebar,Modifier.width(48.dp).fillMaxHeight(),
+                    fill=MaterialTheme.colorScheme.surfaceContainer,iconSize=20.dp,shape=CircleShape)
+            }
+            if(!swipeFn) Row(Modifier.weight(1f).fillMaxHeight(),verticalAlignment=Alignment.CenterVertically,content=keys)
+            else if(toolbar.isEmpty() && !expressive) Box(Modifier.weight(1f).fillMaxHeight(),contentAlignment=Alignment.CenterStart) {
+                ChromeButton(ChromeIcon.FUNCTION_KEYS,if(expanded) "Hide extra keys" else "Show extra keys",enabled && composer==null) {expanded=!expanded}
             } else BoxWithConstraints(Modifier.weight(1f).fillMaxHeight()) {
                 val visibleWidth=maxWidth
                 val keyWidth=if(expressive) 44.dp else (visibleWidth-4.dp*(toolbar.size-1))/toolbar.size
-                Row(Modifier.fillMaxSize().systemGestureExclusion().horizontalScroll(keyScroll)
-                    .semantics {contentDescription="Terminal keys"},horizontalArrangement=Arrangement.spacedBy(4.dp),verticalAlignment=Alignment.CenterVertically) {
-                    Box(Modifier.width(keyWidth).fillMaxHeight().clip(if(expressive) CircleShape else RoundedCornerShape(11.dp)).background(MaterialTheme.colorScheme.surfaceVariant)
-                        .semantics {contentDescription=if(expanded) "Hide extra keys" else "Show extra keys";stateDescription=if(expanded) "Expanded" else "Collapsed"}
+                Row(Modifier.fillMaxSize().systemGestureExclusion().horizontalScroll(keyScroll,flingBehavior=keyFling,overscrollEffect=null)
+                    .semantics {contentDescription="Terminal keys"},horizontalArrangement=Arrangement.spacedBy(if(fnBeforeQuick) 2.dp else 4.dp),verticalAlignment=Alignment.CenterVertically) {
+                    Box(Modifier.width(keyWidth).fillMaxHeight().clip(if(fnBeforeQuick) RoundedCornerShape(24.dp,6.dp,6.dp,24.dp) else if(expressive) CircleShape else RoundedCornerShape(11.dp)).background(if(expanded) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant)
+                        .semantics {selected=expanded;contentDescription=if(expanded) "Hide extra keys" else "Show extra keys";stateDescription=if(expanded) "Expanded" else "Collapsed"}
                         .clickable(enabled=enabled && composer==null,role=Role.Button) {expanded=!expanded},contentAlignment=Alignment.Center) {
-                        ChromeSymbol(ChromeIcon.CHEVRON,Modifier.size(16.dp).graphicsLayer {rotationZ=if(expanded) 180f else 0f})
+                        ChromeSymbol(ChromeIcon.FUNCTION_KEYS,Modifier.size(20.dp),if(expanded) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface)
                     }
                     // Give the visible group an exact viewport width so pixel rounding
                     // cannot clip Esc when the hidden trigger is scrolled away.

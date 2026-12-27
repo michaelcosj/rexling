@@ -636,6 +636,8 @@ private val settingsSections=SettingsCategory.entries.map {category->
         if(model.insertDraft(draft,promptTarget)) closeComposer()
         else draft.error="Could not insert the prompt. Try again."
     }
+    val extraKeys=remember(keyTarget,composer!=null) {mutableStateOf(false)}
+    LaunchedEffect(keyboardVisible) {if(!keyboardVisible) extraKeys.value=false}
     fun showKeyboard() {
         if(composer!=null) keyboard?.show() else if(!controlled) client.takeControl() else terminalView?.keyboard()
     }
@@ -993,7 +995,7 @@ private val settingsSections=SettingsCategory.entries.map {category->
     val workspaceKeyRow: @Composable ()->Unit = {
         WorkspaceBottomBar(model,client,state,windows,activeWindowId,displayedSession,
         tabLayout.side,extendUnderNav,changingSession,!workspaceBackdrop,activityBadges.tabs,
-        controlled,ready,keyboardVisible,keyTarget,toolbarHeight,
+        controlled,ready,keyboardVisible,keyTarget,toolbarHeight,extraKeys,
         onCloseTab={closeTarget=closeTabTarget(it)},onPaste=::pasteClipboard,onKeyboard=::toggleKeyboard,
         onSettings=if(expressive && composer==null) ::openSettings else null,
         onQuickActions={if(composer!=null) closeComposer() else openQuickActions()},
@@ -1489,7 +1491,14 @@ private val settingsSections=SettingsCategory.entries.map {category->
             }
             if(drawer==WorkspaceDrawer.FORWARDS) portForwardContent(::popDrawer)
             if(drawer==WorkspaceDrawer.QUICK_ACTIONS) {
+                // A dialog can temporarily hide the IME and collapse the toolbar beneath it.
+                val functionKeysOpen=remember(keyTarget) {extraKeys.value}
                 val paneActions=buildList {
+                    add(TerminalDrawerAction("Function keys",ChromeIcon.FUNCTION_KEYS,enabled=controlled && ready && chosen==liveBlock,
+                        checked=functionKeysOpen) {
+                        extraKeys.value=!functionKeysOpen
+                        showKeyboard()
+                    })
                     if(ready && chosen.isNotBlank() && chosen==liveBlock && client.hasScreen) {
                         add(TerminalDrawerAction(if(controlled) "Release control" else "Take over",ChromeIcon.POINTER) {
                             if(controlled) client.releaseControl() else client.takeControl()
@@ -1653,7 +1662,7 @@ private val settingsSections=SettingsCategory.entries.map {category->
 @Composable private fun WorkspaceBottomBar(
     model: RexModel,client: RexConnection,state: AppState,windows: List<WindowItem>,activeWindowId: String,session: String,
     sideTabs: Boolean,extendUnderNav: Boolean,changingSession: Boolean,animateWorking: Boolean,tabAttention: Map<String,Int>,
-    controlled: Boolean,ready: Boolean,keyboardVisible: Boolean,keyTarget: String,toolbarHeight: IntArray,
+    controlled: Boolean,ready: Boolean,keyboardVisible: Boolean,keyTarget: String,toolbarHeight: IntArray,extraKeys: androidx.compose.runtime.MutableState<Boolean>,
     onCloseTab: (WindowItem)->Unit,onPaste: ()->Boolean,onKeyboard: ()->Unit,onQuickActions: ()->Unit,onSettings: (() -> Unit)?,
     onSwitchWorkspace: (()->Unit)?,actions: @Composable ()->Unit,
     composer: PromptDraft?,onSendPrompt: ()->Unit,onCompose: (() -> Unit)?,
@@ -1696,7 +1705,7 @@ private val settingsSections=SettingsCategory.entries.map {category->
                     onPrompt=if(composer==null && client.hasSemanticPrompts && !changingSession) client::scrollPrompt else null,
                     toolbarKeys=model.toolbarKeys,controlItems=model.controlItems,showTopDivider=sideTabs && !keyboardVisible,
                     enterAction=enterAction,onEnter={if(composer==null) client.toolbarEnter(it,keyTarget) else onSendPrompt()},
-                    composer=composer,onQuickActions=onQuickActions,onCompose=onCompose,onSettings=onSettings,
+                    extraKeys=extraKeys,composer=composer,onQuickActions=onQuickActions,onCompose=onCompose,onSettings=onSettings,
                     onShowSidebar=onShowSidebar,inlineTitle=inlineTitle,dockColors=workspaceColors,inlineKeyboard=inlineKeyboard,onKeyboard=onKeyboard.takeUnless {sideTabs || LocalMaterial3Expressive.current})
             }
         }
