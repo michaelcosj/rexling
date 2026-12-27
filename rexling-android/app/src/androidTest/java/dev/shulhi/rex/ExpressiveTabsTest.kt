@@ -60,7 +60,7 @@ class ExpressiveTabsTest {
         val title=ui.onNodeWithText("Editor")
         val anchor=title.getUnclippedBoundsInRoot()
         title.performClick()
-        ui.onNodeWithContentDescription("Switch to previous tab or session").assertIsNotEnabled()
+        ui.onNodeWithContentDescription("Switch to previous tab or session").assertDoesNotExist()
         val footer=ui.onNodeWithContentDescription("All sessions").assertIsDisplayed().getUnclippedBoundsInRoot()
         assertTrue(footer.bottom < anchor.top)
     }

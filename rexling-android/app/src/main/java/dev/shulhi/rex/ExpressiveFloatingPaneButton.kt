@@ -23,7 +23,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 import androidx.compose.ui.window.*
 
-private object AboveFloatingPaneButton : PopupPositionProvider {
+internal object AboveTriggerEnd : PopupPositionProvider {
     override fun calculatePosition(anchorBounds: IntRect,windowSize: IntSize,layoutDirection: LayoutDirection,popupContentSize: IntSize): IntOffset {
         val left=if(layoutDirection==LayoutDirection.Ltr) anchorBounds.right-popupContentSize.width else anchorBounds.left
         return IntOffset(left.coerceIn(0,(windowSize.width-popupContentSize.width).coerceAtLeast(0)),
@@ -60,7 +60,7 @@ private object AboveFloatingPaneButton : PopupPositionProvider {
         }
         if(expanded) {
             BackHandler {expanded=false}
-            Popup(AboveFloatingPaneButton,onDismissRequest={expanded=false},properties=PopupProperties(focusable=false)) {
+            Popup(AboveTriggerEnd,onDismissRequest={expanded=false},properties=PopupProperties(focusable=false)) {
                 Surface(Modifier.padding(bottom=4.dp).widthIn(max=280.dp),shape=MaterialTheme.shapes.large,
                     color=colors.surface,border=BorderStroke(1.dp,colors.outlineVariant)) {
                     val list=rememberLazyListState(initialFirstVisibleItemIndex=panes.indexOfFirst {it.id==active}.coerceAtLeast(0))

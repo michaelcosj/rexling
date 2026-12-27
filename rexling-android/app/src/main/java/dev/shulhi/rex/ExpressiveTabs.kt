@@ -137,10 +137,9 @@ internal fun WindowItem.expressiveTabTitle(focus: Int, number: Int, state: AppSt
                     options=reorderRowActions(windows.map {it.id},w.id,onMove))
             }
         }
-        MenuFooter(listOf(SwitcherRowAction("New tab",ChromeIcon.ADD){onDismiss();onNew()},
-            SwitcherRowAction("Switch to previous tab or session",ChromeIcon.LAST_WORKSPACE,enabled=onPrevious!=null) {
-                onDismiss()
-                onPrevious?.invoke()
+        MenuFooter(listOfNotNull(SwitcherRowAction("New tab",ChromeIcon.ADD){onDismiss();onNew()},
+            onPrevious?.let { switch ->
+                SwitcherRowAction("Switch to previous tab or session",ChromeIcon.LAST_WORKSPACE) { onDismiss(); switch() }
             },
             SwitcherRowAction("All sessions",ChromeIcon.WINDOW_STACK,run=onSidebar)))
     }

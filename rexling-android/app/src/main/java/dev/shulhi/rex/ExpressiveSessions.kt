@@ -23,7 +23,10 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.DpOffset
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupProperties
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -249,21 +252,34 @@ private val SidebarGroupEnd=RoundedCornerShape(7.dp,22.dp,22.dp,7.dp)
                 if(onKeyboard!=null) floatingButton?.invoke(SidebarButtonSize)
                 if(onKeyboard!=null) ExpressiveIcon(ChromeIcon.KEYBOARD,"Show keyboard",onKeyboard,SidebarButtonSize
                     .then(if(onCompose!=null) Modifier.upwardFlick("sidebar keyboard","Compose",onCompose) else Modifier),fill=colors.surfaceVariant,shape=if(floatingButton!=null) SidebarGroupMiddle else SidebarGroupStart)
-                Box {
+                val density = LocalDensity.current
+                val topInset = WindowInsets.safeDrawing.getTop(density)
+                var spaceAbove by remember { mutableStateOf(0.dp) }
+                Box(Modifier.onGloballyPositioned {
+                    spaceAbove = with(density) { (it.boundsInWindow().top - topInset).toDp() }
+                }) {
                     DockPrimaryAction(if(activity) ChromeIcon.DOUBLE_CHECK else if(pickingHost) ChromeIcon.CLOSE else ChromeIcon.NEW_SESSION,
                         if(activity) "Mark all seen" else "New session",{
                         if(activity) onMarkAllSeen()
                         else if(host != null || hosts.size <= 1) onNew(host ?: hosts.singleOrNull()) else pickingHost=true
                     },modifier=SidebarButtonSize,iconSize=22.dp,joined=onKeyboard!=null)
-                    DropdownMenu(pickingHost,{pickingHost=false},modifier=Modifier.width(196.dp),offset=DpOffset(0.dp,6.dp),
-                        shape=RoundedCornerShape(22.dp),containerColor=colors.surface,
-                        border=BorderStroke(1.dp,colors.outlineVariant)) {
-                        Text("New session on",Modifier.padding(horizontal=16.dp,vertical=8.dp),
-                            color=colors.onSurfaceVariant,style=ExpressiveType.detail)
-                        hosts.forEach { server ->
-                            DropdownMenuItem(text={Text(server.label,style=ExpressiveType.row)},
-                                leadingIcon={ServerGlyph(server.icon,Modifier.size(20.dp),colors.onSurfaceVariant)},
-                                onClick={pickingHost=false;onNew(server)})
+                    if (pickingHost) {
+                        Popup(AboveTriggerEnd, onDismissRequest = { pickingHost = false },
+                            properties = PopupProperties(focusable = true)) {
+                            Surface(Modifier.padding(bottom = 2.dp).width(196.dp),
+                                shape = RoundedCornerShape(22.dp), color = colors.surface,
+                                border = BorderStroke(1.dp, colors.outlineVariant), shadowElevation = 3.dp) {
+                                Column(Modifier.heightIn(max = (spaceAbove - 2.dp).coerceAtLeast(0.dp))
+                                    .verticalScroll(rememberScrollState()).padding(vertical = 8.dp)) {
+                                    Text("New session on", Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                                        color = colors.onSurfaceVariant, style = ExpressiveType.detail)
+                                    hosts.forEach { server ->
+                                        DropdownMenuItem(text = { Text(server.label, style = ExpressiveType.row) },
+                                            leadingIcon = { ServerGlyph(server.icon, Modifier.size(20.dp), colors.onSurfaceVariant) },
+                                            onClick = { pickingHost = false; onNew(server) })
+                                    }
+                                }
+                            }
                         }
                     }
                 }
