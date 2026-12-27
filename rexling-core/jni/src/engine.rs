@@ -545,6 +545,10 @@ impl Actor {
     }
 
     fn publish(&mut self) {
+        self.publish_terminal_status(false);
+    }
+
+    fn publish_terminal_status(&mut self, resuming_stream: bool) {
         self.mirror_waiting = self.mirror.waiting().map(str::to_owned).collect();
         if self.activity_dirty {
             let mut items=crate::progress::activity(&self.activity,&self.activity_panes,&self.progress_reports);
@@ -565,7 +569,7 @@ impl Actor {
             shared.json=json!({"phase":self.phase,"endpoint":self.server,
                 "terminalProgress":crate::progress::selected(&self.progress_reports,&self.selected_session),"identity":self.identity,"error":self.error,"notice":self.notice,"clipboard":self.clipboard,"sessions":self.sessions,
                 "mirrorWaiting":self.mirror_waiting,"windows":self.windows,"selectedSession":self.selected_session,"staleSession":self.stale_session,
-                "awaitingPaneSelection":self.awaiting_pane_selection,
+                "awaitingPaneSelection":self.awaiting_pane_selection,"resumingTerminalStream":resuming_stream,
                 "serverVersion":self.server_version, "supportsProgramResume":supports_program_resume, "programResume":resume.map(|watch|&watch.status),
                 "supportsUndoClose":self.phase=="connected" && self.supports_undo_close,
                 "undoClose":self.undo_close.as_ref().map(|close|json!({"serial":close.serial,"tab":close.tab})),
@@ -998,9 +1002,12 @@ impl Actor {
             }) {
                 self.last_data_resume_attempt = Some((nonce, now));
                 let resume = self.data.take().expect("active terminal stream").disconnect();
-                match tokio::time::timeout(FAST_RESUME_TIMEOUT, resume.clone().connect(endpoint)).await {
+                let endpoint = endpoint.clone();
+                self.publish_terminal_status(true);
+                match tokio::time::timeout(FAST_RESUME_TIMEOUT, resume.clone().connect(&endpoint)).await {
                     Ok(Ok(data)) => {
                         self.data = Some(data);
+                        self.publish();
                         return;
                     }
                     _ => self.data_resume = Some(resume),
@@ -2987,6 +2994,17 @@ mod tests {
     fn navigation_actor()->Actor {
         let shared=Arc::new(Mutex::new(Shared {revision:0,json:String::new(),activity:Arc::default(),pending_previews:BTreeMap::new(),frame:None,key:String::new(),wire:crate::updates::WireBase::default()}));
         Actor::new(shared,Arc::new(crate::updates::Updates::default()))
+    }
+    #[test]
+    fn stream_recovery_is_reported_separately_from_host_connection() {
+        let mut actor = navigation_actor();
+        actor.phase = "connected".into();
+        for resuming in [true, false] {
+            if resuming { actor.publish_terminal_status(true); } else { actor.publish(); }
+            let state: Value = serde_json::from_str(&actor.shared.lock().unwrap().json).unwrap();
+            assert_eq!(state["phase"], "connected");
+            assert_eq!(state["resumingTerminalStream"], resuming);
+        }
     }
     #[test] fn navigation_intent_is_published_only_for_accepted_navigation() {
         let (tx,mut rx)=mpsc::channel(1);

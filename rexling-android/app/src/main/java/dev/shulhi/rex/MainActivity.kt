@@ -365,8 +365,10 @@ private val settingsSections=SettingsCategory.entries.map {category->
     val state by client.chromeState.collectAsState()
     val connectionRequested=model.activeConnectionRequested
     val localNetworkBlocked=model.needsLocalNetwork(model.activeServerId)
-    val connectionNotice=model.hostConnectionFeedback(model.activeServerId,ServerStatus(state.phase,state.error))
+    val hostNotice=model.hostConnectionFeedback(model.activeServerId,ServerStatus(state.phase,state.error))
         .takeIf {model.servers.isNotEmpty()}
+    val connectionNotice=hostNotice ?: if(state.resumingTerminalStream && LocalMaterial3Expressive.current)
+        ConnectionFeedback(ConnectionNoticeKind.RESUMING_PANE) else null
     val navigation=client.navigationRequest
     val displayedSession=navigation.session ?: state.selectedSession
     val currentSessionKey=sessionKey(model.activeServerId,displayedSession)
@@ -1248,8 +1250,25 @@ private val settingsSections=SettingsCategory.entries.map {category->
                     )
                 }
                 // Loading feedback must not resize the terminal grid during navigation.
-                if((state.creating || navigation.pending) && !LocalLaunchCursorVisible.current)
-                    LinearProgressIndicator(Modifier.align(Alignment.TopCenter).fillMaxWidth().height(2.dp))
+                if((state.creating || navigation.pending) && !LocalLaunchCursorVisible.current) {
+                    if(!expressive) LinearProgressIndicator(Modifier.align(Alignment.TopCenter).fillMaxWidth().height(2.dp))
+                    else if(connectionNotice==null && state.connected && state.error.isBlank() && undoClose==null) {
+                        val waiting = when {
+                            navigation.block != null -> ConnectionNoticeKind.OPENING_PANE
+                            navigation.session != null -> ConnectionNoticeKind.OPENING_SESSION
+                            else -> ConnectionNoticeKind.WAITING_FOR_HOST
+                        }
+                        key(client, navigation.id, waiting) {
+                            var show by remember { mutableStateOf(false) }
+                            LaunchedEffect(Unit) { kotlinx.coroutines.delay(400); show=true }
+                            if(show) ConnectionNotice(ConnectionFeedback(waiting),::retryConnection,
+                                Modifier.align(Alignment.TopCenter)
+                                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))
+                                    .padding(horizontal=8.dp,vertical=6.dp)
+                                    .clearTopActions(showWorkspaceEye,showWorkspaceMenu),hazeState=terminalHaze)
+                        }
+                    }
+                }
 
             }
             if(panelShown && !floatingControls) workspaceControls()

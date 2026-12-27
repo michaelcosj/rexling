@@ -77,6 +77,7 @@ data class AppState(
     internal val sidebarTabResult: SidebarTabResult?=null,
     internal val cachedPrograms: Set<String> = emptySet(),
     internal val awaitingPaneSelection: Boolean = false,
+    internal val resumingTerminalStream: Boolean = false,
     internal val otherOwnedBlocks: Set<String> = emptySet(),
 ) {
     val connected: Boolean get() = phase == "connected"
@@ -97,6 +98,7 @@ data class AppState(
                 programs = root.optJSONObject("programs")?.let { programs -> programs.keys().asSequence().associateWith { id ->
                     ProgramIdentity.resolve(programs.optJSONArray(id).objects { it as String })
                 } } ?: emptyMap(),
+                resumingTerminalStream=root.optBoolean("resumingTerminalStream"),
                 staleSession=root.optString("staleSession"), awaitingPaneSelection=root.optBoolean("awaitingPaneSelection"),
                 mirrorWaiting=root.optJSONArray("mirrorWaiting").objects {it as String}.toSet(),
                 otherOwnedBlocks=root.optJSONArray("otherOwnedBlocks").objects {it as String}.toSet(),

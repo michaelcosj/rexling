@@ -41,13 +41,18 @@ private val CompactNoticeHeight=30.dp
 internal enum class ConnectionNoticeKind(val title: String) {
     CONNECTING("Connecting…"),
     RECONNECTING("Reconnecting…"),
+    RESUMING_PANE("Reconnecting pane…"),
+    OPENING_PANE("Opening pane…"),
+    OPENING_SESSION("Opening session…"),
+    WAITING_FOR_HOST("Waiting for host…"),
     FAILED("Connection failed"),
     TAILSCALE_STARTING("Waiting for Tailscale…"),
     TAILSCALE_FAILED("Tailscale unavailable"),
     OFFLINE("Waiting for network"),
     PERMISSION("Local network access");
 
-    val working get() = this == CONNECTING || this == RECONNECTING || this == TAILSCALE_STARTING
+    val working get() = this == CONNECTING || this == RECONNECTING || this == RESUMING_PANE || this == OPENING_PANE ||
+        this == OPENING_SESSION || this == WAITING_FOR_HOST || this == TAILSCALE_STARTING
     val failed get() = this == FAILED || this == TAILSCALE_FAILED
 }
 
