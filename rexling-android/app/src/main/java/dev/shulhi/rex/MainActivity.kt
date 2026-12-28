@@ -1204,7 +1204,7 @@ private val settingsSections=SettingsCategory.entries.map {category->
                 if(category!=null && category!=SettingsCategory.APPEARANCE && category!=SettingsCategory.ABOUT) PreferencesPage(
                     section=category,onAlerts={pushDrawer(WorkspaceDrawer.ALERTS)},
                     onRemoteHosts={pushDrawer(WorkspaceDrawer.SERVERS)},onPortForwards={pushDrawer(WorkspaceDrawer.FORWARDS)},
-                    onNetwork={pushDrawer(WorkspaceDrawer.NETWORK)},onSshKeys={pushDrawer(WorkspaceDrawer.SSH_KEYS)},onClose=onBack,shortcutGesture=model.shortcutGesture,onShortcutGesture=model::changeShortcutGesture,
+                    onNetwork={pushDrawer(WorkspaceDrawer.NETWORK)},onSshKeys={pushDrawer(WorkspaceDrawer.SSH_KEYS)},onClose=onBack,
                     onNeovim={pushDrawer(WorkspaceDrawer.NEOVIM)},arrowJoystickEnabled=model.arrowJoystickEnabled,onArrowJoystick=model::changeArrowJoystick,
                     enterSubmits=model.enterSubmits,onEnterSubmits=model::changeEnterSubmits,
                     hideKeyboardAfterSending=model.hideKeyboardAfterSending,onHideKeyboardAfterSending=model::changeHideKeyboardAfterSending,
@@ -1503,13 +1503,13 @@ internal fun android.view.View.hideWorkspaceIme() {
         Box(Modifier.fillMaxWidth()) {
             val workspaceColors = MaterialTheme.colorScheme
             KeyboardToolbarTheme(model.toolbarSystemColors,coverNavigation=toolbarCoversNavigation) {
-                KeyboardBar(controlled,ready,client.controlModifier,client.altModifier,client.shiftModifier,keyboardVisible,
-                    client::toggleControl,client::toggleAlt,client::toggleShift,client::pressShift,client::releaseShift,
+                KeyboardBar(controlled,ready,client.controlState,client.altModifier,client.shiftModifier,keyboardVisible,
+                    client::changeControl,client::toggleAlt,client::toggleShift,client::pressShift,client::releaseShift,
                     {key->if(composer==null) client.keyForTarget(key,keyTarget)
                         else if(key=="esc") onQuickActions() else composer.move(key)},
                     readable=state.connected,onControlShortcut={client.controlShortcut(it,keyTarget)},
                     inputKey=if(composer==null) keyTarget else "compose:$keyTarget",
-                    shortcutGesture=model.shortcutGesture,arrowJoystickEnabled=model.arrowJoystickEnabled,
+                    arrowJoystickEnabled=model.arrowJoystickEnabled,
                     onPaste={if(composer!=null) composer.pasteClipboard(context) else onPaste()},
                     onPrompt=if(composer==null && client.hasSemanticPrompts && !changingSession) client::scrollPrompt else null,
                     toolbarKeys=model.toolbarKeys,controlItems=model.controlItems,showTopDivider=false,onKeyboard=null,

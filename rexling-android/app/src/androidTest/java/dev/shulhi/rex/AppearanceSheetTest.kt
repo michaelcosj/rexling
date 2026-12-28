@@ -186,10 +186,9 @@ class AppearanceSheetTest {
                 first.changeAppearance(Appearance.DARK)
                 assertTrue(first.arrowJoystickEnabled)
                 first.changeArrowJoystick(false)
-                assertEquals(ControlShortcutGesture.HOLD,first.shortcutGesture)
                 assertTrue(first.toolbarSystemColors)
                 first.changeToolbarSystemColors(false)
-                first.changeShortcutGesture(ControlShortcutGesture.DOUBLE_TAP)
+                assertNull(first.saveControlShortcuts("Workspace = Space + L"))
                 assertNull(first.saveNeovimShortcuts(":w\n[Git]\n"+(1..40).joinToString("\n") {"Action $it = <Space>lg"}))
                 assertEquals(NeovimShortcutLayout.CIRCULAR,first.neovimShortcutLayout)
                 first.changeNeovimShortcutLayout(NeovimShortcutLayout.GRID)
@@ -206,7 +205,7 @@ class AppearanceSheetTest {
                 assertEquals(Appearance.DARK,second.appearance)
                 assertFalse(second.arrowJoystickEnabled)
                 assertFalse(second.toolbarSystemColors)
-                assertEquals(ControlShortcutGesture.DOUBLE_TAP,second.shortcutGesture)
+                assertEquals(ControlShortcutConfig.parse("Workspace = Space + L"),second.controlItems)
                 assertEquals(NeovimShortcuts.parse(":w\n[Git]\n"+(1..40).joinToString("\n") {"Action $it = <Space>lg"}),second.neovimShortcuts)
                 assertEquals(NeovimShortcutLayout.GRID,second.neovimShortcutLayout)
                 assertEquals(NeovimShortcutEffect.SPIN,second.neovimShortcutEffect)
@@ -263,16 +262,15 @@ class AppearanceSheetTest {
         ui.onNodeWithText("Toggle Light theme").performClick()
         ui.runOnIdle {assertFalse(dark.value)}
     }
-    @Test fun preferencesChooseTheCtrlShortcutGesture() {
-        val gesture=mutableStateOf(ControlShortcutGesture.HOLD)
+    @Test fun keyboardPreferencesKeepShortcutEditingWithoutGestureChoices() {
+        var opened=false
         val joystick=mutableStateOf(true)
-        ui.setContent {MaterialTheme {PreferencesPage(SettingsCategory.KEYBOARD,{},shortcutGesture=gesture.value,onShortcutGesture={gesture.value=it},
+        ui.setContent {MaterialTheme {PreferencesPage(SettingsCategory.KEYBOARD,{},onControlItems={opened=true},
             arrowJoystickEnabled=joystick.value,onArrowJoystick={joystick.value=it})}}
-        ui.onNodeWithText("Hold").performScrollTo().assertIsSelected()
-        ui.onNodeWithText("Double tap").performClick().assertIsSelected()
-        ui.runOnIdle {assertEquals(ControlShortcutGesture.DOUBLE_TAP,gesture.value)}
-        ui.onNodeWithText("Hold").performClick().assertIsSelected()
-        ui.runOnIdle {assertEquals(ControlShortcutGesture.HOLD,gesture.value)}
+        ui.onNodeWithText("Hold").assertDoesNotExist()
+        ui.onNodeWithText("Double tap").assertDoesNotExist()
+        ui.onNodeWithText("Ctrl shortcut buttons").performScrollTo().performClick()
+        ui.runOnIdle {assertTrue(opened)}
         ui.onNodeWithText("Use joystick for arrows").performScrollTo().assertIsOn().performClick().assertIsOff()
         ui.onNodeWithText("Tap for arrow buttons").assertIsDisplayed()
         ui.runOnIdle {assertFalse(joystick.value)}

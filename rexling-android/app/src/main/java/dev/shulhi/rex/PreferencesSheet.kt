@@ -35,7 +35,7 @@ import androidx.compose.ui.unit.dp
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable internal fun PreferencesPage(section: SettingsCategory,onClose: ()->Unit,onAlerts: ()->Unit={},
     onRemoteHosts: ()->Unit={},onPortForwards: ()->Unit={},
-    shortcutGesture: ControlShortcutGesture=ControlShortcutGesture.HOLD,onShortcutGesture: (ControlShortcutGesture)->Unit={},onNeovim: ()->Unit={},
+    onNeovim: ()->Unit={},
     arrowJoystickEnabled: Boolean=true,onArrowJoystick: (Boolean)->Unit={},enterSubmits: Boolean=false,onEnterSubmits: (Boolean)->Unit={},toolbarWithKeyboardOnly: Boolean=false,onToolbarWithKeyboardOnly: (Boolean)->Unit={},codexTitleAttention: Boolean=false,onCodexTitleAttention: (Boolean)->Unit={},
     paneLayouts: Map<PaneOrientation,Boolean> = emptyMap(),paneOrientation: PaneOrientation=currentPaneOrientation(),
     onPaneLayout: (PaneOrientation,Boolean)->Unit={_,_->},
@@ -157,14 +157,7 @@ import androidx.compose.ui.unit.dp
                     Switch(checked=hideKeyboardAfterSending,onCheckedChange=null)
                 }
                 SettingsDivider()
-                Column(Modifier.fillMaxWidth().padding(horizontal=16.dp,vertical=10.dp),verticalArrangement=Arrangement.spacedBy(6.dp)) {
-                    Text("Ctrl shortcuts",style=WorkspaceType.pane)
-                    Text("Open the ^ shortcut list with",style=PreferenceType.detail,color=MaterialTheme.colorScheme.onSurfaceVariant)
-                    PreferenceSegments(ControlShortcutGesture.entries,shortcutGesture,
-                        {if(it==ControlShortcutGesture.HOLD) "Hold" else "Double tap"},showCheck=true,onSelect=onShortcutGesture)
-                }
-                SettingsDivider()
-                SettingsRow("Ctrl shortcut buttons","Customize keys and key sequences",SettingsGlyph.COMMAND,onControlItems)
+                SettingsRow("Ctrl shortcut buttons","Hold Ctrl for shortcuts. Double-tap to lock.",SettingsGlyph.COMMAND,onControlItems)
                 SettingsDivider()
                 SettingsRow("Neovim shortcuts","Customize the floating key menu",SettingsGlyph.COMMAND,onNeovim)
             }

@@ -339,7 +339,7 @@ class ExpressiveTypingTest {
                         Box {
                             TypingControls({last="keyboard"},true,null,tabTitle="Rexling client | rexling",onTabs={last="tabs"},onSessions={last="sessions"},onLatest={last="latest"},onCompose={last="compose"},onPrevious={last="previous"})
                         }
-                        KeyboardBar(true,true,false,false,false,true,{},{},{},{},{},{last=it},
+                        KeyboardBar(true,true,ControlKeyState.OFF,false,false,true,{},{},{},{},{},{last=it},
                             onQuickActions={last="actions"},onKeyboard=null,onSettings={last="settings"})
                     }
                 }
@@ -381,7 +381,7 @@ class ExpressiveTypingTest {
     @Test fun dockedTitleKeepsWhiteWorkspaceSurfaceOnTintedKeyboard() {
         ui.setContent {
             MaterialTheme(colorScheme=expressiveLight.copy(surface=Color.LightGray)) {
-                KeyboardBar(true,true,false,false,false,true,{},{},{},{},{},{},
+                KeyboardBar(true,true,ControlKeyState.OFF,false,false,true,{},{},{},{},{},{},
                     onQuickActions={},onKeyboard=null,dockColors=expressiveLight,
                     inlineTitle={TypingTabTitle("sh",ProgramIdentity.Terminal,{},{},docked=true)})
             }
@@ -392,7 +392,7 @@ class ExpressiveTypingTest {
 
     @Test fun wideTitlePillFillsTheGapEvenWithAShortName() {
         ui.setContent {
-            KeyboardBar(true,true,false,false,false,true,{},{},{},{},{},{},
+            KeyboardBar(true,true,ControlKeyState.OFF,false,false,true,{},{},{},{},{},{},
                 onQuickActions={},onKeyboard=null,
                 inlineTitle={TypingTabTitle("sh",ProgramIdentity.Terminal,{},{})})
         }
@@ -415,7 +415,7 @@ class ExpressiveTypingTest {
     @Test fun wideTitleAndPaneIconsHaveSeparateTargetsOnTheKeyRow() {
         var action=""
         ui.setContent {
-            KeyboardBar(true,true,false,false,false,true,{},{},{},{},{},{},
+            KeyboardBar(true,true,ControlKeyState.OFF,false,false,true,{},{},{},{},{},{},
                 onQuickActions={},onKeyboard=null,onShowSidebar={action="sidebar"},inlineTitle={
                     TypingTabTitle("Work",ProgramIdentity.Terminal,{action="tabs"},{action="sessions"},docked=true,onPrevious={action="previous"}) {
                         ExpressivePanePill(listOf(BlockItem("a","Shell"),BlockItem("b","Editor")),"a",

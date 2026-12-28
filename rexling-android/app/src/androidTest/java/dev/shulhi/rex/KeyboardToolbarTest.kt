@@ -27,7 +27,7 @@ class KeyboardToolbarTest {
         var photos=0
         var releases=0
         ui.setContent {RexTheme(false,ThemeCatalog.defaults[1]) {
-            KeyboardBar(true,true,false,false,false,keyboardVisible,{},{},{},{},{},{},
+            KeyboardBar(true,true,ControlKeyState.OFF,false,false,keyboardVisible,{},{},{},{},{},{},
                 onQuickActions={open=true},onKeyboard=null)
             if(open) QuickActionsDrawer(true,true,null,{},{photos++},{},{},{open=false},
                 paneActions=listOf(TerminalDrawerAction("Release control",ChromeIcon.POINTER) {releases++}))
@@ -83,7 +83,7 @@ class KeyboardToolbarTest {
                     Box(Modifier.width(260.dp).height(220.dp).testTag("Pane")) {
                         if (composing) PromptComposer(draft, remember { HazeState() }, null) { composing = false }
                     }
-                    KeyboardBar(true, true, false, false, false, true, {}, {}, {}, {}, {},
+                    KeyboardBar(true, true, ControlKeyState.OFF, false, false, true, {}, {}, {}, {}, {},
                         draft::move, onKeyboard = null, composer = draft.takeIf { composing },
                         enterAction = ToolbarEnterAction.SEND, onEnter = { inserted.add(draft.value.text); composing = false },
                         onQuickActions = { if (composing) composing = false else open = true },
@@ -177,7 +177,7 @@ class KeyboardToolbarTest {
         var action by mutableStateOf(ToolbarEnterAction.ENTER)
         val sent = mutableListOf<ToolbarEnterAction>()
         ui.setContent { RexTheme(false, ThemeCatalog.defaults[1]) {
-            KeyboardBar(true, true, false, false, false, true, {}, {}, {}, {}, {}, {},
+            KeyboardBar(true, true, ControlKeyState.OFF, false, false, true, {}, {}, {}, {}, {}, {},
                 toolbarKeys = listOf(ToolbarKey.ENTER), enterAction = action, onEnter = { sent += it }, onKeyboard = null)
         } }
         ui.onNodeWithContentDescription("Enter").performClick()
@@ -285,7 +285,7 @@ class KeyboardToolbarTest {
         val layout=mutableStateOf(listOf(ToolbarKey.PASTE,ToolbarKey.ENTER,ToolbarKey.CTRL_C))
         val sent=mutableListOf<String>();var pasted=0;var keyboard=0
         ui.setContent {RexTheme(false,ThemeCatalog.defaults[1]) {
-            KeyboardBar(true,true,false,false,false,true,{},{},{},{},{},{sent+=it},onControlShortcut={sent+="ctrl-$it"},onPaste={pasted++},toolbarKeys=layout.value,onKeyboard={keyboard++})
+            KeyboardBar(true,true,ControlKeyState.OFF,false,false,true,{},{},{},{},{},{sent+=it},onControlShortcut={sent+="ctrl-$it"},onPaste={pasted++},toolbarKeys=layout.value,onKeyboard={keyboard++})
         }}
         ui.onNodeWithContentDescription("Paste").performClick()
         ui.onNodeWithContentDescription("Enter").performClick()
