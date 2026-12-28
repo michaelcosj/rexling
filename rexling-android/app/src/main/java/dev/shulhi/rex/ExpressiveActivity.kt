@@ -2,7 +2,6 @@ package dev.shulhi.rex
 
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -47,7 +46,7 @@ internal data class ActivityCommand(val target: ActivityTarget,val kind: Activit
             }
         }
     }
-    LazyColumn(Modifier.fillMaxSize().semantics {customActions=listOf(CustomAccessibilityAction("Refresh activity"){onRefresh();true})},contentPadding=contentPadding) {
+    SidebarList(Modifier.fillMaxSize().semantics {customActions=listOf(CustomAccessibilityAction("Refresh activity"){onRefresh();true})},contentPadding=contentPadding) {
         val affected=sources.filter {it.partial || it.error.isNotBlank()}
         if(affected.isNotEmpty()) item(key="host-status") {
             Row(Modifier.fillMaxWidth().padding(bottom=8.dp)

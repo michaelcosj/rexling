@@ -403,6 +403,31 @@ class ExpressiveSidebarTest {
         org.junit.Assert.assertTrue("Rows should disappear at the bottom edge",contrast(image.height-2)<.05f)
     }
 
+    @Test fun sidebarRowsRevealFromTopToBottom() {
+        val progress=androidx.compose.runtime.mutableFloatStateOf(.5f)
+        ui.setContent {
+            RexTheme(false,ThemeCatalog.defaults[1]) {
+                CompositionLocalProvider(LocalSidebarReveal provides {progress.floatValue}) {
+                    SidebarList(Modifier.width(60.dp).height(90.dp).testTag("rows"),
+                        androidx.compose.foundation.layout.PaddingValues(0.dp)) {
+                        items(3) {
+                            Canvas(Modifier.width(60.dp).height(30.dp)) { drawRect(Color.Black) }
+                        }
+                    }
+                }
+            }
+        }
+        fun sample() = ui.onNodeWithTag("rows").captureToImage().toPixelMap()
+        val midway=sample()
+        val x=midway.width/2
+        org.junit.Assert.assertTrue(midway[x,midway.height/6].red < .05f)
+        org.junit.Assert.assertTrue(midway[x,midway.height/2].red in .25f.. .75f)
+        org.junit.Assert.assertTrue(midway[x,5*midway.height/6].red > .9f)
+        ui.runOnIdle { progress.floatValue=1f }
+        val open=sample()
+        org.junit.Assert.assertTrue(open[x,5*open.height/6].red < .05f)
+    }
+
     @Test fun lightRows()=checkRows(false)
     @Test fun darkRows()=checkRows(true)
 }

@@ -5,6 +5,14 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.layout.layout
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.rememberLazyListState
+import kotlin.math.roundToInt
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.selection.selectable
@@ -37,6 +45,35 @@ import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+
+internal val LocalSidebarReveal = staticCompositionLocalOf<() -> Float> { { 1f } }
+
+internal fun Modifier.sidebarSlideOffset(fraction: () -> Float) = layout { measurable, constraints ->
+    val panel = measurable.measure(constraints)
+    layout(panel.width, panel.height) {
+        panel.placeRelative((panel.width * fraction()).roundToInt(), 0)
+    }
+}
+
+@Composable internal fun SidebarList(modifier: Modifier, contentPadding: PaddingValues, content: LazyListScope.() -> Unit) {
+    val state = rememberLazyListState()
+    val reveal = LocalSidebarReveal.current
+    val surface = MaterialTheme.colorScheme.surface
+    LazyColumn(modifier.drawWithContent {
+        drawContent()
+        val progress = reveal().coerceIn(0f, 1f)
+        if (progress < 1f) {
+            val layout = state.layoutInfo
+            val rows = layout.visibleItemsInfo
+            rows.forEachIndexed { index, row ->
+                val start = .65f * index / (rows.size - 1).coerceAtLeast(1)
+                val alpha = ((progress - start) / .35f).coerceIn(0f, 1f)
+                if (alpha < 1f) drawRect(surface, Offset(0f, (row.offset - layout.viewportStartOffset).toFloat()),
+                    Size(size.width, row.size.toFloat()), alpha = 1f - alpha)
+            }
+        }
+    }, state=state, contentPadding=contentPadding, content=content)
+}
 
 internal val ExpressiveSidebarMinWidth=224.dp
 
@@ -200,7 +237,7 @@ private val SidebarGroupEnd=RoundedCornerShape(7.dp,22.dp,22.dp,7.dp)
                 if(activity) activityList(query,listPadding,filters.activityFilters) else {
                     val groups=SessionCatalog.sidebarGroups(hosts,targets,current,query)
                         .filter {selectedHosts.isEmpty() || it.server.id in filters.expressiveHosts}
-                    LazyColumn(Modifier.fillMaxSize(),contentPadding=listPadding) {
+                    SidebarList(Modifier.fillMaxSize(),contentPadding=listPadding) {
                         if(groups.isEmpty()) item { Text("Nothing matches.",Modifier.padding(12.dp),color=colors.onSurfaceVariant,style=ExpressiveType.row) }
                         val allLoading=groups.isNotEmpty() && groups.all {it.sessions.isEmpty() && it.server.id in hostsLoadingSessions}
                         if(allLoading) item(key="sessions-loading") {
@@ -371,22 +408,23 @@ private val SidebarGroupEnd=RoundedCornerShape(7.dp,22.dp,22.dp,7.dp)
 internal val PinnedSidebarGap = 4.dp
 
 @Composable internal fun ExpressiveCatalogPanel(wide: Boolean,onDismiss: ()->Unit,pinnedWidth: androidx.compose.ui.unit.Dp=0.dp,
-    resizeHandle: @Composable BoxScope.()->Unit={},content: @Composable ()->Unit) {
+    slideProgress: ()->Float={1f},resizeHandle: @Composable BoxScope.()->Unit={},content: @Composable ()->Unit) {
     if(pinnedWidth==0.dp) {
         val view=LocalView.current
         LaunchedEffect(view) {
             ViewCompat.getWindowInsetsController(view)?.hide(WindowInsetsCompat.Type.ime())
         }
     }
+    val slide = if(pinnedWidth==0.dp) Modifier.sidebarSlideOffset {slideProgress().coerceIn(0f,1f)-1f} else Modifier
     if (!wide) {
-        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) { content() }
+        Surface(Modifier.fillMaxSize().then(slide), color = MaterialTheme.colorScheme.background) { content() }
         return
     }
     Box(Modifier.fillMaxSize()) {
-        if(pinnedWidth==0.dp) Spacer(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black.copy(alpha=.4f))
+        if(pinnedWidth==0.dp) Spacer(Modifier.fillMaxSize().drawBehind {drawRect(androidx.compose.ui.graphics.Color.Black,alpha=.4f*slideProgress().coerceIn(0f,1f))}
             .clickable(indication=null,interactionSource=null,onClick=onDismiss))
         Surface(
-            modifier = Modifier.width(if(pinnedWidth>0.dp) pinnedWidth else 440.dp).fillMaxHeight(),
+            modifier = Modifier.width(if(pinnedWidth>0.dp) pinnedWidth else 440.dp).fillMaxHeight().then(slide),
             shape = if(pinnedWidth>0.dp) androidx.compose.ui.graphics.RectangleShape else RoundedCornerShape(topEnd = 32.dp, bottomEnd = 32.dp),
             color = MaterialTheme.colorScheme.background,
             content = content,

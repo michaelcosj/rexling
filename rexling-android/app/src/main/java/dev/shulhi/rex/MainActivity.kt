@@ -691,6 +691,11 @@ private val settingsSections=SettingsCategory.entries.map {category->
     // A modal drawer holds window focus until it closes. Keep the keyboard request until the terminal can receive it.
     val windowFocused=LocalWindowInfo.current.isWindowFocused
     val fullSidebarOpen=!pinnedSidebar && (sidebarOpen || model.activityVisible)
+    val modalSlide=updateTransition(fullSidebarOpen,label="Modal sidebar")
+    val modalReveal=modalSlide.animateFloat(
+        transitionSpec={MaterialTheme.motionScheme.defaultSpatialSpec()},label="Sidebar push"
+    ) { if(it) 1f else 0f }
+    val showModalPanel=fullSidebarOpen || modalSlide.currentState || modalSlide.isRunning
     LaunchedEffect(controlled,client.keyboardRequest,terminalView,displayedBlock,drawer,windowFocused,fullSidebarOpen) {
         if(fullSidebarOpen) {
             if(client.keyboardRequest.isNotEmpty()) client.keyboardShown()
@@ -864,7 +869,9 @@ private val settingsSections=SettingsCategory.entries.map {category->
         }) else null)
     }
     DockMotionHost(true) {
-    Box(Modifier.fillMaxSize().then(liquidSource).then(if(reveal!=null) Modifier.padding(start=workspaceInset).offset {
+    Box(Modifier.fillMaxSize().then(liquidSource)
+        .then(if(!wideSidebar && showModalPanel) Modifier.sidebarSlideOffset { modalReveal.value.coerceIn(0f,1f) } else Modifier)
+        .then(if(reveal!=null) Modifier.padding(start=workspaceInset).offset {
             IntOffset((sidebarWidth*reveal.value-workspaceInset).roundToPx(),0)
         } else Modifier).clipToBounds()) {
     Surface(Modifier.fillMaxSize()
@@ -889,12 +896,14 @@ private val settingsSections=SettingsCategory.entries.map {category->
                                 onTabs={expressiveTabs=true},onSessions=::openSessionsSidebar,onLatest=groupedLatest,onCompose=keyboardCompose,onRestoreSidebar=restoreSidebar,onPrevious=switchWorkspace,floatingButton=floatingButton,
                                 panes=paneIndicators.takeIf {blocks.isNotEmpty()})
                         }
-                        if(pinnedSidebar) Spacer(Modifier.height(sharedKeyHeight)) else workspaceKeyRow()
+                        if(pinnedSidebar) Spacer(Modifier.height(sharedKeyHeight))
+                        else if(unfoldedFullScreen) workspaceKeyRow()
+                        else Box(Modifier.dockLandingSpace()) { workspaceKeyRow() }
                     }
                 }
             } }
             val workspaceControls: @Composable () -> Unit = {
-                ExpressiveKeyboardTransition(typing, controlRow)
+                ExpressiveKeyboardTransition(typing, bounceOnClose=!hideTiledDock, content=controlRow)
             }
         if(model.servers.isEmpty()) {
             Box(Modifier.fillMaxSize().imePadding()) {
@@ -1126,47 +1135,53 @@ private val settingsSections=SettingsCategory.entries.map {category->
     }
     if(restoreSidebar!=null && !panelShown) Box(Modifier.fillMaxSize().navigationBarsPadding().padding(12.dp),
         contentAlignment=Alignment.BottomStart) {SidebarVisibilityButton(true,restoreSidebar,Modifier.size(56.dp,52.dp))}
-    if((showPinnedPanel || sidebarOpen || model.activityVisible)) Box(Modifier.fillMaxSize().offset {
+    if(showPinnedPanel || showModalPanel) Box(Modifier.fillMaxSize().offset {
         IntOffset(if(showPinnedPanel && reveal!=null) (sidebarWidth*(reveal.value-1f)).roundToPx() else 0,0)
     }) {
         ExpressiveCatalogPanel(unfoldedFullScreen,{sidebarOpen=false;model.showActivity(false)},pinnedWidth,
+            slideProgress={if(showPinnedPanel) 1f else modalReveal.value},
             resizeHandle={SidebarResizeHandle(pinnedWidth,ExpressiveSidebarMinWidth,pinnedMaxWidth,true,
                 onPreview={sidebarDragWidth=it},onCommit={model.changeWideSidebarWidth(it.value.roundToInt())})}) {
-            ExpressiveSessions(model.sessionTargets,model.servers,currentSessionKey,activeWindowId,
-            sessionTreeActions,sidebarNavigation,if(showPinnedPanel && temporarilyHidden) restoreActivity else model.activityVisible,model.attentionCount,
-            sidebarActivity,hostsLoadingSessions=model.hostsLoadingSessions,hostsLoadingTabs=model.hostsLoadingTabs,onMarkAllSeen=model::markAllActivitySeen,onActivity={sidebarOpen=true;model.showActivity(it)},onClose={sidebarOpen=false;model.showActivity(false)},
-            onMore={sidebarOpen=false;model.showActivity(false);pushDrawer(WorkspaceDrawer.ACTIONS)},
-            onHide=if(showPinnedPanel) ({
-                restoreActivity=model.activityVisible
-                model.showActivity(false)
-                sidebarOpen=false
-                temporarilyHidden=true
-            }) else null,
-            onKeyboard=if(hideTiledDock && panelShown && !keyboardShown && composer==null) ::toggleKeyboard else null,
-            onCompose=if(canCompose && composer==null) ::openPrompt else null,
-            floatingButton=floatingButton,
-            footerClearance=sharedKeyHeight,pinned=showPinnedPanel,onTogglePin=if(wideSidebar) ({
-                sidebarOpen=pinnedSidebar
-                model.changeExpressiveSidebarPinned(!pinnedSidebar)
-            }) else null,
-            onNew={server->sidebarOpen=false;model.showActivity(false);onSidebarNewSession((server ?: model.activeServer).id)}) {query,listPadding,statuses->
-                ExpressiveActivityList(model.activitySources,query,{sidebarOpen=false;model.openActivity(it)},
-                    onAction={target,kind->
-                        sidebarOpen=false
-                        model.openActivity(target)
-                        val request=model.activeClient.navigationRequest
-                        if(request.session==target.record.session && request.block==target.record.block && model.activeServer.id==target.server.id)
-                            sidebarNavigation.activityCommand=ActivityCommand(target,kind,request.id)
-                    },statuses=statuses,contentPadding=listPadding,onSeen=model::markActivitySeen,onRefresh=model::refreshActivity,selected={it.server.id==model.activeServerId && it.record.session==displayedSession && it.record.block==chosen},
-                    floating={it.server.id==model.activeServerId && it.record.session==displayedSession &&
-                        state.windows.any {w->w.layout.any {p->p.id==it.record.block && p.floating}}})
+            CompositionLocalProvider(LocalSidebarReveal provides {if(showPinnedPanel) reveal?.value ?: 1f else modalReveal.value}) {
+                var lastActivityVisible by remember { mutableStateOf(model.activityVisible) }
+                if(fullSidebarOpen || pinnedSidebar) SideEffect { lastActivityVisible=model.activityVisible }
+                val sidebarActivityVisible=if(fullSidebarOpen || pinnedSidebar) model.activityVisible else lastActivityVisible
+                ExpressiveSessions(model.sessionTargets,model.servers,currentSessionKey,activeWindowId,
+                sessionTreeActions,sidebarNavigation,sidebarActivityVisible,model.attentionCount,
+                sidebarActivity,hostsLoadingSessions=model.hostsLoadingSessions,hostsLoadingTabs=model.hostsLoadingTabs,onMarkAllSeen=model::markAllActivitySeen,onActivity={sidebarOpen=true;model.showActivity(it)},onClose={sidebarOpen=false;model.showActivity(false)},
+                onMore={sidebarOpen=false;model.showActivity(false);pushDrawer(WorkspaceDrawer.ACTIONS)},
+                onHide=if(showPinnedPanel) ({
+                    restoreActivity=model.activityVisible
+                    model.showActivity(false)
+                    sidebarOpen=false
+                    temporarilyHidden=true
+                }) else null,
+                onKeyboard=if(hideTiledDock && panelShown && !keyboardShown && composer==null) ::toggleKeyboard else null,
+                onCompose=if(canCompose && composer==null) ::openPrompt else null,
+                floatingButton=floatingButton,
+                footerClearance=sharedKeyHeight,pinned=showPinnedPanel,onTogglePin=if(wideSidebar) ({
+                    sidebarOpen=pinnedSidebar
+                    model.changeExpressiveSidebarPinned(!pinnedSidebar)
+                }) else null,
+                onNew={server->sidebarOpen=false;model.showActivity(false);onSidebarNewSession((server ?: model.activeServer).id)}) {query,listPadding,statuses->
+                    ExpressiveActivityList(model.activitySources,query,{sidebarOpen=false;model.openActivity(it)},
+                        onAction={target,kind->
+                            sidebarOpen=false
+                            model.openActivity(target)
+                            val request=model.activeClient.navigationRequest
+                            if(request.session==target.record.session && request.block==target.record.block && model.activeServer.id==target.server.id)
+                                sidebarNavigation.activityCommand=ActivityCommand(target,kind,request.id)
+                        },statuses=statuses,contentPadding=listPadding,onSeen=model::markActivitySeen,onRefresh=model::refreshActivity,selected={it.server.id==model.activeServerId && it.record.session==displayedSession && it.record.block==chosen},
+                        floating={it.server.id==model.activeServerId && it.record.session==displayedSession &&
+                            state.windows.any {w->w.layout.any {p->p.id==it.record.block && p.floating}}})
+                }
             }
         }
     }
     if(sharedKeyHost) Box(Modifier.fillMaxSize()
         .windowInsetsPadding(contentInsets.only(WindowInsetsSides.Horizontal)).imePadding(),contentAlignment=Alignment.BottomCenter) {
         Box(Modifier.fillMaxWidth().onSizeChanged {measuredKeyHeight=it.height}) {
-            ExpressiveKeyboardTransition(typing) {showKeys->if(showKeys) workspaceKeyRow()}
+            ExpressiveKeyboardTransition(typing, bounceOnClose=wideKeyRow && !hideTiledDock) {showKeys->if(showKeys) workspaceKeyRow()}
         }
     }
     }

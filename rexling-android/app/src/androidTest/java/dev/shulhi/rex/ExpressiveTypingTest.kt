@@ -469,6 +469,26 @@ class ExpressiveTypingTest {
         }
     }
 
+    @Test fun closingKeepsCompactDockUntilBounceFinishes() {
+        org.junit.Assume.assumeTrue(android.animation.ValueAnimator.areAnimatorsEnabled())
+        var typing by mutableStateOf(true)
+        val mounted = mutableSetOf<Boolean>()
+        ui.setContent {
+            ExpressiveKeyboardTransition(typing) { keys ->
+                DisposableEffect(keys) { mounted.add(keys); onDispose { mounted.remove(keys) } }
+                androidx.compose.material3.Text(if (keys) "Compact" else "Full")
+            }
+        }
+        ui.mainClock.autoAdvance = false
+        ui.runOnIdle { typing = false }
+        ui.mainClock.advanceTimeBy(80)
+        ui.runOnIdle { assertEquals(setOf(true), mounted); typing = true }
+        ui.mainClock.advanceTimeBy(240)
+        ui.runOnIdle { assertEquals(setOf(true), mounted); typing = false }
+        ui.mainClock.advanceTimeBy(1200)
+        ui.runOnIdle { assertEquals(setOf(false), mounted) }
+    }
+
     @Test fun controlsReverseAnInterruptedKeyboardTransition() {
         var typing by mutableStateOf(false)
         val mounted = mutableSetOf<Boolean>()
