@@ -7,7 +7,6 @@ import android.graphics.BitmapFactory
 import android.graphics.BitmapShader
 import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.ColorMatrixColorFilter
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.PathMeasure
@@ -55,28 +54,14 @@ internal fun Activity.installExpressiveLaunchReveal(): () -> Unit {
 }
 
 internal class DinosaurSplash(context: Context) : View(context) {
-    private val art = BitmapFactory.decodeResource(resources, R.drawable.rexlink_dinosaur)
     private val paintBlue = context.getColor(R.color.dino_paint)
     private val surfaceColor = context.getColor(R.color.expressive_launch_surface)
+    // White ink is slightly thinner to balance its visual weight on the dark surface.
+    private val art = BitmapFactory.decodeResource(resources,
+        if (Color.luminance(surfaceColor) < .5f) R.drawable.dino_white_ink else R.drawable.rexlink_dinosaur)
     private val sheet = RectF(0f, 0f, art.width.toFloat(), art.height.toFloat())
     private val paintDab = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = paintBlue }
-    private val logoPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
-        if (Color.luminance(surfaceColor) < .5f) {
-            // The blue channel separates the two pigments in the artwork. Map the
-            // near-zero blue of the ink to white and keep the paint dab blue.
-            val blue = Color.blue(paintBlue).toFloat()
-            fun whiteLift(channel: Int) = (255f - channel) / (blue - 20f)
-            val r = whiteLift(51)
-            val g = whiteLift(30)
-            val b = whiteLift(7)
-            colorFilter = ColorMatrixColorFilter(floatArrayOf(
-                1f, 0f, -r, 0f, r * blue,
-                0f, 1f, -g, 0f, g * blue,
-                0f, 0f, 1f - b, 0f, b * blue,
-                0f, 0f, 0f, 1f, 0f,
-            ))
-        }
-    }
+    private val logoPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     // The moving brush reveals the original pixels, including the irregular ink edges.
     private val ink = Paint(logoPaint).apply {
         style = Paint.Style.STROKE
