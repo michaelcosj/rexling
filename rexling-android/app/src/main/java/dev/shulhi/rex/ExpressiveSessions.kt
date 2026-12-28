@@ -191,7 +191,9 @@ private val SidebarGroupEnd=RoundedCornerShape(7.dp,22.dp,22.dp,7.dp)
         Box(Modifier.padding(top=6.dp).fillMaxSize().clip(RoundedCornerShape(topStart=32.dp,topEnd=32.dp)).background(colors.surface)) {
             var footerHeightPx by remember { mutableIntStateOf(0) }
             val footerHeight=with(LocalDensity.current) { footerHeightPx.toDp() }
-            val listEndClearance=36.dp
+            val fadeHeight=56.dp
+            val footerGapAbove=8.dp
+            val listEndClearance=fadeHeight + footerGapAbove
             val listPadding = PaddingValues(start=12.dp,end=12.dp,top=8.dp,
                 bottom=footerHeight + listEndClearance)
             Box(Modifier.fillMaxSize()) {
@@ -275,9 +277,11 @@ private val SidebarGroupEnd=RoundedCornerShape(7.dp,22.dp,22.dp,7.dp)
                     }
                 }
             }
-            val fadeHeight = footerHeight + 12.dp
-            Spacer(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(fadeHeight)
-                .surfaceEdgeFade(colors.surface, atTop = false))
+            Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
+                Spacer(Modifier.fillMaxWidth().height(fadeHeight).background(
+                    androidx.compose.ui.graphics.Brush.verticalGradient(listOf(colors.surface.copy(alpha=0f),colors.surface))))
+                Spacer(Modifier.fillMaxWidth().height(footerHeight + footerGapAbove).background(colors.surface))
+            }
             BoxWithConstraints(Modifier.align(Alignment.BottomCenter).onSizeChanged {footerHeightPx=it.height}
                 .navigationBarsPadding().fillMaxWidth().padding(bottom=8.dp)) {
                 val pinnedControls=pinned && onHide!=null && onKeyboard!=null

@@ -177,7 +177,7 @@ class RexModel @JvmOverloads constructor(application: Application, preferenceNam
         expressiveMonochromeIcons = enabled
     }
 
-    internal var expressiveSidebarPinned by mutableStateOf(preferences.getBoolean("expressive_sidebar_pinned", false))
+    internal var expressiveSidebarPinned by mutableStateOf(preferences.getBoolean("expressive_sidebar_pinned", true))
         private set
     internal fun changeExpressiveSidebarPinned(pinned: Boolean) {
         preferences.edit { putBoolean("expressive_sidebar_pinned", pinned) }
@@ -219,7 +219,7 @@ class RexModel @JvmOverloads constructor(application: Application, preferenceNam
     internal val themes by lazy {ThemeCatalog.load(application)}
     private var darkTheme by mutableStateOf(preferences.getString("dark_theme","charcoal-atelier").orEmpty())
     private var lightTheme by mutableStateOf(preferences.getString("light_theme","rexlink-default-light").orEmpty())
-    internal var keepScreenAwake by mutableStateOf(runCatching {KeepScreenAwake.valueOf(preferences.getString("keep_screen_awake","SYSTEM")!!)}.getOrDefault(KeepScreenAwake.SYSTEM))
+    internal var keepScreenAwake by mutableStateOf(runCatching {KeepScreenAwake.valueOf(preferences.getString("keep_screen_awake","ACTIVE")!!)}.getOrDefault(KeepScreenAwake.ACTIVE))
         private set
     internal fun changeKeepScreenAwake(value: KeepScreenAwake) {keepScreenAwake=value;preferences.edit {putString("keep_screen_awake",value.name)}}
     internal var backgroundConnectionMinutes by mutableIntStateOf(preferences.getInt("background_connection_minutes",5).coerceIn(0,30))
@@ -287,7 +287,7 @@ class RexModel @JvmOverloads constructor(application: Application, preferenceNam
 
     internal var fontSizes by mutableStateOf(TabWidthClass.entries.associateWith {profile->
         val key=fontSizeKey(profile)
-        val default=if(profile==TabWidthClass.WIDE) 10.5f else 11f
+        val default=if(profile==TabWidthClass.NARROW) 11.5f else 12f
         val previous=when {
             preferences.contains(key)->preferences.getInt(key,11).toFloat()
             preferences.contains("font_size")->preferences.getInt("font_size",11).toFloat()
@@ -305,7 +305,7 @@ class RexModel @JvmOverloads constructor(application: Application, preferenceNam
         family=TerminalFontFamily.entries.firstOrNull {it.name==preferences.getString("terminal_font_family",null)}
             ?: TerminalFontFamily.JETBRAINS,
         weight=TerminalFontWeight.entries.firstOrNull {it.name==preferences.getString("terminal_font_weight",null)}
-            ?: TerminalFontWeight.REGULAR,
+            ?: TerminalTypography().weight,
         lineHeight=preferences.getInt("terminal_line_height",100)
             .coerceIn(TerminalLineHeights.first,TerminalLineHeights.last),
     ))
@@ -373,7 +373,7 @@ class RexModel @JvmOverloads constructor(application: Application, preferenceNam
     }
     internal var paneIndicatorStyle by mutableStateOf(
         PaneIndicatorStyle.entries.firstOrNull {it.name==preferences.getString("pane_indicator_style",null)}
-            ?: PaneIndicatorStyle.DOTS,
+            ?: PaneIndicatorStyle.PROGRAM_ICONS,
     )
         private set
     internal fun changePaneIndicatorStyle(value: PaneIndicatorStyle) {
@@ -409,7 +409,11 @@ class RexModel @JvmOverloads constructor(application: Application, preferenceNam
         val earlier=mapOf(TabWidthClass.MEDIUM to "tab_layout_folded",TabWidthClass.WIDE to "tab_layout_unfolded_landscape")
         TabWidthClass.entries.forEach {width->
             val fallback=TabBarLayout.decode(earlier[width]?.let {preferences.getString(it,null)},
-                if(width==TabWidthClass.NARROW) TabBarLayout() else TabBarLayout(position=TabBarPosition.LEFT))
+                when(width) {
+                    TabWidthClass.NARROW -> TabBarLayout()
+                    TabWidthClass.MEDIUM -> TabBarLayout(position=TabBarPosition.LEFT)
+                    TabWidthClass.WIDE -> TabBarLayout(TabBarPosition.LEFT,TabRailStyle.TITLES)
+                })
             put(width,TabBarLayout.decode(preferences.getString(width.key,null),fallback))
         }
     }
@@ -433,9 +437,6 @@ class RexModel @JvmOverloads constructor(application: Application, preferenceNam
         preferences.getBoolean(orientation.preferenceKey,preferences.getBoolean("multi_pane_unfolded",orientation==PaneOrientation.LANDSCAPE))
     })
         private set
-    internal fun expressiveMultiplePanes(orientation: PaneOrientation): Boolean =
-        if(preferences.contains(orientation.preferenceKey) || preferences.contains("multi_pane_unfolded"))
-            paneLayouts[orientation]==true else true
 
     internal fun changePaneLayout(orientation: PaneOrientation,multiple: Boolean) {
         paneLayouts=paneLayouts+(orientation to multiple)
@@ -477,7 +478,7 @@ class RexModel @JvmOverloads constructor(application: Application, preferenceNam
     internal var shortcutGesture by mutableStateOf(runCatching {ControlShortcutGesture.valueOf(preferences.getString("ctrl_shortcut_gesture","HOLD")!!)}.getOrDefault(ControlShortcutGesture.HOLD))
         private set
     internal fun changeShortcutGesture(value: ControlShortcutGesture) {shortcutGesture=value;preferences.edit {putString("ctrl_shortcut_gesture",value.name)}}
-    internal var neovimShortcutLayout by mutableStateOf(runCatching {NeovimShortcutLayout.valueOf(preferences.getString("neovim_shortcut_layout","CAROUSEL")!!)}.getOrDefault(NeovimShortcutLayout.CAROUSEL))
+    internal var neovimShortcutLayout by mutableStateOf(runCatching {NeovimShortcutLayout.valueOf(preferences.getString("neovim_shortcut_layout","CIRCULAR")!!)}.getOrDefault(NeovimShortcutLayout.CIRCULAR))
         private set
     internal fun changeNeovimShortcutLayout(value: NeovimShortcutLayout) {neovimShortcutLayout=value;preferences.edit {putString("neovim_shortcut_layout",value.name)}}
     internal var neovimShortcutEffect by mutableStateOf(NeovimShortcutEffect.fromPreference(preferences.getString("neovim_shortcut_effect","FAN_OUT")))
@@ -497,7 +498,7 @@ class RexModel @JvmOverloads constructor(application: Application, preferenceNam
         private set
     private var carouselNeovimPosition by mutableStateOf(androidx.compose.ui.geometry.Offset(
         preferences.getFloat("neovim_carousel_edge",1f).takeIf {it==0f} ?: 1f,
-        preferences.getFloat("neovim_carousel_y",.4054f).takeIf {it.isFinite()}?.coerceIn(0f,1f) ?: .4054f))
+        preferences.getFloat("neovim_carousel_y",.53658f).takeIf {it.isFinite()}?.coerceIn(0f,1f) ?: .53658f))
     internal val neovimShortcutPosition get()=if(neovimShortcutLayout==NeovimShortcutLayout.CAROUSEL) carouselNeovimPosition else standardNeovimPosition
     internal fun moveNeovimShortcut(value: androidx.compose.ui.geometry.Offset) {
         if(!value.x.isFinite() || !value.y.isFinite()) return

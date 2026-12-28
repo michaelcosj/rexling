@@ -532,7 +532,7 @@ private val settingsSections=SettingsCategory.entries.map {category->
     val workspaceInset=if(pinnedSidebar && sidebarSlide?.currentState==true) sidebarWidth else 0.dp
     val pinnedWidth=if(showPinnedPanel) sidebarWidth else 0.dp
     val modalActivity = model.activityVisible && !pinnedSidebar
-    val multiplePanes=if(expressive) model.expressiveMultiplePanes(paneOrientation) else model.paneLayouts[paneOrientation]==true
+    val multiplePanes=model.paneLayouts[paneOrientation]==true
     val hasHinge=remember(context) {context.packageManager.hasSystemFeature(PackageManager.FEATURE_SENSOR_HINGE_ANGLE)}
     val allowFloatingOverlay=unfoldedFullScreen && (hasHinge || expressive)
     val tabLayout=if(expressive) TabBarLayout() else model.tabLayout(tabWidth.first)
@@ -695,6 +695,12 @@ private val settingsSections=SettingsCategory.entries.map {category->
     }
     val showWorkspaceEye=!pinnedSidebar && activityBadges.outsideTab(activeWindowId)>0
     val tiledToolbarVisible=remember(displayedSession,window?.id) {mutableStateOf(false)}
+    val tiledPaneMenu=remember(displayedSession,window?.id) {mutableStateOf<String?>(null)}
+    val openPaneControls: (() -> Unit)?=when {
+        singlePane!=null -> ({showSinglePaneActions=true})
+        ready && tiles!=null && chosen.isNotBlank() -> ({tiledPaneMenu.value=chosen})
+        else -> null
+    }
     val showWorkspaceMenu=!showSinglePaneActions && !tiledToolbarVisible.value && !pinnedSidebar && !keyboardShown && !keyboardVisible && composer==null && keyboardPopupBackdrop.visiblePanels==0
     val topActionsClearance=if(wideSidebar && (showWorkspaceMenu || showWorkspaceEye)) 52.dp else 0.dp
     SideEffect {
@@ -1204,7 +1210,7 @@ private val settingsSections=SettingsCategory.entries.map {category->
                             extendsUnderNavigation=extendUnderNav,hazeState=terminalHaze,captureBackdrop=captureTerminal,
                             bottomPaddingDp=if(dockedFloats.isNotEmpty()) 28 else 6,navigationClearance=tiledNavigationClearance,
                             floatingControlsHeight=tiledControlsHeight,splits=window.splits,zoomed=window.zoomed,paneActionsEnabled=ready,closedDockVisible=!hideTiledDock,topActionsClearance=topActionsClearance,
-                            onPaneToolbarVisible=if(expressive) ({tiledToolbarVisible.value=it}) else null,
+                            paneMenuState=tiledPaneMenu,onPaneToolbarVisible=if(expressive) ({tiledToolbarVisible.value=it}) else null,
                             otherOwnedBlocks=state.otherOwnedBlocks,
                             floatingPanes=floatingOverlay,allowFloat=allowFloatingOverlay && tiles.size>1,
                             onSwipeFloating=if(dockedFloats.size>1) ({step->client.swipePane(step,keepTiled=true)}) else null,
@@ -1331,7 +1337,7 @@ private val settingsSections=SettingsCategory.entries.map {category->
             }
             if (expressive) ExpressiveTopActions(
                 showEye=showWorkspaceEye,
-                showMenu=showWorkspaceMenu,
+                showMenu=showWorkspaceMenu,onPaneControls=openPaneControls,
                 onActivity={temporarilyHidden=false;model.showActivity(true)},onMenu={pushDrawer(WorkspaceDrawer.ACTIONS)},
                 modifier=Modifier.align(Alignment.TopEnd)
                     .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))
@@ -1500,6 +1506,7 @@ private val settingsSections=SettingsCategory.entries.map {category->
                     title=if(chosenBlock==null) "Terminal actions" else paneTitle,
                     subtitle=listOfNotNull(sessionLabel,model.activeServer.label.takeIf {model.servers.isNotEmpty()}).joinToString(" · "),
                     buttons=buildList {
+                        if(expressive && openPaneControls!=null) add(TerminalDrawerAction("Pane controls",ChromeIcon.SPLIT,run=openPaneControls))
                         add(TerminalDrawerAction("Settings",ChromeIcon.SETTINGS,opensDrawer=true,run=::openSettings))
                         add(TerminalDrawerAction("Port forwards",ChromeIcon.PORT_FORWARD,opensDrawer=true) {pushDrawer(WorkspaceDrawer.FORWARDS)})
                         add(TerminalDrawerAction("Remote hosts",ChromeIcon.SERVER,opensDrawer=true,onlineHostCount=model.connectedCount) {

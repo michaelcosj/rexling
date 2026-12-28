@@ -372,7 +372,7 @@ class ExpressiveSidebarTest {
         captureExpressiveScreen("sidebar-under-footer")
         list.performScrollToIndex(tabs.size+1)
         val last=ui.onNodeWithText("Editor 32")
-        org.junit.Assert.assertTrue(last.getUnclippedBoundsInRoot().bottom <= footer.top-7.dp)
+        org.junit.Assert.assertTrue(last.getUnclippedBoundsInRoot().bottom <= footer.top-63.dp)
         last.performTouchInput { click() }
         ui.runOnIdle {assertEquals(tabs.last().id,opened)}
     }
@@ -397,8 +397,9 @@ class ExpressiveSidebarTest {
         }
         org.junit.Assert.assertTrue("List details above the footer must stay sharp",contrast(image.height/2)>.95f)
         val footerTop = ui.onNodeWithContentDescription("Mark all seen").getUnclippedBoundsInRoot().top
-        val y = with(ui.density) { footerTop.roundToPx() }
+        val y = with(ui.density) { (footerTop-36.dp).roundToPx() }
         org.junit.Assert.assertTrue("Rows should fade as they reach the buttons",contrast(y) in .35f.. .98f)
+        org.junit.Assert.assertTrue("Rows should disappear before the buttons",contrast(with(ui.density) { (footerTop-7.dp).roundToPx() })<.05f)
         val brightest = (image.width/2 until image.width/2+18).maxOf {image[it,y].red}
         org.junit.Assert.assertTrue("White gaps between strokes must stay white",brightest > .99f)
         org.junit.Assert.assertTrue("Rows should disappear at the bottom edge",contrast(image.height-2)<.05f)

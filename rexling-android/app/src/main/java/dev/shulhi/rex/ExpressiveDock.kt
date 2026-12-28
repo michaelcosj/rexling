@@ -199,14 +199,14 @@ private val LocalDockedFaceHeight=compositionLocalOf {30.dp}
 }
 
 @Composable internal fun ExpressiveTopActions(showEye: Boolean, showMenu: Boolean,
-    onActivity: () -> Unit, onMenu: () -> Unit, modifier: Modifier=Modifier) {
+    onActivity: () -> Unit, onMenu: () -> Unit, modifier: Modifier=Modifier,onPaneControls: (() -> Unit)?=null) {
     if(!showEye && !showMenu) return
     val colors=MaterialTheme.colorScheme
     Row(modifier,horizontalArrangement=Arrangement.spacedBy(2.dp)) {
         if(showEye) ExpressiveIcon(ChromeIcon.EYE,"Activity",onActivity,Modifier.size(44.dp),
             fill=colors.surfaceContainer,iconSize=22.dp,showDot=true,
             shape=if(showMenu) RoundedCornerShape(22.dp,7.dp,7.dp,22.dp) else CircleShape)
-        if(showMenu) ExpressiveIcon(ChromeIcon.MORE,"Terminal menu",onMenu,Modifier.size(44.dp),
+        if(showMenu) ExpressiveIcon(ChromeIcon.MORE,"Terminal menu",onMenu,Modifier.size(44.dp),onHold=onPaneControls,
             fill=colors.surfaceContainer,iconSize=22.dp,
             shape=if(showEye) RoundedCornerShape(7.dp,22.dp,22.dp,7.dp) else CircleShape)
     }

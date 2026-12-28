@@ -136,6 +136,7 @@ internal fun MultiPaneLayout(
     paneActionsEnabled: Boolean = true,
     closedDockVisible: Boolean = true,topActionsClearance: Dp = 0.dp,
     onPaneToolbarVisible: ((Boolean)->Unit)? = null,
+    paneMenuState: MutableState<String?>? = null,
     otherOwnedBlocks: Set<String> = emptySet(),
     onTakePane: (String,Pair<Int,Int>?)->Unit = client::takePaneControl,
     floatingPanes: List<PanePlacement> = emptyList(), floatingControlsHeight: Dp = 0.dp,
@@ -167,7 +168,7 @@ internal fun MultiPaneLayout(
     // A pane zoomed in Rex covers the whole area; the rest stay in the layout but are not shown or mirrored.
     val zoomedPane=placements.firstOrNull {it.id==zoomed}
     val zoomedFloat=floatingPanes.firstOrNull {it.id==zoomed}
-    var menuFor by remember(session,window) {mutableStateOf<String?>(null)}
+    var menuFor by (paneMenuState ?: remember(session,window) {mutableStateOf<String?>(null)})
     val selectedFloat=floatingPanes.firstOrNull {it.id==menuFor} ?: floatingPanes.firstOrNull {it.id==focused}
     val originalBounds=selectedFloat?.layerBounds
     var draftBounds by remember(session,window,selectedFloat?.layerId,originalBounds,zoomed) {mutableStateOf<PaneBounds?>(null)}

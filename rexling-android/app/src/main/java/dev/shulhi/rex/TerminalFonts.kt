@@ -62,7 +62,7 @@ internal enum class TerminalFontFamily(
 internal data class TerminalTypography(
     val font: File?=null,
     val family: TerminalFontFamily=TerminalFontFamily.JETBRAINS,
-    val weight: TerminalFontWeight=TerminalFontWeight.REGULAR,
+    val weight: TerminalFontWeight=TerminalFontWeight.MEDIUM,
     val lineHeight: Int=100,
 )
 
@@ -132,7 +132,7 @@ class TerminalFonts(private val context: Context,private val compositeFallback: 
         private fun bundledFamily(resources: Resources,ids: List<Int?>): FontFamily {
             val faces=ids.mapIndexedNotNull {index,id->
                 id?.let {
-                    Font.Builder(resources,it).setWeight(style(index).weight).setSlant(style(index).slant).build()
+                    Font.Builder(resources,it).setWeight(styleWeight(index)).setSlant(style(index).slant).build()
                 }
             }
             return FontFamily.Builder(faces.first()).apply {faces.drop(1).forEach {addFont(it)}}.build()
@@ -149,7 +149,9 @@ class TerminalFonts(private val context: Context,private val compositeFallback: 
             }
         }
 
-        private fun style(index: Int)=FontStyle(if(index and 1!=0) 700 else 400,
+        private fun styleWeight(index: Int)=if(index and 1!=0) 700 else 400
+
+        private fun style(index: Int)=FontStyle(styleWeight(index),
             if(index and 2!=0) FontStyle.FONT_SLANT_ITALIC else FontStyle.FONT_SLANT_UPRIGHT)
     }
 

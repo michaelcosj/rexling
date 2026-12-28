@@ -34,9 +34,23 @@ internal data class ActivityCommand(val target: ActivityTarget,val kind: Activit
         }.map {ActivityTarget(source.server,it) to source}}
     }
     LazyColumn(Modifier.fillMaxSize().semantics {customActions=listOf(CustomAccessibilityAction("Refresh activity"){onRefresh();true})},contentPadding=contentPadding) {
-        sources.filter {it.partial || it.error.isNotBlank()}.forEach {source->item {
-            Text(source.server.label+" · "+source.error.ifBlank {"Some activity could not be refreshed."},style=ExpressiveType.detail)
-        }}
+        val affected=sources.filter {it.partial || it.error.isNotBlank()}
+        if(affected.isNotEmpty()) item(key="host-status") {
+            Row(Modifier.fillMaxWidth().padding(bottom=8.dp)
+                .background(colors.surfaceVariant,RoundedCornerShape(20.dp)).padding(start=14.dp,end=6.dp,top=8.dp,bottom=8.dp),
+                verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+                ChromeSymbol(ChromeIcon.UNPLUG,color=colors.onSurfaceVariant)
+                Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(2.dp)) {
+                    affected.groupBy {it.error.ifBlank {"Activity partially refreshed"}}.forEach { (message,hosts)->
+                        val offline=message=="Connection interrupted" && hosts.all {!it.connected}
+                        Text(if(offline) (if(hosts.size==1) "1 host offline" else "${hosts.size} hosts offline") else message,
+                            style=ExpressiveType.selected,color=colors.onSurface)
+                        Text(hosts.joinToString(" · ") {it.server.label},style=ExpressiveType.detail,color=colors.onSurfaceVariant)
+                    }
+                }
+                ChromeButton(ChromeIcon.REFRESH,"Refresh activity",onClick=onRefresh)
+            }
+        }
         if(groups.values.all {it.isEmpty()}) item {
             Text(if(query.isNotEmpty() || statuses.isNotEmpty()) "Nothing matches." else if(sources.any {it.loading}) "Checking activity…" else "No activity to show",
                 Modifier.padding(12.dp),style=ExpressiveType.row)
@@ -60,10 +74,10 @@ internal data class ActivityCommand(val target: ActivityTarget,val kind: Activit
                             FannedPrograms(listOf(record.program),0,bg,group==ActivityFilter.WORKING,selected(target),useProgramColors=true,iconSize=16.dp,tileSize=32.dp)
                             if(unread) ExpressiveUnreadDot("Activity unread dot ${record.key}")
                         }
-                    },enabled=source.connected,options=if(source.connected && unread) listOf(
+                    },enabled=source.connected,disabledAlpha=.76f,options=if(source.connected && unread) listOf(
                         CustomAccessibilityAction("Mark seen"){onSeen(target);true}) else emptyList(),subtitle=if(attention) record.message.takeIf {record.kind=="question" && it.isNotBlank()} ?: "Waiting for you"
                         else record.sessionLabel+" · "+source.server.label) {
-                    if(attention) Text("Reply",Modifier.background(colors.secondaryContainer,CircleShape).padding(horizontal=10.dp,vertical=4.dp),
+                    if(attention && source.connected) Text("Reply",Modifier.background(colors.secondaryContainer,CircleShape).padding(horizontal=10.dp,vertical=4.dp),
                         color=colors.onSecondaryContainer,style=ExpressiveType.detail)
                     if(source.connected && unread)
                         ChromeButton(ChromeIcon.CHECK,"Mark ${record.label} seen") {onSeen(target)}

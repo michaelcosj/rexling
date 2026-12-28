@@ -91,13 +91,13 @@ internal fun reorderRowActions(ids: List<String>,id: String,onMove: ((String,Str
 
 @Composable internal fun WorkspaceMenuRow(title: String,active: Boolean,revealed: Boolean,onReveal: (Boolean)->Unit,
     onOpen: ()->Unit,actions: List<SwitcherRowAction>,icon: @Composable (Color)->Unit,
-    subtitle: String?=null,options: List<CustomAccessibilityAction> = emptyList(),enabled: Boolean=true,trailing: @Composable ()->Unit={}) {
+    subtitle: String?=null,options: List<CustomAccessibilityAction> = emptyList(),enabled: Boolean=true,disabledAlpha: Float=.38f,trailing: @Composable ()->Unit={}) {
     val colors=MaterialTheme.colorScheme
     val bg=if(active) colors.surfaceVariant else colors.surface
     var menu by remember {mutableStateOf(false)}
     Box {
     SwitcherSwipeRow(revealed,onReveal,actions,enabled,shape=RoundedCornerShape(22.dp),actionHeight=44.dp,transparentAtRest=true) {
-        Row(Modifier.fillMaxWidth().height(if(subtitle==null) 52.dp else 60.dp).clip(RoundedCornerShape(22.dp)).background(bg).then(if(enabled) Modifier else Modifier.graphicsLayer {alpha=.38f})
+        Row(Modifier.fillMaxWidth().height(if(subtitle==null) 52.dp else 60.dp).clip(RoundedCornerShape(22.dp)).background(bg).then(if(enabled) Modifier else Modifier.graphicsLayer {alpha=disabledAlpha})
             .combinedClickable(enabled=enabled,role=Role.Button,onClick={if(revealed) onReveal(false) else onOpen()},
                 onLongClick=if(options.isEmpty()) null else ({menu=true}))
             .semantics {selected=active;customActions=options+actions.filter {it.enabled}.map {action->

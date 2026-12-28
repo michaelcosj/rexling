@@ -78,6 +78,46 @@ class ActivitySheetTest {
         ui.onNodeWithText("Review").performClick()
         ui.runOnIdle {assertEquals("pane2",opened?.record?.block)}
     }
+    @Test fun offlineHostsShareOneNoticeAndKeepTheirActivityReadable() {
+        val titles=listOf("Filter operator-generated PDFs | shippdf","Clarify request | shippdf-marketing","csv-report-output-comma","Rexling client | rexling")
+        val sources=listOf("Shipyard","shulhi-x13","shulhi-mbp-rex").mapIndexed {i,label->
+            val host=ServerProfile.create(label,"https://host$i.example","host$i")
+            val entries=listOf(listOf(0,1),listOf(2),listOf(3))[i].map {n->
+                record("done",titles[n],"session","pane$n").copy(sessionLabel=listOf("ShipPDF","Work","Rexling Development")[i])
+            }
+            ActivitySource(host,false,false,"Connection interrupted",false,entries,entries.map {it.key}.toSet())
+        }
+        var refreshed=false
+        ui.setContent { androidx.compose.runtime.CompositionLocalProvider(LocalMaterial3Expressive provides true) {
+            RexTheme(false,ThemeCatalog.defaults[1]) {
+                ExpressiveSessions(emptyList(),sources.map {it.server},"","",SessionTreeActions({},{_,_->}),
+                    remember {SidebarNavigationState()},true,0,emptyMap(),{},{},{},{}) {query,padding,statuses->
+                    ExpressiveActivityList(sources,query,{},{_,_->},onRefresh={refreshed=true},selected={it.record.block=="pane3"},
+                        statuses=statuses,contentPadding=padding)
+                }
+            }
+        }}
+        ui.onNodeWithText("3 hosts offline").assertIsDisplayed()
+        ui.onNodeWithText("Shipyard · shulhi-x13 · shulhi-mbp-rex").assertIsDisplayed()
+        ui.onNodeWithText(titles.last()).assertIsNotEnabled()
+        capture("activity-offline-review.png")
+        ui.onNodeWithContentDescription("Refresh activity").performClick()
+        ui.runOnIdle {assertTrue(refreshed)}
+    }
+    @Test fun terminalOverflowTapAndHoldOpenDifferentControls() {
+        var menus=0
+        var paneControls=0
+        ui.setContent {
+            RexTheme(false,ThemeCatalog.defaults[1]) {
+                ExpressiveTopActions(false,true,{},{menus++},onPaneControls={paneControls++})
+            }
+        }
+        val button=ui.onNodeWithContentDescription("Terminal menu")
+        button.performTouchInput {longClick()}
+        ui.runOnIdle {assertEquals(1,paneControls);assertEquals(0,menus)}
+        button.performClick()
+        ui.runOnIdle {assertEquals(1,menus)}
+    }
     @Test fun expressiveLight()=expressivePanel(false)
     @Test fun expressiveDark()=expressivePanel(true)
     @Test fun activityIsGroupedAndSelectingPreservesServerAndPaneIdentity() {
