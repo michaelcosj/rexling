@@ -1,4 +1,4 @@
-# <img src="rexling-android/app/src/main/res/drawable-nodpi/rexlink_dinosaur.png" alt="Rexling app icon" width="40" height="40" align="absmiddle"> Rexling
+# <img src="docs/images/rexling-logo.png" alt="Rexling blue dinosaur logo" width="48" height="48" align="absmiddle"> Rexling
 
 ## Overview
 
