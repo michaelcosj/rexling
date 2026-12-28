@@ -1360,7 +1360,7 @@ private val settingsSections=SettingsCategory.entries.map {category->
                 onPreview={sidebarDragWidth=it},onCommit={model.changeWideSidebarWidth(it.value.roundToInt())})}) {
             ExpressiveSessions(model.sessionTargets,model.servers,currentSessionKey,activeWindowId,
             sessionTreeActions,sidebarNavigation,if(showPinnedPanel && temporarilyHidden) restoreActivity else model.activityVisible,model.attentionCount,
-            sidebarActivity,hostsLoadingTabs=model.hostsLoadingTabs,onMarkAllSeen=model::markAllActivitySeen,onActivity={sidebarOpen=true;model.showActivity(it)},onClose={sidebarOpen=false;model.showActivity(false)},
+            sidebarActivity,hostsLoadingSessions=model.hostsLoadingSessions,hostsLoadingTabs=model.hostsLoadingTabs,onMarkAllSeen=model::markAllActivitySeen,onActivity={sidebarOpen=true;model.showActivity(it)},onClose={sidebarOpen=false;model.showActivity(false)},
             onMore={sidebarOpen=false;model.showActivity(false);pushDrawer(WorkspaceDrawer.ACTIONS)},
             onHide=if(showPinnedPanel) ({
                 restoreActivity=model.activityVisible
@@ -1370,10 +1370,7 @@ private val settingsSections=SettingsCategory.entries.map {category->
             }) else null,
             onKeyboard=if(hideTiledDock && panelShown && !keyboardShown && composer==null) ::toggleKeyboard else null,
             onCompose=if(canCompose && composer==null) ::openPrompt else null,
-            floatingButton=floatingButton,floatingCount=buttonPanes.size,
-            floatingTitle=buttonPanes.firstOrNull {it.id==currentFloatingId}?.let {pane->
-                (state.programs[pane.id] ?: ProgramIdentity.Loading).paneTitle(pane.label,state.titles[pane.id].orEmpty())
-            },
+            floatingButton=floatingButton,
             footerClearance=sharedKeyHeight,pinned=showPinnedPanel,onTogglePin=if(wideSidebar) ({
                 sidebarOpen=pinnedSidebar
                 model.changeExpressiveSidebarPinned(!pinnedSidebar)

@@ -247,6 +247,31 @@ internal val DockActionHeight = 52.dp
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable private fun DockTabCounter(tabs: Int, working: Boolean) {
+    val colors=MaterialTheme.colorScheme
+    val motionEnabled=android.animation.ValueAnimator.areAnimatorsEnabled()
+    val transition by animateFloatAsState(if(working) 1f else 0f,
+        MaterialTheme.motionScheme.fastEffectsSpec(),label="Tab count outline")
+    val fraction=if(motionEnabled) transition.coerceIn(0f,1f) else if(working) 1f else 0f
+    val ink=colors.secondary
+    Box(Modifier.size(30.dp),contentAlignment=Alignment.Center) {
+        if(fraction<1f) Spacer(Modifier.size((22+4*fraction).dp)
+            .border(1.5.dp,ink.copy(alpha=.72f*(1f-fraction)),RoundedCornerShape((4+9*fraction).dp)))
+        if(fraction>0f) {
+            val ring=Modifier.size(26.dp).graphicsLayer {alpha=fraction}.clearAndSetSemantics {}
+            val stroke=with(androidx.compose.ui.platform.LocalDensity.current) {
+                androidx.compose.ui.graphics.drawscope.Stroke(1.6.dp.toPx(),cap=androidx.compose.ui.graphics.StrokeCap.Round)
+            }
+            if(motionEnabled) CircularWavyProgressIndicator(modifier=ring,color=ink,trackColor=colors.outlineVariant,
+                stroke=stroke,trackStroke=stroke)
+            else CircularWavyProgressIndicator(progress={.28f},modifier=ring,color=ink,trackColor=colors.outlineVariant,
+                stroke=stroke,trackStroke=stroke)
+        }
+        Text(tabs.toString(),color=ink,style=ExpressiveType.count.copy(fontWeight=FontWeight.Medium),maxLines=1)
+    }
+}
+
 @Composable internal fun ExpressiveDock(tabTitle: String, session: String, tabs: Int, menuOpen: Boolean,
     anotherTabWorking: Boolean, onTabs: ()->Unit, onSessions: ()->Unit, onPrevious: (()->Unit)?,
     onKeyboard: ()->Unit, wide: Boolean=false, haze: HazeState?=null, onLatest: (() -> Unit)?=null, onCompose: (() -> Unit)?=null,onRestoreSidebar: (() -> Unit)?=null,floatingButton: (@Composable (Modifier)->Unit)?=null,contextProgram: ProgramIdentity?=null, panes: @Composable ()->Unit) {
@@ -270,15 +295,7 @@ internal val DockActionHeight = 52.dp
                     }.padding(horizontal=if(narrow) 5.dp else 10.dp),
                     verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(if(narrow) 4.dp else 8.dp)) {
                     if(contextProgram!=null) ProgramIcon(contextProgram,Modifier.size(24.dp),colors.onSurface,background=colors.dockFill)
-                    else Box(Modifier.size(30.dp), contentAlignment = Alignment.Center) {
-                        if (anotherTabWorking) {
-                            WorkingTile(Modifier.fillMaxSize(), colors.surfaceContainerHighest)
-                        } else {
-                            Spacer(Modifier.size(24.dp).background(colors.outlineVariant.copy(alpha = .65f), CircleShape))
-                        }
-                        Text(tabs.toString(), color = colors.onSurfaceVariant,
-                            style = ExpressiveType.count.copy(fontWeight = FontWeight.Medium), maxLines = 1)
-                    }
+                    else DockTabCounter(tabs,anotherTabWorking)
                     Column(verticalArrangement = Arrangement.Center) {
                         Text(tabTitle, color = colors.onSurface, style = ExpressiveType.group,
                             maxLines = 1, overflow = TextOverflow.Ellipsis)

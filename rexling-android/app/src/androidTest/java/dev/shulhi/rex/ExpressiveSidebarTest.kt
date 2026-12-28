@@ -7,7 +7,10 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -57,6 +60,33 @@ class ExpressiveSidebarTest {
         ui.mainClock.autoAdvance=true
         ui.runOnIdle {loading.value=false}
         ui.onNodeWithContentDescription("Loading tabs for Build server",useUnmergedTree=true).assertDoesNotExist()
+    }
+
+    @Test fun sessionLoadingReplacesOnlyPendingHosts() {
+        val local=ServerProfile.create("Workstation","https://work.example","work")
+        val remote=ServerProfile.create("Build server","https://build.example","build")
+        val session=SessionTarget(local,SessionItem("dev","Development"),tabItems=listOf(SessionTab("editor","Editor","editor")))
+        var pending by androidx.compose.runtime.mutableStateOf(setOf(local.id,remote.id))
+        ui.setContent {
+            RexTheme(false,ThemeCatalog.defaults[1]) {
+                ExpressiveSessions(if(local.id in pending) emptyList() else listOf(session),listOf(local,remote),"","",SessionTreeActions({},{_,_->}),
+                    androidx.compose.runtime.remember {SidebarNavigationState()},false,0,emptyMap(),{},{},{},{},
+                    hostsLoadingSessions=pending)
+            }
+        }
+        ui.onNodeWithContentDescription("Loading sessions").assertIsDisplayed()
+        ui.onNodeWithText(local.label).assertDoesNotExist()
+        captureExpressiveScreen("sessions-all-loading")
+        ui.runOnIdle {pending=setOf(remote.id)}
+        ui.onNodeWithText(local.label).assertIsDisplayed()
+        val pendingHost=ui.onNodeWithContentDescription("Loading sessions for Build server").assertIsDisplayed()
+        assertEquals(ui.onRoot().getUnclippedBoundsInRoot().let {(it.left+it.right).value/2},
+            pendingHost.getUnclippedBoundsInRoot().let {(it.left+it.right).value/2},.5f)
+        ui.onNodeWithText("Editor").assertIsDisplayed()
+        captureExpressiveScreen("sessions-partial")
+        ui.runOnIdle {pending=emptySet()}
+        ui.onNodeWithText(remote.label).assertIsDisplayed()
+        ui.onNodeWithContentDescription("Loading sessions for Build server").assertDoesNotExist()
     }
 
     private fun checkRows(dark: Boolean) {
@@ -218,37 +248,60 @@ class ExpressiveSidebarTest {
         ui.onNodeWithContentDescription("Unpin sidebar").performClick()
         ui.onNodeWithContentDescription("Back").assertIsDisplayed()
     }
-    @Test fun pinnedFooterOverflowFollowsWidthAndActivity() {
+    @Test fun pinnedFloatingPanePickerKeepsItsWidth() {
         var width by androidx.compose.runtime.mutableStateOf(250.dp)
         var activity by androidx.compose.runtime.mutableStateOf(false)
         var chosen=""
+        var active by androidx.compose.runtime.mutableStateOf<String?>(null)
+        val panes=listOf(BlockItem("logs","Build logs"),BlockItem("shell","Build shell"))
+        val host=ServerProfile.create("Workstation","https://work.example","work")
+        val session=SessionTarget(host,SessionItem("dev","Development"),
+            tabItems=listOf(SessionTab("editor","Editor","editor"),SessionTab("shell","Shell","shell")))
         ui.setContent {
-            androidx.compose.foundation.layout.Box(Modifier.width(width)) {
-                ExpressiveSessions(emptyList(),emptyList(),"","",SessionTreeActions({},{_,_->}),
-                    androidx.compose.runtime.remember {SidebarNavigationState()},activity,0,emptyMap(),{activity=it},{},{},{chosen="new"},
-                    pinned=true,onTogglePin={},onHide={},onKeyboard={},onMarkAllSeen={chosen="seen"},floatingCount=2,
-                    floatingButton={modifier->androidx.compose.material3.TextButton({chosen="pane"},modifier) {androidx.compose.material3.Text("Inline panes")}})
+            RexTheme(false,ThemeCatalog.defaults[1]) {
+                androidx.compose.foundation.layout.Box(Modifier.width(width).height(400.dp).testTag("Pinned sidebar")) {
+                    ExpressiveSessions(listOf(session),listOf(host),session.key,"editor",SessionTreeActions({},{_,_->}),
+                        androidx.compose.runtime.remember {SidebarNavigationState()},activity,0,emptyMap(),{activity=it},{},{},{chosen="new"},
+                        pinned=true,onTogglePin={},onHide={},onKeyboard={},onMarkAllSeen={chosen="seen"},
+                        floatingButton={modifier->ExpressiveFloatingPaneButton(panes,active,emptyMap(),emptyMap(),emptyMap(),emptyMap(),
+                            true,{active=if(it==active) null else it},{},modifier)})
+                }
             }
         }
-        val more=ui.onNodeWithContentDescription("More sidebar actions")
-        more.performClick()
-        ui.onNodeWithContentDescription("Hide sidebar").assertDoesNotExist()
-        ui.onNodeWithText("Inline panes").performClick()
-        ui.runOnIdle {assertEquals("pane",chosen)}
-        ui.onNodeWithContentDescription("Close sidebar actions").performClick()
-        ui.onNodeWithContentDescription("Hide sidebar").assertIsDisplayed()
-        more.performClick()
-        androidx.test.espresso.Espresso.pressBack()
-        more.assertIsDisplayed().performClick()
-        ui.onNodeWithContentDescription("New session").performClick()
-        ui.runOnIdle {assertEquals("new",chosen)}
-        ui.onNodeWithContentDescription("Activity").performClick()
-        more.performClick()
-        ui.onNodeWithContentDescription("Mark all seen").performClick()
-        ui.runOnIdle {assertEquals("seen",chosen);width=360.dp}
-        more.assertDoesNotExist()
-        ui.onNodeWithText("Inline panes").assertIsDisplayed()
-        ui.onNodeWithContentDescription("Mark all seen").assertIsDisplayed()
+        fun capture(state: String) {
+            val dir=androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext.cacheDir
+            java.io.File(dir,"pinned-floating-$state.png").outputStream().use {
+                ui.onNodeWithTag("Pinned sidebar").captureToImage().asAndroidBitmap().compress(android.graphics.Bitmap.CompressFormat.PNG,100,it)
+            }
+        }
+        val hide=ui.onNodeWithContentDescription("Hide sidebar")
+        for(testWidth in listOf(224.dp,360.dp)) {
+            ui.runOnIdle {width=testWidth; activity=false}
+            val button=ui.onNodeWithContentDescription("Floating panes")
+            hide.assertIsDisplayed()
+            val collapsedWidth=button.getUnclippedBoundsInRoot().width
+            assertEquals((testWidth-8.dp).value,collapsedWidth.value,.6f)
+            if(testWidth==224.dp) capture("minimized")
+            button.performClick()
+            button.assertDoesNotExist()
+            if(testWidth==224.dp) capture("expanded")
+            ui.onNodeWithText("Build logs").performClick()
+            ui.onNode(hasText("Build logs") and isSelected()).assertIsDisplayed()
+            if(testWidth==224.dp) capture("active")
+            ui.onNodeWithText("Build shell").performClick()
+            ui.onNode(hasText("Build shell") and isSelected()).assertIsDisplayed()
+            if(testWidth==224.dp) capture("active-bottom")
+            ui.onNode(hasText("Build shell") and isSelected()).performClick()
+            button.assertIsDisplayed()
+            assertEquals(collapsedWidth,button.getUnclippedBoundsInRoot().width)
+            hide.assertIsDisplayed()
+            ui.onNodeWithContentDescription("Sessions").performClick()
+            ui.onNodeWithContentDescription("New session").performClick()
+            ui.runOnIdle {assertEquals("new",chosen)}
+            ui.onNodeWithContentDescription("Activity").performClick()
+            ui.onNodeWithContentDescription("Mark all seen").performClick()
+            ui.runOnIdle {assertEquals("seen",chosen)}
+        }
     }
 
     @Test fun sidebarHeaderStacksOnlyWhenTheTitleAndGroupCannotFit() {

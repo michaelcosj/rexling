@@ -520,6 +520,8 @@ class RexModel @JvmOverloads constructor(application: Application, preferenceNam
         private set
     var serverStatuses by mutableStateOf<Map<String,ServerStatus>>(emptyMap())
         private set
+    internal var hostsLoadingSessions by mutableStateOf(emptySet<String>())
+        private set
     internal var hostsLoadingTabs by mutableStateOf(emptySet<String>())
         private set
     internal var sessionTargets by mutableStateOf<List<SessionTarget>>(emptyList())
@@ -690,6 +692,7 @@ class RexModel @JvmOverloads constructor(application: Application, preferenceNam
     }
     private fun updateSessionTargets() {
         val states=connections.mapValues {it.value.state.value}
+        hostsLoadingSessions=states.filterValues {it.phase=="connecting" || it.phase=="reconnecting"}.keys
         hostsLoadingTabs=states.filterValues {it.connected && it.sessionTabsLoading}.keys
         val next=SessionCatalog.collect(servers,states)
         if(next!=sessionTargets) sessionTargets=next

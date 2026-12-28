@@ -30,12 +30,6 @@ import androidx.compose.ui.semantics.*
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Constraints
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.togetherWith
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -59,11 +53,11 @@ private val SidebarGroupMiddle=RoundedCornerShape(7.dp)
 private val SidebarGroupEnd=RoundedCornerShape(7.dp,22.dp,22.dp,7.dp)
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable private fun HostLoadingWave(host: String) {
+@Composable private fun HostLoadingWave(description: String) {
     val stroke=with(LocalDensity.current) {Stroke(width=2.dp.toPx(),cap=StrokeCap.Round)}
     Box(Modifier.size(48.dp,12.dp),contentAlignment=Alignment.Center) {
         LinearWavyProgressIndicator(
-            modifier=Modifier.fillMaxWidth().height(5.dp).semantics {contentDescription="Loading tabs for $host"},
+            modifier=Modifier.fillMaxWidth().height(5.dp).semantics {contentDescription=description},
             color=MaterialTheme.colorScheme.primary,
             trackColor=MaterialTheme.colorScheme.primary.copy(alpha=.16f),
             stroke=stroke,trackStroke=stroke,gapSize=2.dp,wavelength=16.dp
@@ -76,7 +70,7 @@ private val SidebarGroupEnd=RoundedCornerShape(7.dp,22.dp,22.dp,7.dp)
     working: Map<ServerProfile,Map<Pair<String,String>,SidebarTabActivity>>,onActivity: (Boolean)->Unit,
     onClose: ()->Unit,onMore: ()->Unit,onNew: (ServerProfile?)->Unit,onMarkAllSeen: ()->Unit={},pinned: Boolean=false,onTogglePin: (() -> Unit)?=null,
     footerClearance: androidx.compose.ui.unit.Dp=0.dp,onHide: (() -> Unit)?=null,onKeyboard: (() -> Unit)?=null,onCompose: (() -> Unit)?=null,floatingButton: (@Composable (Modifier)->Unit)?=null,hostsLoadingTabs: Set<String> = emptySet(),
-    floatingCount: Int=0,floatingTitle: String?=null,activityList: @Composable (String,PaddingValues,Set<ActivityFilter>)->Unit={_,_,_->}) {
+    hostsLoadingSessions: Set<String> = emptySet(),activityList: @Composable (String,PaddingValues,Set<ActivityFilter>)->Unit={_,_,_->}) {
     val colors=MaterialTheme.colorScheme
     var pickingHost by remember(activity) {mutableStateOf(false)}
     var filtering by remember {mutableStateOf(false)}
@@ -206,7 +200,11 @@ private val SidebarGroupEnd=RoundedCornerShape(7.dp,22.dp,22.dp,7.dp)
                         .filter {selectedHosts.isEmpty() || it.server.id in filters.expressiveHosts}
                     LazyColumn(Modifier.fillMaxSize(),contentPadding=listPadding) {
                         if(groups.isEmpty()) item { Text("Nothing matches.",Modifier.padding(12.dp),color=colors.onSurfaceVariant,style=ExpressiveType.row) }
-                        for(group in groups) {
+                        val allLoading=groups.isNotEmpty() && groups.all {it.sessions.isEmpty() && it.server.id in hostsLoadingSessions}
+                        if(allLoading) item(key="sessions-loading") {
+                            Row(Modifier.fillMaxWidth().height(48.dp),horizontalArrangement=Arrangement.Center,
+                                verticalAlignment=Alignment.CenterVertically) { HostLoadingWave("Loading sessions") }
+                        } else for(group in groups) {
                             item(key="host:${group.server.id}") {
                                 var menu by remember { mutableStateOf(false) }
                                 val create = actions.newSession
@@ -216,11 +214,17 @@ private val SidebarGroupEnd=RoundedCornerShape(7.dp,22.dp,22.dp,7.dp)
                                         onLongClickLabel = "Host actions", onLongClick = { menu = true })
                                     Row(Modifier.fillMaxWidth().then(openMenu).padding(start=8.dp,end=8.dp,top=7.dp),
                                         verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                                        ServerGlyph(group.server.icon,Modifier.size(15.dp),colors.secondary)
-                                        Text(group.server.label,Modifier.weight(1f,fill=false),color=colors.secondary,
-                                            style=ExpressiveType.detail.copy(fontSize=12.sp,lineHeight=16.sp),
-                                            maxLines=1,overflow=TextOverflow.Ellipsis)
-                                        if(group.server.id in hostsLoadingTabs) HostLoadingWave(group.server.label)
+                                        if(group.sessions.isEmpty() && group.server.id in hostsLoadingSessions) {
+                                            Box(Modifier.fillMaxWidth(),contentAlignment=Alignment.Center) {
+                                                HostLoadingWave("Loading sessions for ${group.server.label}")
+                                            }
+                                        } else {
+                                            ServerGlyph(group.server.icon,Modifier.size(15.dp),colors.secondary)
+                                            Text(group.server.label,Modifier.weight(1f,fill=false),color=colors.secondary,
+                                                style=ExpressiveType.detail.copy(fontSize=12.sp,lineHeight=16.sp),
+                                                maxLines=1,overflow=TextOverflow.Ellipsis)
+                                            if(group.server.id in hostsLoadingTabs) HostLoadingWave("Loading tabs for ${group.server.label}")
+                                        }
                                     }
                                     if (menu && create != null) RowOptions(true, { menu = false }, listOf(
                                         CustomAccessibilityAction("New session") { create(group.server); true }
@@ -280,18 +284,10 @@ private val SidebarGroupEnd=RoundedCornerShape(7.dp,22.dp,22.dp,7.dp)
                 val inset=if(pinned) 4.dp else 12.dp
                 val groupSpace=if(pinned) 12.dp else 4.dp
                 val fiveButtons=46.dp*5+gap*3+inset*2+groupSpace
-                val floatWidth=if(floatingTitle==null) 46.dp else {
-                    val text=androidx.compose.ui.text.rememberTextMeasurer().measure(floatingTitle,style=ExpressiveType.detail,maxLines=1)
-                    val labelWidth=with(LocalDensity.current) {text.size.width.toDp()}
-                    (36.dp*floatingCount+2.dp*(floatingCount-1)+16.dp+labelWidth).coerceIn(46.dp,184.dp)
-                }
-                val overflow=pinnedControls && floatingCount>0 && maxWidth<fiveButtons+floatWidth+gap
                 val compact=pinnedControls && maxWidth<fiveButtons
                 val footerGap=if(compact) 2.dp else gap
                 val separation=if(compact) 6.dp else groupSpace
                 val buttonSize=if(compact) Modifier.size((maxWidth-inset*2-separation-footerGap*3)/5,44.dp) else SidebarButtonSize
-                var expanded by remember(overflow,activity) {mutableStateOf(false)}
-                BackHandler(enabled=expanded && !pickingHost) {expanded=false}
                 val navigationButtons: @Composable ()->Unit = {
                     if(onHide!=null) ExpressiveIcon(ChromeIcon.SIDEBAR,"Hide sidebar",onHide,buttonSize,fill=colors.surfaceVariant,shape=SidebarGroupStart)
                     Row(Modifier.selectableGroup(), horizontalArrangement=Arrangement.spacedBy(footerGap)) {
@@ -314,43 +310,36 @@ private val SidebarGroupEnd=RoundedCornerShape(7.dp,22.dp,22.dp,7.dp)
                         }
                     }
                 }
-                val sessionActions: @Composable (Boolean)->Unit = {showExtra->
-                    if(onKeyboard!=null && showExtra) {
-                        val floatLimit=if(overflow) (maxWidth-inset*2-46.dp*3-footerGap*3).coerceIn(46.dp,184.dp) else 184.dp
-                        floatingButton?.invoke(Modifier.height(44.dp).widthIn(min=46.dp,max=floatLimit))
-                    }
+                val sessionActions: @Composable ()->Unit = {
                     if(onKeyboard!=null) ExpressiveIcon(ChromeIcon.KEYBOARD,"Show keyboard",onKeyboard,buttonSize
-                        .then(if(onCompose!=null) Modifier.upwardFlick("sidebar keyboard","Compose",onCompose) else Modifier),fill=colors.surfaceVariant,shape=if(floatingButton!=null && showExtra) SidebarGroupMiddle else SidebarGroupStart)
-                    if(showExtra) {
-                        val density = LocalDensity.current
-                        val topInset = WindowInsets.safeDrawing.getTop(density)
-                        var spaceAbove by remember { mutableStateOf(0.dp) }
-                        Box(Modifier.onGloballyPositioned {
-                            spaceAbove = with(density) { (it.boundsInWindow().top - topInset).toDp() }
-                        }) {
-                            val primaryLabel=if(activity) "Mark all seen" else "New session"
-                            val primaryAction={
-                                if(activity) {expanded=false;onMarkAllSeen()}
-                                else if(host!=null || hosts.size<=1) {expanded=false;onNew(host ?: hosts.singleOrNull())} else pickingHost=true
-                            }
-                            DockPrimaryAction(if(activity) ChromeIcon.DOUBLE_CHECK else if(pickingHost) ChromeIcon.CLOSE else ChromeIcon.NEW_SESSION,
-                                primaryLabel,primaryAction,modifier=buttonSize,iconSize=22.dp,joined=onKeyboard!=null,
-                                shapeOverride=if(overflow) SidebarGroupMiddle else null)
-                            if (pickingHost) {
-                                Popup(AboveTriggerEnd, onDismissRequest = { pickingHost = false },
-                                    properties = PopupProperties(focusable = true)) {
-                                    Surface(Modifier.padding(bottom = 2.dp).width(196.dp),
-                                        shape = RoundedCornerShape(22.dp), color = colors.surface,
-                                        border = BorderStroke(1.dp, colors.outlineVariant), shadowElevation = 3.dp) {
-                                        Column(Modifier.heightIn(max = (spaceAbove - 2.dp).coerceAtLeast(0.dp))
-                                            .verticalScroll(rememberScrollState()).padding(vertical = 8.dp)) {
-                                            Text("New session on", Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                                                color = colors.onSurfaceVariant, style = ExpressiveType.detail)
-                                            hosts.forEach { server ->
-                                                DropdownMenuItem(text = { Text(server.label, style = ExpressiveType.row) },
-                                                    leadingIcon = { ServerGlyph(server.icon, Modifier.size(20.dp), colors.onSurfaceVariant) },
-                                                    onClick = { pickingHost = false; expanded=false; onNew(server) })
-                                            }
+                        .then(if(onCompose!=null) Modifier.upwardFlick("sidebar keyboard","Compose",onCompose) else Modifier),fill=colors.surfaceVariant,shape=SidebarGroupStart)
+                    val density = LocalDensity.current
+                    val topInset = WindowInsets.safeDrawing.getTop(density)
+                    var spaceAbove by remember { mutableStateOf(0.dp) }
+                    Box(Modifier.onGloballyPositioned {
+                        spaceAbove = with(density) { (it.boundsInWindow().top - topInset).toDp() }
+                    }) {
+                        val primaryLabel=if(activity) "Mark all seen" else "New session"
+                        val primaryAction={
+                            if(activity) {onMarkAllSeen()}
+                            else if(host!=null || hosts.size<=1) {onNew(host ?: hosts.singleOrNull())} else pickingHost=true
+                        }
+                        DockPrimaryAction(if(activity) ChromeIcon.DOUBLE_CHECK else if(pickingHost) ChromeIcon.CLOSE else ChromeIcon.NEW_SESSION,
+                            primaryLabel,primaryAction,modifier=buttonSize,iconSize=22.dp,joined=onKeyboard!=null)
+                        if (pickingHost) {
+                            Popup(AboveTriggerEnd, onDismissRequest = { pickingHost = false },
+                                properties = PopupProperties(focusable = true)) {
+                                Surface(Modifier.padding(bottom = 2.dp).width(196.dp),
+                                    shape = RoundedCornerShape(22.dp), color = colors.surface,
+                                    border = BorderStroke(1.dp, colors.outlineVariant), shadowElevation = 3.dp) {
+                                    Column(Modifier.heightIn(max = (spaceAbove - 2.dp).coerceAtLeast(0.dp))
+                                        .verticalScroll(rememberScrollState()).padding(vertical = 8.dp)) {
+                                        Text("New session on", Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                                            color = colors.onSurfaceVariant, style = ExpressiveType.detail)
+                                        hosts.forEach { server ->
+                                            DropdownMenuItem(text = { Text(server.label, style = ExpressiveType.row) },
+                                                leadingIcon = { ServerGlyph(server.icon, Modifier.size(20.dp), colors.onSurfaceVariant) },
+                                                onClick = { pickingHost = false; onNew(server) })
                                         }
                                     }
                                 }
@@ -358,27 +347,16 @@ private val SidebarGroupEnd=RoundedCornerShape(7.dp,22.dp,22.dp,7.dp)
                         }
                     }
                 }
-                val spatial=MaterialTheme.motionScheme.fastSpatialSpec<androidx.compose.ui.unit.IntOffset>()
-                val fade=MaterialTheme.motionScheme.fastEffectsSpec<Float>()
-                Row(Modifier.fillMaxWidth().padding(horizontal=inset),verticalAlignment=Alignment.CenterVertically) {
-                    AnimatedContent(expanded,modifier=Modifier.weight(1f),transitionSpec={
-                        val direction=if(targetState) 1 else -1
-                        (slideInHorizontally(spatial) {direction*it/4}+fadeIn(fade)) togetherWith
-                            (slideOutHorizontally(spatial) {-direction*it/4}+fadeOut(fade))
-                    },label="Sidebar footer actions") {open->
-                        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
-                            if(!open) Row(horizontalArrangement=Arrangement.spacedBy(footerGap)) {navigationButtons()}
-                            Spacer(Modifier.weight(1f))
-                            Row(Modifier.padding(start=if(open) 0.dp else separation),horizontalArrangement=Arrangement.spacedBy(footerGap)) {
-                                sessionActions(open || !overflow)
-                            }
+                Column(Modifier.fillMaxWidth().padding(horizontal=inset),verticalArrangement=Arrangement.spacedBy(footerGap)) {
+                    if(pinnedControls && floatingButton!=null) {
+                        CompositionLocalProvider(LocalSidebarFloatingPanes provides true) {
+                            floatingButton(Modifier.fillMaxWidth())
                         }
                     }
-                    if(overflow) {
-                        Spacer(Modifier.width(footerGap))
-                        ExpressiveIcon(if(expanded) ChromeIcon.CLOSE else ChromeIcon.MORE,
-                            if(expanded) "Close sidebar actions" else "More sidebar actions",{expanded=!expanded},
-                            buttonSize,fill=colors.surfaceVariant,shape=SidebarGroupEnd)
+                    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+                        Row(horizontalArrangement=Arrangement.spacedBy(footerGap)) {navigationButtons()}
+                        Spacer(Modifier.weight(1f))
+                        Row(Modifier.padding(start=separation),horizontalArrangement=Arrangement.spacedBy(footerGap)) {sessionActions()}
                     }
                 }
             }

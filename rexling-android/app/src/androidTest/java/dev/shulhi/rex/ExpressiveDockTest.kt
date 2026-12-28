@@ -345,6 +345,13 @@ class ExpressiveDockTest {
             org.junit.Assert.assertNotEquals(first, pixels())
         else assertEquals(first, pixels())
         assertEquals(initialBounds, number.fetchSemanticsNode().boundsInRoot)
+        val context=androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext
+        java.io.File(context.cacheDir,"dock-working-tab-count.png").outputStream().use {
+            tabs.captureToImage().asAndroidBitmap().compress(android.graphics.Bitmap.CompressFormat.PNG,100,it)
+        }
+        ui.runOnIdle {working=false}
+        ui.mainClock.advanceTimeBy(1000)
+        assertEquals(idle,pixels())
     }
 
     @Test fun miniDockSamplesTheTerminalBackdrop() = checkHaze(false,mini=true)
