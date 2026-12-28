@@ -28,10 +28,24 @@ internal data class ActivityCommand(val target: ActivityTarget,val kind: Activit
     statuses: Set<ActivityFilter>,contentPadding: PaddingValues=PaddingValues(horizontal=12.dp,vertical=8.dp)) {
     val colors=MaterialTheme.colorScheme
     var revealed by remember {mutableStateOf<ActivityTarget?>(null)}
-    val groups=ActivityFilter.entries.filter { it!=ActivityFilter.ALL && (statuses.isEmpty() || it in statuses) }.associateWith {group->
-        sources.flatMap {source->ActivityCatalog.records(source,group).filter {record->
-            listOf(record.label,record.sessionLabel,source.server.label,record.message).any {it.contains(query,true)}
-        }.map {ActivityTarget(source.server,it) to source}}
+    val catalog = remember(sources) {
+        ActivityFilter.entries.filter { it != ActivityFilter.ALL }.associateWith { group ->
+            sources.flatMap { source ->
+                ActivityCatalog.records(source, group).map { ActivityTarget(source.server, it) to source }
+            }
+        }
+    }
+    val groups = remember(catalog, query, statuses) {
+        val selectedGroups = if (statuses.isEmpty()) catalog else catalog.filterKeys { it in statuses }
+        if (query.isEmpty()) selectedGroups else selectedGroups.mapValues { (_, rows) ->
+            rows.filter { (target, _) ->
+                val record = target.record
+                target.server.label.contains(query, ignoreCase = true) ||
+                    record.sessionLabel.contains(query, ignoreCase = true) ||
+                    record.label.contains(query, ignoreCase = true) ||
+                    record.message.contains(query, ignoreCase = true)
+            }
+        }
     }
     LazyColumn(Modifier.fillMaxSize().semantics {customActions=listOf(CustomAccessibilityAction("Refresh activity"){onRefresh();true})},contentPadding=contentPadding) {
         val affected=sources.filter {it.partial || it.error.isNotBlank()}

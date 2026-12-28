@@ -76,6 +76,31 @@ class ActivitySheetTest {
         ui.onNodeWithText("Review").performClick()
         ui.runOnIdle {assertEquals("pane2",opened?.record?.block)}
     }
+    @Test fun searchAndStatusFiltersFollowUpdatedHostActivity() {
+        val host = ServerProfile.create("Linux", "https://linux.example", "host")
+        val task = record("working", "Building", "s1", "pane")
+        var source by mutableStateOf(ActivitySource(host, true, false, "", false, listOf(task)))
+        var query by mutableStateOf("LINUX")
+        var statuses by mutableStateOf(setOf(ActivityFilter.WORKING))
+        ui.setContent {
+            RexTheme(false, ThemeCatalog.defaults[1]) {
+                ExpressiveActivityList(listOf(source), query, {}, { _, _ -> }, statuses = statuses)
+            }
+        }
+        ui.onNodeWithText("Building").assertIsDisplayed()
+        ui.runOnIdle { query = "approval" }
+        ui.onNodeWithText("Nothing matches.").assertIsDisplayed()
+        ui.runOnIdle {
+            source = source.copy(items = listOf(task.copy(state = ActivityState.BLOCKED, message = "Approval requested")))
+        }
+        ui.onNodeWithText("Nothing matches.").assertIsDisplayed()
+        ui.runOnIdle { statuses = setOf(ActivityFilter.ATTENTION) }
+        ui.onNodeWithText("Building").assertIsDisplayed()
+        ui.onNodeWithContentDescription("Mark Building seen").assertIsDisplayed()
+        ui.runOnIdle { source = source.copy(seen = setOf(task.key)) }
+        ui.onNodeWithContentDescription("Mark Building seen").assertDoesNotExist()
+    }
+
     @Test fun offlineHostsShareOneNoticeAndKeepTheirActivityReadable() {
         val titles=listOf("Filter operator-generated PDFs | shippdf","Clarify request | shippdf-marketing","csv-report-output-comma","Rexling client | rexling")
         val sources=listOf("Shipyard","shulhi-x13","shulhi-mbp-rex").mapIndexed {i,label->
