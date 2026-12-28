@@ -358,6 +358,13 @@ class RexModel @JvmOverloads constructor(application: Application, preferenceNam
     }
     var appearance by mutableStateOf(runCatching {Appearance.valueOf(preferences.getString("appearance","LIGHT")!!)}.getOrDefault(Appearance.LIGHT))
         private set
+    internal var followRexFocus by mutableStateOf(preferences.getBoolean(FOLLOW_REX_FOCUS,false))
+        private set
+    internal fun changeFollowRexFocus(value: Boolean) {
+        followRexFocus=value
+        preferences.edit {putBoolean(FOLLOW_REX_FOCUS,value)}
+        connections.values.forEach {it.setFollowRexFocus(value)}
+    }
     internal var minimizeFloatingPanes by mutableStateOf(preferences.minimizeFloatingPanes())
         private set
     internal fun changeMinimizeFloatingPanes(value: Boolean) {

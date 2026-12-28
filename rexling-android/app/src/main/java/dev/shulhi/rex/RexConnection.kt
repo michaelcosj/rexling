@@ -18,6 +18,8 @@ import androidx.core.content.edit
 
 private val focusDependentCommands=setOf("input","paste","click","wheel","scroll","scroll_prompt","resize","take")
 
+internal const val FOLLOW_REX_FOCUS="follow_rex_focus"
+
 internal class RexConnection(private val application: Application, private val scope: CoroutineScope, val savedEndpoint: String, private val preferences: SharedPreferences = application.getSharedPreferences("rex",0)) {
     var lastSessionId by mutableStateOf(preferences.getString("last_session:$savedEndpoint","").orEmpty())
         private set
@@ -275,6 +277,7 @@ internal class RexConnection(private val application: Application, private val s
         try {
             handle = NativeBridge.create()
             check(handle != 0L) { "Could not start native terminal" }
+            setFollowRexFocus(preferences.getBoolean(FOLLOW_REX_FOCUS,false))
             command("activity_seen","items" to seen)
             pollJob = scope.launch(Dispatchers.IO) {
                 val decoder=TerminalUpdates()
@@ -658,6 +661,9 @@ internal class RexConnection(private val application: Application, private val s
         }
     }
     fun keyboardShown() {keyboardRequest=""}
+    /** Rex focus moved by another client doesn't switch panes while the user types. */
+    fun setFollowRexFocus(enabled: Boolean) {command("follow_rex_focus","enabled" to enabled)}
+    fun typing(typing: Boolean) {command("typing","typing" to typing)}
     fun click(col: Int,row: Int,cw: Int,ch: Int) {
         flushImeComposition()
         val current=state.value

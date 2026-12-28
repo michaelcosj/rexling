@@ -147,7 +147,8 @@ internal data class SwipeMap(val layout: List<PanePlacement>, val pane: String,v
                         if(unreadPanes.isNotEmpty()) append(", unread activity")
                     }
                 },contentAlignment=Alignment.Center) {
-                PanePositionIndicator(if(origin>=0) origin else index,blocks.size,offset={swipeMap?.offset?.invoke() ?: 0f})
+                PanePositionIndicator(if(origin>=0) origin else index,blocks.size,offset={swipeMap?.offset?.invoke() ?: 0f},
+                    animatedPosition=if(origin<0) position else null)
                 if(unreadPanes.isNotEmpty()) ExpressiveUnreadDot("Pane indicator unread dot")
             }
         } else Row(Modifier.horizontalScroll(scroll).then(

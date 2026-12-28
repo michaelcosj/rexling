@@ -41,6 +41,12 @@ class ModelsTest {
         assertEquals(0L,TerminalScroll().available)
         assertEquals("\u001b[5~",TerminalInput.key("pageup"))
     }
+    @Test fun parsesAPaneShownForSomeoneElsesFocusMove() {
+        assertTrue(AppState.parse("""{"followed":true}""").followed)
+        assertTrue(AppState.parse("""{"focusMoved":true}""").focusMoved)
+        val state=AppState.parse("{}")
+        assertFalse(state.followed || state.focusMoved)
+    }
     @Test fun disconnectedStateAllowsMissingOptionalCollections() {
         val state = AppState.parse("""{"revision":1,"phase":"disconnected"}""")
         assertFalse(state.connected)
