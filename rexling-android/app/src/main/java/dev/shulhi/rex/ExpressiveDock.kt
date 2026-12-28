@@ -130,13 +130,18 @@ private val LocalDockedFaceHeight=compositionLocalOf {30.dp}
         } else highlight.value
     }
     if(swipeMap!=null && swipeMap.layout.isNotEmpty()) {
-        // Leave room for the curved end of the pill, including in a single indicator slot.
-        val mapHeight=(slotHeight-5.dp).coerceAtLeast(0.dp)
-        val mapFrame=if(docked) Modifier.padding(start=4.dp,end=9.dp,top=2.5.dp,bottom=2.5.dp)
-            .heightIn(max=mapHeight).widthIn(max=mapHeight*4/3).aspectRatio(4f/3f)
-            else Modifier.padding(start=4.dp).size(slotWidth*blocks.size,slotHeight).padding(end=9.dp,top=3.dp,bottom=3.dp)
-        Box(mapFrame,contentAlignment=Alignment.Center) {
-            PanePositionMap(swipeMap.layout,swipeMap.pane,(if(docked) Modifier.fillMaxSize() else Modifier.size(58.dp,36.dp)).semantics {
+        // The parent already supplies 3.dp. Place the visible edge 6.dp past the tangent.
+        val endRadius=when {
+            docked && LocalDockedTabGroup.current -> dockJoinRadius
+            docked -> (slotHeight+6.dp)/2
+            miniDock -> 17.dp
+            else -> 26.dp
+        }
+        val endInset=endRadius-3.dp-6.dp
+        val mapHeight=if(docked) (slotHeight-5.dp).coerceAtLeast(0.dp) else minOf(36.dp,slotHeight-6.dp)
+        val mapWidth=if(docked) mapHeight*4/3 else minOf(mapHeight*4/3,(slotWidth*blocks.size-9.dp).coerceAtLeast(0.dp))
+        Box(Modifier.padding(start=4.dp,end=endInset.coerceAtLeast(0.dp)).offset(x=(-endInset).coerceAtLeast(0.dp)).height(slotHeight),contentAlignment=Alignment.CenterEnd) {
+            PanePositionMap(swipeMap.layout,swipeMap.pane,Modifier.widthIn(max=mapWidth).aspectRatio(4f/3f).semantics {
                 contentDescription="Pane switch layout"
                 stateDescription=swipeMap.pane
             }, highContrast=colors.surface.luminance()<.45f, swipe=swipeMap)
@@ -285,7 +290,7 @@ internal val DockActionHeight = 52.dp
             val narrow = maxWidth < 260.dp
             val paneLimit=(maxWidth-96.dp).coerceAtLeast(0.dp)
             Row(Modifier.fillMaxSize(),verticalAlignment=Alignment.CenterVertically) {
-                Row(Modifier.weight(1f).height(44.dp).clip(CircleShape)
+                Row(Modifier.weight(1f).fillMaxHeight().clip(CircleShape)
                     .background(if(menuOpen) colors.dockHighlight else Color.Transparent)
                     .then(if(onPrevious!=null) Modifier.upwardFlick("tabs","Previous tab",onPrevious) else Modifier)
                     .combinedClickable(role=Role.Button,onLongClickLabel="Sessions",onLongClick=onSessions,onClick=onTabs)

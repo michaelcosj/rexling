@@ -138,7 +138,7 @@ class ExpressiveTypingTest {
             ui.runOnIdle {mode=size}
             val slot=ui.onNodeWithTag("Indicator slot").getUnclippedBoundsInRoot()
             val map=ui.onNodeWithContentDescription("Pane switch layout").getUnclippedBoundsInRoot()
-            org.junit.Assert.assertTrue(slot.right-map.right>=8.dp)
+            assertEquals(listOf(17f,8f,9f)[size],(slot.right-map.right).value,.6f)
             org.junit.Assert.assertTrue(map.top-slot.top>=2.dp && slot.bottom-map.bottom>=2.dp)
         }
     }
@@ -202,6 +202,7 @@ class ExpressiveTypingTest {
             assertEquals(3f,inset.value,.6f)
         ui.runOnIdle {switching=true}
         val map=ui.onNodeWithContentDescription("Pane switch layout").getUnclippedBoundsInRoot()
+        assertEquals((dock.height/2-6.dp).value,(dock.right-map.right).value,.6f)
         assertEquals(27f,map.height.value,.6f)
         assertEquals(4f/3f,map.width/map.height,.03f)
     }

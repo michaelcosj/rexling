@@ -310,6 +310,18 @@ class ExpressiveDockTest {
         }
     }
 
+    @Test fun openTabsHighlightFollowsDockEndCap() {
+        ui.setContent {
+            RexTheme(false,ThemeCatalog.defaults[1]) {
+                ExpressiveDock("Editor","Session",2,true,false,{},{},null,{}) {}
+            }
+        }
+        val title=ui.onNodeWithContentDescription("Tabs, 2").getUnclippedBoundsInRoot()
+        val keyboard=ui.onNodeWithContentDescription("Show keyboard").getUnclippedBoundsInRoot()
+        assertEquals(3f,(title.top-keyboard.top).value,.6f)
+        assertEquals(3f,(keyboard.bottom-title.bottom).value,.6f)
+    }
+
     @Test fun workingTabCountMorphsAroundAStationaryNumber() {
         var working by mutableStateOf(false)
         ui.setContent {
