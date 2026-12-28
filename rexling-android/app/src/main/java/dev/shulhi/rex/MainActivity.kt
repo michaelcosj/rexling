@@ -1506,7 +1506,6 @@ private val settingsSections=SettingsCategory.entries.map {category->
                     title=if(chosenBlock==null) "Terminal actions" else paneTitle,
                     subtitle=listOfNotNull(sessionLabel,model.activeServer.label.takeIf {model.servers.isNotEmpty()}).joinToString(" · "),
                     buttons=buildList {
-                        if(expressive && openPaneControls!=null) add(TerminalDrawerAction("Pane controls",ChromeIcon.SPLIT,run=openPaneControls))
                         add(TerminalDrawerAction("Settings",ChromeIcon.SETTINGS,opensDrawer=true,run=::openSettings))
                         add(TerminalDrawerAction("Port forwards",ChromeIcon.PORT_FORWARD,opensDrawer=true) {pushDrawer(WorkspaceDrawer.FORWARDS)})
                         add(TerminalDrawerAction("Remote hosts",ChromeIcon.SERVER,opensDrawer=true,onlineHostCount=model.connectedCount) {
