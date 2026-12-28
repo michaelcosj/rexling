@@ -6,6 +6,8 @@ import android.content.Context
 import android.graphics.BitmapFactory
 import android.graphics.BitmapShader
 import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.ColorMatrixColorFilter
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.PathMeasure
@@ -52,13 +54,31 @@ internal fun Activity.installExpressiveLaunchReveal(): () -> Unit {
     }
 }
 
-private class DinosaurSplash(context: Context) : View(context) {
+internal class DinosaurSplash(context: Context) : View(context) {
     private val art = BitmapFactory.decodeResource(resources, R.drawable.rexlink_dinosaur)
     private val paintBlue = context.getColor(R.color.dino_paint)
+    private val surfaceColor = context.getColor(R.color.expressive_launch_surface)
     private val sheet = RectF(0f, 0f, art.width.toFloat(), art.height.toFloat())
-    private val brush = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+    private val paintDab = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = paintBlue }
+    private val logoPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+        if (Color.luminance(surfaceColor) < .5f) {
+            // The blue channel separates the two pigments in the artwork. Map the
+            // near-zero blue of the ink to white and keep the paint dab blue.
+            val blue = Color.blue(paintBlue).toFloat()
+            fun whiteLift(channel: Int) = (255f - channel) / (blue - 20f)
+            val r = whiteLift(51)
+            val g = whiteLift(30)
+            val b = whiteLift(7)
+            colorFilter = ColorMatrixColorFilter(floatArrayOf(
+                1f, 0f, -r, 0f, r * blue,
+                0f, 1f, -g, 0f, g * blue,
+                0f, 0f, 1f - b, 0f, b * blue,
+                0f, 0f, 0f, 1f, 0f,
+            ))
+        }
+    }
     // The moving brush reveals the original pixels, including the irregular ink edges.
-    private val ink = Paint(brush).apply {
+    private val ink = Paint(logoPaint).apply {
         style = Paint.Style.STROKE
         strokeCap = Paint.Cap.ROUND
         strokeJoin = Paint.Join.ROUND
@@ -103,7 +123,7 @@ private class DinosaurSplash(context: Context) : View(context) {
             interpolator = LinearInterpolator()
             addUpdateListener {
                 fraction = it.animatedFraction
-                alpha = 1f - stage(.87f, 1f)
+                alpha = 1f - stage(fraction, .87f, 1f)
                 invalidate()
             }
             doOnEnd { done() }
@@ -113,23 +133,24 @@ private class DinosaurSplash(context: Context) : View(context) {
 
     fun finish() { animator?.end() }
 
-    private fun stage(start: Float, end: Float) = ((fraction - start) / (end - start)).coerceIn(0f, 1f)
+    private fun stage(progress: Float, start: Float, end: Float) = ((progress - start) / (end - start)).coerceIn(0f, 1f)
 
-    override fun onDraw(canvas: Canvas) {
-        canvas.drawColor(context.getColor(R.color.expressive_launch_surface))
+    override fun onDraw(canvas: Canvas) = drawFrame(canvas, fraction)
+
+    internal fun drawFrame(canvas: Canvas, progress: Float) {
+        canvas.drawColor(surfaceColor)
         val size = minOf(208f * resources.displayMetrics.density, width * .60f, height * .60f)
         canvas.save()
         canvas.translate((width - size) / 2f, (height - size) / 2f)
         canvas.scale(size / sheet.width(), size / sheet.height())
-        val spread = stage(0f, .26f)
+        val spread = stage(progress, 0f, .26f)
         val spring = 1f - (1f - spread) * (1f - spread) * (1f - 2.4f * spread)
         canvas.save()
         canvas.scale(.06f + .94f * spring, .07f + .93f * spring, 627f, 627f)
-        brush.color = paintBlue
-        canvas.drawPath(blue, brush)
+        canvas.drawPath(blue, paintDab)
         canvas.restore()
 
-        var distance = length * stage(.14f, .73f)
+        var distance = length * stage(progress, .14f, .73f)
         for (stroke in strokes) {
             if (distance <= 0f) break
             segment.rewind()
@@ -137,17 +158,17 @@ private class DinosaurSplash(context: Context) : View(context) {
             canvas.drawPath(segment, ink)
             distance -= stroke.length
         }
-        val nose = stage(.70f, .76f)
+        val nose = stage(progress, .70f, .76f)
         if (nose > 0f) {
-            brush.shader = ink.shader
-            canvas.drawCircle(1050f, 493f, 31f * nose, brush)
-            brush.shader = null
+            logoPaint.shader = ink.shader
+            canvas.drawCircle(1050f, 493f, 31f * nose, logoPaint)
+            logoPaint.shader = null
         }
-        val settle = stage(.73f, .80f)
+        val settle = stage(progress, .73f, .80f)
         if (settle > 0f) {
-            brush.alpha = (255 * settle).toInt()
-            canvas.drawBitmap(art, null, sheet, brush)
-            brush.alpha = 255
+            logoPaint.alpha = (255 * settle).toInt()
+            canvas.drawBitmap(art, null, sheet, logoPaint)
+            logoPaint.alpha = 255
         }
         canvas.restore()
     }
