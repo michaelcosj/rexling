@@ -127,6 +127,7 @@ internal fun MultiPaneLayout(
     onTakePane: (String,Pair<Int,Int>?)->Unit = client::takePaneControl,
     floatingPanes: List<PanePlacement> = emptyList(), floatingControlsHeight: Dp = 0.dp,
     allowFloat: Boolean = false,
+    onSwipeFloating: ((Int)->Unit)?=null,
     onMinimizeFloating: (String)->Unit = {},
     onDockFloating: (String)->Unit = {},
     onClosePane: ((String)->Unit)? = null,
@@ -234,7 +235,7 @@ internal fun MultiPaneLayout(
     val expressive=LocalMaterial3Expressive.current
     val paneInset=if(expressive) 0.dp else 2.dp
     @OptIn(ExperimentalLayoutApi::class) val keyboardOpen=WindowInsets.isImeVisible
-    val bottomChrome=wideTypingInset ?: if(keyboardOpen) 106.dp else navigation.asPaddingValues().calculateBottomPadding()+(if(closedDockVisible) 60.dp else 0.dp)
+    val bottomChrome=wideTypingInset ?: if(keyboardOpen) 106.dp else if(closedDockVisible) 60.dp else 0.dp
     val statusGutter=WindowInsets.statusBars.getTop(density)
     val captureFloatingGrip=selectedFloat!=null && selectedFloat.id==menuFor
     val resizeBackdrop=rememberPaneControlBackdrop(captureFloatingGrip,Color(palette.background))
@@ -416,6 +417,8 @@ internal fun MultiPaneLayout(
                         } else view.setTerminalPaddingDp(12,8,if(floating) 8 else bottomPaddingDp)
                         view.interactive=live
                         view.onFocusTap=focusPane
+                        view.reservePaneSwipeEdges=live && floating && onSwipeFloating!=null
+                        view.onPaneSwipe=if(view.reservePaneSwipeEdges) checkNotNull(onSwipeFloating) else ({})
                         view.keepAwakeMode=if(live) keepAwake else KeepScreenAwake.SYSTEM
                         view.keyboardSuggestions=programs[pane.id]?.kind!=ProgramKind.NEOVIM
                         view.imeEnterSubmits=imeEnterSubmits

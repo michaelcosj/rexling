@@ -19,6 +19,35 @@ import org.junit.Test
 
 class ExpressiveSidebarTest {
     @get:Rule val ui=createComposeRule()
+    @Test fun loadingLineFollowsOnlyTheHostFetchingTabs() {
+        val local=ServerProfile.create("Workstation","https://work.example","work")
+        val remote=ServerProfile.create("Build server","https://build.example","build")
+        val localSession=SessionTarget(local,SessionItem("dev","Development"),
+            tabItems=listOf(SessionTab("editor","Editor","editor"),SessionTab("shell","Shell","shell")))
+        val remoteSession=SessionTarget(remote,SessionItem("ci","Continuous integration"))
+        val loading=androidx.compose.runtime.mutableStateOf(true)
+        ui.setContent {
+            CompositionLocalProvider(LocalMaterial3Expressive provides true) {
+                RexTheme(false,ThemeCatalog.defaults[1]) {
+                    ExpressiveSessions(listOf(localSession,remoteSession),listOf(local,remote),localSession.key,"editor",
+                        SessionTreeActions({},{_,_->},newTab={}),androidx.compose.runtime.remember {SidebarNavigationState()},
+                        false,0,emptyMap(),{},{},{},{},hostsLoadingTabs=if(loading.value) setOf(remote.id) else emptySet())
+                }
+            }
+        }
+        val wave=ui.onNodeWithContentDescription("Loading tabs for Build server",useUnmergedTree=true).assertIsDisplayed()
+        val pixels=wave.captureToImage().toPixelMap()
+        val centers=(1 until pixels.width-1).mapNotNull {x->
+            val line=(0 until pixels.height).filter {y->pixels[x,y].red<.65f}
+            if(line.isEmpty()) null else line.average()
+        }
+        org.junit.Assert.assertTrue("Visible crests and troughs",centers.max()-centers.min()>pixels.height*.6f)
+        ui.onNodeWithContentDescription("Loading tabs for Workstation",useUnmergedTree=true).assertDoesNotExist()
+        captureExpressiveScreen("sidebar-host-line")
+        ui.runOnIdle {loading.value=false}
+        ui.onNodeWithContentDescription("Loading tabs for Build server",useUnmergedTree=true).assertDoesNotExist()
+    }
+
     private fun checkRows(dark: Boolean) {
         val host=ServerProfile.create("Workstation","https://work.example","work")
         val second=ServerProfile.create("Laptop","https://laptop.example","laptop")
@@ -82,6 +111,29 @@ class ExpressiveSidebarTest {
         ui.onNodeWithContentDescription("Rename tab").performClick()
         ui.runOnIdle {assertEquals("rename",action)}
     }
+    @Test fun fullCatalogDismissesAnOpenNativeKeyboard() {
+        val open=androidx.compose.runtime.mutableStateOf(false)
+        lateinit var editor: android.widget.EditText
+        ui.setContent {
+            androidx.compose.foundation.layout.Box {
+                androidx.compose.ui.viewinterop.AndroidView(factory={context->
+                    android.widget.EditText(context).also {editor=it}
+                })
+                if(open.value) ExpressiveCatalogPanel(false,{}) {}
+            }
+        }
+        fun keyboardVisible()=ui.runOnIdle {
+            androidx.core.view.ViewCompat.getRootWindowInsets(editor)?.isVisible(androidx.core.view.WindowInsetsCompat.Type.ime())==true
+        }
+        ui.runOnIdle {
+            editor.requestFocus()
+            androidx.core.view.ViewCompat.getWindowInsetsController(editor)?.show(androidx.core.view.WindowInsetsCompat.Type.ime())
+        }
+        ui.waitUntil(5000) {keyboardVisible()}
+        ui.runOnIdle {open.value=true}
+        ui.waitUntil(5000) {!keyboardVisible()}
+    }
+
     @Test fun pinnedCatalogLeavesAdjacentPaneInteractive() {
         val pinned=androidx.compose.runtime.mutableStateOf(false)
         val savedWidth=androidx.compose.runtime.mutableStateOf(267.dp)

@@ -70,7 +70,7 @@ class ExpressiveDockTest {
         ui.onNodeWithContentDescription("Show keyboard").performTouchInput {click()}
         ui.runOnIdle {assertEquals("keyboard",event)}
     }
-    private fun checkHaze(dark: Boolean) {
+    private fun checkHaze(dark: Boolean,mini: Boolean=false) {
         var backdrop by mutableStateOf(Color.Red)
         ui.setContent {
             CompositionLocalProvider(LocalMaterial3Expressive provides true) {
@@ -81,26 +81,30 @@ class ExpressiveDockTest {
                             AndroidView(factory = { android.view.View(it) }, modifier = Modifier.fillMaxSize(),
                                 update = { it.setBackgroundColor(backdrop.toArgb()) })
                         }
-                        ExpressiveDock("Editor", "Session", 1, false, false, {}, {}, null, {}, haze = haze) {}
+                        if(mini) TypingControls({},true,null,tabTitle="Editor",haze=haze,panes={})
+                        else ExpressiveDock("Editor", "Session", 1, false, false, {}, {}, null, {}, haze = haze) {}
                     }
                 }
             }
         }
         val workspace = ui.onNodeWithTag("workspace")
-        fun sample(label: String): Color {
-            val bounds = ui.onNodeWithContentDescription(label).fetchSemanticsNode().boundsInRoot
+        fun sample(node: SemanticsNodeInteraction): Color {
+            val bounds = node.fetchSemanticsNode().boundsInRoot
             val origin = workspace.fetchSemanticsNode().boundsInRoot.topLeft
             val image = workspace.captureToImage().toPixelMap()
+            if(mini) return image[(bounds.center.x-origin.x).toInt(),(bounds.top + bounds.height*.16f-origin.y).toInt()]
             return image[(bounds.right - bounds.width * .18f - origin.x).toInt(), (bounds.center.y - origin.y).toInt()]
         }
-        val red = sample("Tabs, 1")
-        val keyboard = sample("Show keyboard")
+        val titleNode=if(mini) ui.onNodeWithText("Editor") else ui.onNodeWithContentDescription("Tabs, 1")
+        val keyboardNode=ui.onNodeWithContentDescription(if(mini) "Hide keyboard" else "Show keyboard")
+        val red = sample(titleNode)
+        val keyboard = sample(keyboardNode)
         ui.runOnIdle { backdrop = Color.Blue }
         ui.waitForIdle()
-        val blue = sample("Tabs, 1")
+        val blue = sample(titleNode)
         org.junit.Assert.assertTrue("Bar follows the backdrop ($red -> $blue)", red.red > blue.red + .05f && blue.blue > red.blue + .05f)
-        assertEquals(keyboard, sample("Show keyboard"))
-        captureExpressiveScreen("dock-haze-$dark")
+        assertEquals(keyboard, sample(keyboardNode))
+        captureExpressiveScreen("dock-haze-$dark-$mini")
     }
 
     @Test fun monochromeIconsToggleWithoutChangingTheSurface() {
@@ -123,6 +127,34 @@ class ExpressiveDockTest {
         assertEquals(0,coloredPixels())
         ui.runOnIdle {monochrome=false}
         org.junit.Assert.assertTrue(coloredPixels()>0)
+    }
+
+    @Test fun shellLogoStaysVisibleOnThemedSidebarTiles() {
+        val context = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext
+        val themes = ThemeCatalog.load(context)
+        var theme by mutableStateOf(themes.first { it.name == "Charcoal Atelier" })
+        var monochrome by mutableStateOf(false)
+        var selected by mutableStateOf(false)
+        val shell = ProgramIdentity.resolve(listOf("fish"))
+        ui.setContent {
+            CompositionLocalProvider(LocalMaterial3Expressive provides true, LocalMonochromeIcons provides monochrome) {
+                RexTheme(theme.terminal.dark, theme) {
+                    FannedPrograms(listOf(shell), 0, MaterialTheme.colorScheme.surface,
+                        selected = selected, useProgramColors = true)
+                }
+            }
+        }
+        for (preset in listOf(themes.first { it.name == "Charcoal Atelier" }, ThemeCatalog.defaults.last())) {
+            for (gray in listOf(false, true)) for (active in listOf(false, true)) {
+                ui.runOnIdle { theme = preset; monochrome = gray; selected = active }
+                val image = ui.onNodeWithContentDescription(shell.label).captureToImage().toPixelMap()
+                val background = image[0, 0].toArgb()
+                val visible = (0 until image.height).sumOf { y -> (0 until image.width).count { x ->
+                    androidx.core.graphics.ColorUtils.calculateContrast(image[x,y].toArgb(), background) >= 2.9
+                } }
+                org.junit.Assert.assertTrue("${preset.name}, monochrome=$gray, selected=$active", visible > 4)
+            }
+        }
     }
 
     @Test fun dockUpdatesToTheSelectedLightAndDarkPresets() {
@@ -315,6 +347,7 @@ class ExpressiveDockTest {
         assertEquals(initialBounds, number.fetchSemanticsNode().boundsInRoot)
     }
 
+    @Test fun miniDockSamplesTheTerminalBackdrop() = checkHaze(false,mini=true)
     @Test fun lightBarSamplesTheTerminalBackdrop() = checkHaze(false)
     @Test fun darkBarSamplesTheTerminalBackdrop() = checkHaze(true)
     @Test fun lightDock()=checkDock(false)

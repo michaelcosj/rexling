@@ -116,6 +116,19 @@ class SettingsScreensTest {
 
         }
     }
+    @Test fun workspaceShowsClassicControlsOnlyInClassicMode() {
+        var expressive by mutableStateOf(true)
+        ui.setContent {CompositionLocalProvider(LocalMaterial3Expressive provides expressive) {
+            PreferencesPage(SettingsCategory.WORKSPACE,{})
+        }}
+        val classicControls=listOf("Tabs by window width","Pane indicator","Compact top bar")
+        classicControls.forEach {ui.onNodeWithText(it).assertDoesNotExist()}
+        ui.onNodeWithText("Panes by orientation").performScrollTo().assertIsDisplayed()
+        ui.onNodeWithText("Immersive mode").performScrollTo().assertIsDisplayed()
+        ui.runOnIdle {expressive=false}
+        classicControls.forEach {ui.onNodeWithText(it).performScrollTo().assertIsDisplayed()}
+    }
+
     @Test fun editingOneTabProfileDoesNotChangeTheCurrentProfile() {
         val layouts=mutableStateMapOf(TabWidthClass.MEDIUM to TabBarLayout(TabBarPosition.LEFT),TabWidthClass.WIDE to TabBarLayout())
         ui.setContent {RexTheme(false,ThemeCatalog.defaults[1]) {

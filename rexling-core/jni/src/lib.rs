@@ -1,3 +1,5 @@
+// The state snapshot is one large json! call.
+#![recursion_limit = "256"]
 mod activity;
 mod progress;
 mod engine;

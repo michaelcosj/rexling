@@ -3,6 +3,8 @@ import androidx.compose.ui.text.style.TextOverflow
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material3.Switch
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -48,6 +50,7 @@ internal data class TerminalDrawerAction(
     val opensDrawer: Boolean = false,
     val destructive: Boolean = false,
     val onlineHostCount: Int? = null,
+    val checked: Boolean? = null,
     val run: () -> Unit,
 )
 
@@ -206,13 +209,17 @@ internal data class TerminalDrawerAction(
         else -> colors.onSurface
     }
     Row(
-        modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(enabled = action.enabled, role = Role.Button, onClick = onClick)
+        modifier.fillMaxWidth().heightIn(min = 48.dp).then(
+            if(action.checked==null) Modifier.clickable(enabled=action.enabled,role=Role.Button,onClick=onClick)
+            else Modifier.toggleable(value=action.checked,enabled=action.enabled,role=Role.Switch,onValueChange={onClick()})
+        )
             .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         ChromeSymbol(action.icon, Modifier.size(20.dp), if (action.destructive || !action.enabled) tint else colors.onSurfaceVariant)
         Text(action.label, Modifier.weight(1f), style = WorkspaceType.menu, color = tint)
+        if(action.checked!=null) Switch(checked=action.checked,onCheckedChange=null,enabled=action.enabled)
         if (action.opensDrawer) ChromeSymbol(ChromeIcon.CHEVRON, Modifier.size(16.dp).rotate(-90f), colors.onSurfaceVariant)
     }
 }

@@ -425,6 +425,63 @@ class KeyboardBarTest {
         ui.runOnIdle {assertEquals(listOf("\r"),sent);assertEquals(0,keyboardToggles)}
         capture("hidden-chevron-default",ui.onNodeWithTag("Keyboard test area"))
     }
+    @Test fun expressiveToolbarRevealsAndSendsFunctionKeys() {
+        ui.setContent {CompositionLocalProvider(LocalMaterial3Expressive provides true) {
+            MaterialTheme {Box(Modifier.width(360.dp).statusBarsPadding()) {
+                KeyboardBar(true,true,false,false,false,true,{},{},{},{},{},{sent+=it},onKeyboard=null)
+            }}
+        }}
+        ui.onNodeWithContentDescription("Terminal keys").performTouchInput {swipeRight()}
+        ui.onNodeWithContentDescription("Show extra keys").performClick()
+        for(key in listOf("F1","F12")) ui.onNodeWithContentDescription("Function key $key").performClick()
+        ui.runOnIdle {assertEquals(listOf("f1","f12"),sent)}
+        ui.onNodeWithContentDescription("Hide extra keys").performClick()
+        ui.onNodeWithContentDescription("Function key F1").assertDoesNotExist()
+    }
+    @Test fun revealedFnFormsAGroupWithQuickActions() {
+        ui.setContent {CompositionLocalProvider(LocalMaterial3Expressive provides true) {
+            MaterialTheme {Box(Modifier.width(360.dp).statusBarsPadding()) {
+                KeyboardBar(true,true,false,false,false,true,{},{},{},{},{},{},onQuickActions={},onKeyboard=null)
+            }}
+        }}
+        val quick=ui.onNodeWithContentDescription("Quick actions")
+        val fn=ui.onNodeWithContentDescription("Show extra keys")
+        val row=ui.onNodeWithContentDescription("Terminal keys")
+        fun quickCorner(): Color {
+            val pixels=quick.captureToImage().toPixelMap()
+            return pixels[pixels.width/6,pixels.height/8]
+        }
+        fn.assertIsNotDisplayed()
+        val standalone=quickCorner()
+        row.performTouchInput {swipeRight()}
+        val gap=quick.getUnclippedBoundsInRoot().left-fn.assertIsDisplayed().getUnclippedBoundsInRoot().right
+        assertTrue("Fn group gap: $gap",gap in 1.dp..3.dp)
+        assertNotEquals(standalone,quickCorner())
+        fn.performClick()
+        ui.onNodeWithContentDescription("Hide extra keys").performClick()
+        fn.assertIsNotDisplayed()
+        assertEquals(standalone,quickCorner())
+    }
+
+    @Test fun optionalFnKeyReflectsAndTogglesTheSharedPanel() {
+        val panel=mutableStateOf(false)
+        ui.setContent {CompositionLocalProvider(LocalMaterial3Expressive provides true) {
+            MaterialTheme {Box(Modifier.width(360.dp).statusBarsPadding()) {
+                KeyboardBar(true,true,false,false,false,true,{},{},{},{},{},{sent+=it},
+                    toolbarKeys=listOf(ToolbarKey.FUNCTION_KEYS,ToolbarKey.ENTER),onKeyboard=null,extraKeys=panel)
+            }}
+        }}
+        val fn=ui.onNodeWithContentDescription("Function keys")
+        fn.assertIsNotSelected().performClick()
+        fn.assertIsSelected()
+        ui.onNodeWithContentDescription("Function key F5").performClick()
+        ui.runOnIdle {assertEquals(listOf("f5"),sent)}
+        fn.performClick().assertIsNotSelected()
+        ui.onNodeWithContentDescription("Function key F5").assertDoesNotExist()
+        ui.runOnIdle {panel.value=true}
+        fn.assertIsSelected()
+        ui.onNodeWithContentDescription("Function key F12").assertIsDisplayed()
+    }
     @Test fun hidingTheKeyboardCollapsesExtrasAndRestoresEscapeFirst() {
         val visible=mutableStateOf(true)
         ui.setContent {MaterialTheme {Box(Modifier.width(360.dp)) {

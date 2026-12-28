@@ -21,7 +21,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 
-@Composable internal fun ProgramIcon(program: ProgramIdentity, modifier: Modifier = Modifier, color: Color? = null) {
+@Composable internal fun ProgramIcon(program: ProgramIdentity, modifier: Modifier = Modifier, color: Color? = null, background: Color? = null) {
     val dark = LocalTerminalPalette.current.dark
     val key = ProgramCatalog.iconKey(program.executable)
     val resource = when (key) {
@@ -51,10 +51,14 @@ import androidx.compose.ui.unit.dp
         ProgramKind.CLOUDFLARE -> Color(if(dark) 0xffffb85c else 0xffb85b00)
         else -> MaterialTheme.colorScheme.onSurface
     }
-    val tint = if (LocalMonochromeIcons.current) {
+    val preferredTint = if (LocalMonochromeIcons.current) {
         val gray = .2126f * programColor.red + .7152f * programColor.green + .0722f * programColor.blue
         Color(gray, gray, gray, programColor.alpha)
     } else programColor
+    val tint = remember(preferredTint, background) {
+        if (background == null) preferredTint else Color(TerminalTextColors.readableColor(
+            preferredTint.toArgb(), background.toArgb(), minimumContrast = 3.0))
+    }
     val iconModifier = modifier.size(16.dp)
     if (resource != null) {
         Icon(painterResource(resource), program.label, iconModifier, tint)

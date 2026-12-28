@@ -44,6 +44,19 @@ class KeyboardToolbarTest {
         ui.onNodeWithText("Release control").performScrollTo().performClick()
         ui.runOnIdle {assertEquals(1,releases)}
     }
+    @Test fun quickActionSwitchReflectsFunctionPanelState() {
+        var expanded by mutableStateOf(false)
+        ui.setContent {CompositionLocalProvider(LocalMaterial3Expressive provides true) {
+            MaterialTheme {TerminalActionRows(listOf(
+                TerminalDrawerAction("Function keys",ChromeIcon.FUNCTION_KEYS,checked=expanded) {expanded=!expanded}
+            ),onRunAction={})}
+        }}
+        val toggle=ui.onNodeWithText("Function keys")
+        toggle.assertIsOff().performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+        toggle.assertIsOn().performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+        toggle.assertIsOff()
+    }
+
     @Test fun expressiveQuickActionsUseConnectedShortcuts() {
         val calls=mutableListOf<String>()
         ui.setContent {

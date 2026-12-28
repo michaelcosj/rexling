@@ -1,6 +1,15 @@
 package dev.shulhi.rex
 
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
+import kotlin.math.floor
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -52,7 +61,7 @@ import androidx.compose.ui.unit.sp
     }
 }
 
-private val ColorScheme.dockFill: Color
+internal val ColorScheme.dockFill: Color
     get() = if (surface.luminance() > .5f) surface else surfaceContainer
 
 @Composable private fun Modifier.dockSurface(colors: ColorScheme, haze: HazeState? = null): Modifier =
@@ -61,14 +70,34 @@ private val ColorScheme.dockFill: Color
             else Modifier.chromeBlur(haze, colors.dockFill, opacity = .68f, radius = 18.dp, desaturate = false))
         .border(1.dp,colors.outlineVariant,CircleShape)
 
-private val ColorScheme.dockHighlight: Color
+internal val ColorScheme.dockHighlight: Color
     get() = if (surface.luminance() > .5f) surfaceVariant else surfaceContainerHigh
+
+/** Draw behind the icons so taps and accessibility targets stay stationary. */
+internal fun Modifier.movingPaneHighlight(position: ()->Float,count: Int,width: Dp,height: Dp,
+    color: Color,gap: Dp=0.dp,groupEnd: Dp?=null): Modifier = drawBehind {
+    val pos=position().coerceIn(0f,(count-1).coerceAtLeast(0).toFloat())
+    val fraction=pos-floor(pos)
+    val w=width.toPx()
+    val h=height.toPx()
+    val stride=w+gap.toPx()
+    val stretch=stride*.25f*4*fraction*(1-fraction)
+    val rtl=layoutDirection==LayoutDirection.Rtl
+    val x=if(rtl) size.width-w-pos*stride else pos*stride
+    val top=(size.height-h)/2
+    val radius=CornerRadius(h/2)
+    val endWeight=(pos-(count-2)).coerceIn(0f,1f)
+    val end=CornerRadius(h/2+((groupEnd?.toPx() ?: h/2)-h/2)*endWeight)
+    val left=if(rtl) end else radius
+    val right=if(rtl) radius else end
+    drawPath(Path().apply {addRoundRect(RoundRect(Rect(x-stretch,top,x+w+stretch,top+h),left,right,right,left))},color)
+}
 
 @Composable internal fun BoxScope.ExpressiveUnreadDot(tag: String) {
     UnreadDot(tag, outline=Color.White)
 }
 
-internal data class SwipeMap(val layout: List<PanePlacement>, val pane: String)
+internal data class SwipeMap(val layout: List<PanePlacement>, val pane: String,val origin: String=pane,val previous: String=pane,val next: String=pane,val offset: ()->Float={0f})
 
 @Composable internal fun ExpressivePanePill(blocks: List<BlockItem>, selected: String,
     programs: Map<String,ProgramIdentity>, working: Set<String>, onPane: (String)->Unit,onList: ()->Unit, unreadPanes: Map<String,Int> = emptyMap(), swipeMap: SwipeMap?=null, compactWhenNeeded: Boolean=false, miniDock: Boolean=false) {
@@ -77,12 +106,30 @@ internal data class SwipeMap(val layout: List<PanePlacement>, val pane: String)
     val scroll=rememberScrollState()
     val slotWidth=if(miniDock) 28.dp else if(compactWhenNeeded) 24.dp else 46.dp
     val slotHeight=if(miniDock) 28.dp else if(compactWhenNeeded) 22.dp else 44.dp
-    if(swipeMap!=null) {
-        Box(Modifier.padding(start=4.dp).size(slotWidth*blocks.size,slotHeight),contentAlignment=Alignment.Center) {
+    val selectedIndex=blocks.indexOfFirst {it.id==selected}
+    val origin=blocks.indexOfFirst {it.id==swipeMap?.origin}
+    // A completed drag has already animated to its destination. Start the idle
+    // indicator there on its first frame; only later tap changes need a spring.
+    val highlight=remember(blocks.map {it.id},origin>=0) {Animatable(selectedIndex.coerceAtLeast(0).toFloat())}
+    val spring=MaterialTheme.motionScheme.fastSpatialSpec<Float>()
+    LaunchedEffect(highlight,selectedIndex) {
+        if(origin<0 && selectedIndex>=0) highlight.animateTo(selectedIndex.toFloat(),spring)
+    }
+    val position={
+        if(origin>=0 && swipeMap!=null) {
+            val offset=swipeMap.offset()
+            val neighbor=Math.floorMod(origin+if(offset<0) -1 else 1,blocks.size)
+            origin+(neighbor-origin)*kotlin.math.abs(offset)
+        } else highlight.value
+    }
+    if(swipeMap!=null && swipeMap.layout.isNotEmpty()) {
+        // Leave room for the curved end of the pill, including in a single indicator slot.
+        Box(Modifier.padding(start=4.dp).size(slotWidth*blocks.size,slotHeight)
+            .padding(end=9.dp,top=3.dp,bottom=3.dp),contentAlignment=Alignment.Center) {
             PanePositionMap(swipeMap.layout,swipeMap.pane,Modifier.size(58.dp,36.dp).semantics {
                 contentDescription="Pane switch layout"
                 stateDescription=swipeMap.pane
-            }, highContrast=colors.surface.luminance()<.45f)
+            }, highContrast=colors.surface.luminance()<.45f, swipe=swipeMap)
         }
         return
     }
@@ -100,15 +147,18 @@ internal data class SwipeMap(val layout: List<PanePlacement>, val pane: String)
                         if(unreadPanes.isNotEmpty()) append(", unread activity")
                     }
                 },contentAlignment=Alignment.Center) {
-                PanePositionIndicator(index,blocks.size,offset={0f})
+                PanePositionIndicator(if(origin>=0) origin else index,blocks.size,offset={swipeMap?.offset?.invoke() ?: 0f},
+                    animatedPosition=if(origin<0) position else null)
                 if(unreadPanes.isNotEmpty()) ExpressiveUnreadDot("Pane indicator unread dot")
             }
-        } else Row(Modifier.horizontalScroll(scroll)) {
+        } else Row(Modifier.horizontalScroll(scroll).then(
+            if(selectedIndex>=0 && selected !in working) Modifier.movingPaneHighlight(position,blocks.size,slotWidth,slotHeight,colors.dockHighlight)
+            else Modifier)) {
             for (block in blocks) {
                 val active = block.id == selected
                 val busy = block.id in working
+                val workingFace = if (active && colors.surface.luminance() < .5f) colors.dockHighlight else colors.surfaceContainerHighest
                 Box(Modifier.size(slotWidth,slotHeight).clip(CircleShape)
-                    .background(if(active && !busy) colors.dockHighlight else Color.Transparent)
                     .combinedClickable(role=Role.Button, onLongClickLabel="Pane list", onLongClick=onList, onClick={onPane(block.id)})
                     .semantics {
                         contentDescription = block.label.ifBlank { "Pane" }
@@ -120,9 +170,10 @@ internal data class SwipeMap(val layout: List<PanePlacement>, val pane: String)
                     },
                     contentAlignment=Alignment.Center) {
                     if (busy) WorkingTile(Modifier.size(slotHeight),
-                        if (active && colors.surface.luminance() < .5f) colors.dockHighlight else colors.surfaceContainerHighest, glyphScale = 1.38f)
+                        workingFace, glyphScale = 1.38f)
                     ProgramIcon(programs[block.id] ?: ProgramIdentity.Terminal, Modifier.size(if(compactWhenNeeded) 13.dp else 16.dp),
-                        if(active) colors.onSurface else colors.secondary)
+                        if(active) colors.onSurface else colors.secondary,
+                        background = if(busy) workingFace else if(active) colors.dockHighlight else colors.dockFill)
                     if (block.id in unreadPanes) ExpressiveUnreadDot("Pane unread dot ${block.id}")
                 }
             }
@@ -213,7 +264,7 @@ internal val DockActionHeight = 52.dp
         }
         }
         Row(horizontalArrangement=Arrangement.spacedBy(2.dp)) {
-            floatingButton?.invoke(Modifier.size(48.dp,52.dp))
+            floatingButton?.invoke(Modifier.height(52.dp).widthIn(min=48.dp))
             if(onLatest!=null) ExpressiveIcon(ChromeIcon.CHEVRONS_DOWN,"Scroll to latest",onLatest,Modifier.size(48.dp,52.dp),
                 fill=colors.surfaceContainer,shape=if(floatingButton==null) RoundedCornerShape(26.dp,7.dp,7.dp,26.dp) else RoundedCornerShape(7.dp))
             DockPrimaryAction(ChromeIcon.KEYBOARD,"Show keyboard",onKeyboard,Modifier.dockMorph(DockPart.Keyboard),
@@ -224,22 +275,22 @@ internal val DockActionHeight = 52.dp
 }
 
 @Composable internal fun TypingControls(onKeyboard: ()->Unit, ready: Boolean, onPaste: (() -> Unit)?, tabTitle: String="",
-    program: ProgramIdentity=ProgramIdentity.Terminal, onTabs: ()->Unit={}, onSessions: (() -> Unit)?=null, onLatest: (() -> Unit)?=null, onCompose: (() -> Unit)?=null,onRestoreSidebar: (() -> Unit)?=null,onPrevious: (() -> Unit)?=null,floatingButton: (@Composable (Modifier)->Unit)?=null, panes: (@Composable () -> Unit)? = null) {
+    program: ProgramIdentity=ProgramIdentity.Terminal, onTabs: ()->Unit={}, onSessions: (() -> Unit)?=null, onLatest: (() -> Unit)?=null, onCompose: (() -> Unit)?=null,onRestoreSidebar: (() -> Unit)?=null,onPrevious: (() -> Unit)?=null,floatingButton: (@Composable (Modifier)->Unit)?=null, haze: HazeState?=null, panes: (@Composable () -> Unit)? = null) {
     Row(Modifier.fillMaxWidth().padding(horizontal=DockHorizontalInset).padding(bottom=8.dp),
         verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.End) {
         if(onRestoreSidebar!=null) SidebarVisibilityButton(true,onRestoreSidebar,Modifier.padding(end=4.dp).size(50.dp,44.dp),shape=CircleShape)
         Box(Modifier.weight(1f).padding(end=6.dp),contentAlignment=Alignment.CenterStart) {
             if(tabTitle.isNotBlank() || panes!=null)
-                TypingTabTitle(tabTitle,program,onTabs,onSessions,onPrevious=onPrevious,panes=panes)
+                TypingTabTitle(tabTitle,program,onTabs,onSessions,onPrevious=onPrevious,haze=haze,panes=panes)
         }
         TypingKeyboardButtons(onKeyboard,ready,onPaste,onLatest,onCompose,floatingButton)
     }
 }
 
 @Composable internal fun TypingTabTitle(tabTitle: String,program: ProgramIdentity,onTabs: ()->Unit,
-    onSessions: (() -> Unit)?,docked: Boolean=false,onPrevious: (() -> Unit)?=null,panes: (@Composable ()->Unit)?=null) {
+    onSessions: (() -> Unit)?,docked: Boolean=false,onPrevious: (() -> Unit)?=null,haze: HazeState?=null,panes: (@Composable ()->Unit)?=null) {
     val colors=MaterialTheme.colorScheme
-    val surface=Modifier.dockMorph(DockPart.Title).dockSurface(colors)
+    val surface=Modifier.dockMorph(DockPart.Title).dockSurface(colors,haze)
     val minHeight=if(docked) 28.dp else 34.dp
     val title: @Composable (Modifier)->Unit = {modifier->
         Row(modifier.then(if(onPrevious!=null) Modifier.upwardFlick("tabs","Previous tab",onPrevious) else Modifier)
@@ -247,7 +298,7 @@ internal val DockActionHeight = 52.dp
             onLongClickLabel="Sessions",onLongClick=onSessions)
             .heightIn(min=minHeight).padding(horizontal=10.dp),verticalAlignment=Alignment.CenterVertically,
             horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-            ProgramIcon(program,Modifier.size(14.dp),colors.onSurface)
+            ProgramIcon(program,Modifier.size(14.dp),colors.onSurface,background=colors.dockFill)
             Text(tabTitle,style=ExpressiveType.detail.copy(fontWeight=FontWeight.SemiBold),
                 color=colors.onSurface,maxLines=1,overflow=TextOverflow.Ellipsis)
         }
@@ -265,7 +316,7 @@ internal val DockActionHeight = 52.dp
     onLatest: (() -> Unit)?,onCompose: (() -> Unit)?,floatingButton: (@Composable (Modifier)->Unit)?=null) {
     val colors=MaterialTheme.colorScheme
     if(floatingButton!=null) {
-        floatingButton(Modifier.size(50.dp,44.dp))
+        floatingButton(Modifier.height(44.dp).widthIn(min=50.dp))
         Spacer(Modifier.width(2.dp))
     }
     if(onLatest!=null) {

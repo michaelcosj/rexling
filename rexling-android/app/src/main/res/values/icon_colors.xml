@@ -1,3 +1,4 @@
 <resources>
-    <color name="launcher_background">#FFFFFF</color>
+    <color name="launcher_background">#FDF5F5</color>
+    <color name="dino_paint">#6296D0</color>
 </resources>

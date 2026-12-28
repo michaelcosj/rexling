@@ -64,6 +64,7 @@ data class AppState(
     val directories: Map<String, String> = emptyMap(),
     val mirrorWaiting: Set<String> = emptySet(),
     val previewFrames: Map<String, TerminalScreen> = emptyMap(), val sessionDetails: Map<String, SessionDetail> = emptyMap(),
+    internal val sessionTabsLoading: Boolean = false,
     internal val paneCatalog: PaneCatalogSnapshot? = null, internal val paneCatalogLoading: Boolean = false,
     val revision: Long = 0, val phase: String = "disconnected", val endpoint: String = "",
     internal val clipboardWrite: TerminalClipboardWrite?=null,
@@ -79,6 +80,8 @@ data class AppState(
     internal val awaitingPaneSelection: Boolean = false,
     internal val resumingTerminalStream: Boolean = false,
     internal val otherOwnedBlocks: Set<String> = emptySet(),
+    /** The pane is shown for a focus move the user didn't make, or in place of a closed one. */
+    internal val followed: Boolean = false,internal val focusMoved: Boolean = false,
 ) {
     val connected: Boolean get() = phase == "connected"
     companion object {
@@ -102,6 +105,7 @@ data class AppState(
                 staleSession=root.optString("staleSession"), awaitingPaneSelection=root.optBoolean("awaitingPaneSelection"),
                 mirrorWaiting=root.optJSONArray("mirrorWaiting").objects {it as String}.toSet(),
                 otherOwnedBlocks=root.optJSONArray("otherOwnedBlocks").objects {it as String}.toSet(),
+                followed=root.optBoolean("followed"),focusMoved=root.optBoolean("focusMoved"),
                 previewFrames = root.optJSONObject("previews")?.let { frames -> frames.keys().asSequence().associateWith { TerminalScreen.parse(frames.getJSONObject(it)) } } ?: emptyMap(),
                 sessionDetails = root.optJSONObject("sessionDetails")?.let { details -> details.keys().asSequence().associateWith { key ->
                     val d=details.getJSONObject(key)
@@ -115,6 +119,7 @@ data class AppState(
                     }
                     SessionDetail(d.optString("attachment"),d.optInt("tabs"),d.optInt("panes"),tabs)
                 } } ?: emptyMap(),
+                sessionTabsLoading=root.optBoolean("sessionTabsLoading"),
                 paneCatalog=root.optJSONObject("paneCatalog")?.let(PaneCatalogSnapshot::parse),paneCatalogLoading=root.optBoolean("paneCatalogLoading"),
                 revision = root.optLong("revision"), navigationId = root.optLong("navigationId"),tabMoveId=root.optLong("tabMoveId"),paneMoveId=root.optLong("paneMoveId"),connectionEpoch=root.optLong("connectionEpoch"),otherOwner=root.optBoolean("otherOwner"),attentionCount=root.optInt("attentionCount").coerceIn(0,1024), phase = root.optString("phase", "disconnected"),
                 clipboardWrite=root.optJSONObject("clipboard")?.let {TerminalClipboardWrite(it.optLong("serial"),it.optString("text"),it.optString("block"),it.optLong("connection"),it.optLong("navigation"),it.optBoolean("local"))},

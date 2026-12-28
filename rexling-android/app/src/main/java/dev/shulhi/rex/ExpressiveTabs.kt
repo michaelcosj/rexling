@@ -16,6 +16,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.style.TextOverflow
@@ -26,21 +27,23 @@ import androidx.compose.ui.unit.dp
     working: Boolean=false, selected: Boolean=false, useProgramColors: Boolean=false, iconSize: Dp=21.dp, tileSize: Dp=40.dp) {
     val colors=MaterialTheme.colorScheme
     val shape=RoundedCornerShape(tileSize * .35f)
+    val face = if (selected) colors.surfaceContainerHigh else if (working) colors.surfaceContainerHighest else colors.surfaceVariant
     val fan=programs.size>1 && !working
     Box(Modifier.size(if(fan) tileSize * 1.2f else tileSize,tileSize),contentAlignment=Alignment.CenterStart) {
         if(fan) Spacer(Modifier.offset(x=tileSize * .15f).size(tileSize).rotate(10f).background(colors.outline,shape))
         Box(Modifier.size(tileSize),contentAlignment=Alignment.Center) {
-            if(working) WorkingTile(Modifier.fillMaxSize(),if(selected) colors.surfaceContainerHigh else colors.surfaceContainerHighest, glyphScale = 1.38f)
-            else Spacer(Modifier.fillMaxSize().background(if(selected) colors.surfaceContainerHigh else colors.surfaceVariant,shape)
+            if(working) WorkingTile(Modifier.fillMaxSize(),face, glyphScale = 1.38f)
+            else Spacer(Modifier.fillMaxSize().background(face,shape)
                 .then(if(fan) Modifier.border(2.dp,backing,shape) else Modifier))
             val program = programs.getOrNull(focus) ?: ProgramIdentity.Terminal
             val tint = when {
                 !useProgramColors -> colors.onSurface
                 program.kind == ProgramKind.TERMINAL ->
-                    if (LocalTerminalPalette.current.dark) colors.secondaryContainer else colors.onSecondaryContainer
+                    if (colors.secondaryContainer.luminance() > face.luminance() &&
+                        colors.onSecondaryContainer.luminance() < face.luminance()) colors.secondaryContainer else colors.onSecondaryContainer
                 else -> null
             }
-            ProgramIcon(program, Modifier.size(if (working) 16.dp else iconSize), tint)
+            ProgramIcon(program, Modifier.size(if (working) 16.dp else iconSize), tint, background = face)
         }
     }
 }

@@ -47,16 +47,30 @@ import androidx.compose.ui.unit.dp
     toolbarSystemColors: Boolean=false,onToolbarSystemColors: (Boolean)->Unit={},
     hideKeyboardAfterSending: Boolean=false,onHideKeyboardAfterSending: (Boolean)->Unit={},
     separateSendAndNewline: Boolean=false,onSeparateSendAndNewline: (Boolean)->Unit={},
+    followRexFocus: Boolean=false,onFollowRexFocus: (Boolean)->Unit={},
     classicInterface: Boolean=false,onClassicInterface: (Boolean)->Unit={},
 ) {
+    val classicWorkspace=!LocalMaterial3Expressive.current
     val scroll=rememberScrollState()
     SettingsPage(section.title,onBack=onClose,scrollUnderHeader=true) {
         Column(Modifier.fillMaxWidth().weight(1f).settingsVerticalScroll(scroll)
             .padding(horizontal=16.dp).padding(top=8.dp,bottom=12.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
             if(section==SettingsCategory.WORKSPACE) {
-                TabLayoutPreferences(tabLayouts,tabWidth,onTabLayout)
+                if(classicWorkspace) TabLayoutPreferences(tabLayouts,tabWidth,onTabLayout)
                 PaneLayoutPreferences(paneLayouts,paneOrientation,onPaneLayout,minimizeFloatingPanes,onMinimizeFloatingPanes)
-                SettingsSection("Pane indicator",compact=true) {
+                SettingsSection("Pane focus",compact=true) {
+                    Row(Modifier.fillMaxWidth().toggleable(followRexFocus,role=Role.Switch,onValueChange=onFollowRexFocus)
+                        .padding(horizontal=16.dp,vertical=10.dp),verticalAlignment=Alignment.CenterVertically,
+                        horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Follow Rex’s focus",style=WorkspaceType.row)
+                            Text("Show the pane focused by Rex in the current tab.",style=PreferenceType.detail,
+                                color=MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Switch(checked=followRexFocus,onCheckedChange=null)
+                    }
+                }
+                if(classicWorkspace) SettingsSection("Pane indicator",compact=true) {
                     Column(Modifier.fillMaxWidth().padding(horizontal=16.dp,vertical=10.dp)) {
                         PreferenceSegments(PaneIndicatorStyle.entries,paneIndicatorStyle,{it.title},
                             showCheck=true,onSelect=onPaneIndicatorStyle)
@@ -64,11 +78,13 @@ import androidx.compose.ui.unit.dp
                 }
             }
             if(section==SettingsCategory.WORKSPACE) SettingsSection("Screen",compact=true) {
-                Column(Modifier.fillMaxWidth().padding(horizontal=16.dp,vertical=10.dp),verticalArrangement=Arrangement.spacedBy(6.dp)) {
-                    Text("Compact top bar",style=WorkspaceType.pane)
-                    PreferenceSegments(CompactHeaderMode.entries,compactHeaderMode,{it.label},showCheck=true,onSelect=onCompactHeaderMode)
+                if(classicWorkspace) {
+                    Column(Modifier.fillMaxWidth().padding(horizontal=16.dp,vertical=10.dp),verticalArrangement=Arrangement.spacedBy(6.dp)) {
+                        Text("Compact top bar",style=WorkspaceType.pane)
+                        PreferenceSegments(CompactHeaderMode.entries,compactHeaderMode,{it.label},showCheck=true,onSelect=onCompactHeaderMode)
+                    }
+                    SettingsDivider()
                 }
-                SettingsDivider()
                 Row(Modifier.fillMaxWidth().toggleable(immersiveStatusBar,role=androidx.compose.ui.semantics.Role.Switch,onValueChange=onImmersiveStatusBar)
                     .padding(horizontal=16.dp,vertical=10.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
                     Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)) {

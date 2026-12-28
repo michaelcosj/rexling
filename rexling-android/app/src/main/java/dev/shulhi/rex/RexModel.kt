@@ -358,11 +358,18 @@ class RexModel @JvmOverloads constructor(application: Application, preferenceNam
     }
     var appearance by mutableStateOf(runCatching {Appearance.valueOf(preferences.getString("appearance","LIGHT")!!)}.getOrDefault(Appearance.LIGHT))
         private set
-    internal var minimizeFloatingPanes by mutableStateOf(preferences.getBoolean("minimize_floating_panes",true))
+    internal var followRexFocus by mutableStateOf(preferences.getBoolean(FOLLOW_REX_FOCUS,false))
+        private set
+    internal fun changeFollowRexFocus(value: Boolean) {
+        followRexFocus=value
+        preferences.edit {putBoolean(FOLLOW_REX_FOCUS,value)}
+        connections.values.forEach {it.setFollowRexFocus(value)}
+    }
+    internal var minimizeFloatingPanes by mutableStateOf(preferences.minimizeFloatingPanes())
         private set
     internal fun changeMinimizeFloatingPanes(value: Boolean) {
         minimizeFloatingPanes=value
-        preferences.edit {putBoolean("minimize_floating_panes",value)}
+        preferences.edit {putBoolean(MINIMIZE_FLOATING_PANES,value)}
     }
     internal var paneIndicatorStyle by mutableStateOf(
         PaneIndicatorStyle.entries.firstOrNull {it.name==preferences.getString("pane_indicator_style",null)}
@@ -512,6 +519,8 @@ class RexModel @JvmOverloads constructor(application: Application, preferenceNam
     var activeServerId by mutableStateOf(preferences.getString("active_server",null)?.takeIf {id->servers.any {it.id==id}} ?: servers.firstOrNull()?.id.orEmpty())
         private set
     var serverStatuses by mutableStateOf<Map<String,ServerStatus>>(emptyMap())
+        private set
+    internal var hostsLoadingTabs by mutableStateOf(emptySet<String>())
         private set
     internal var sessionTargets by mutableStateOf<List<SessionTarget>>(emptyList())
         private set
@@ -680,7 +689,9 @@ class RexModel @JvmOverloads constructor(application: Application, preferenceNam
         }
     }
     private fun updateSessionTargets() {
-        val next=SessionCatalog.collect(servers,connections.mapValues {it.value.state.value})
+        val states=connections.mapValues {it.value.state.value}
+        hostsLoadingTabs=states.filterValues {it.connected && it.sessionTabsLoading}.keys
+        val next=SessionCatalog.collect(servers,states)
         if(next!=sessionTargets) sessionTargets=next
     }
     private fun updatePaneCatalog() {
