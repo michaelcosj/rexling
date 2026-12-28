@@ -37,7 +37,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -84,7 +83,6 @@ internal fun carouselPages(count: Int,index: Int,neighborSide: Int,slideTarget: 
     var settledSwipeOffset by remember {mutableFloatStateOf(0f)}
     var dragging by remember {mutableStateOf(false)}
     var settling by remember {mutableStateOf(false)}
-    var toast by remember {mutableStateOf(false)}
     var settlingTarget by remember {mutableStateOf<String?>(null)}
     var slideSide by remember {mutableIntStateOf(0)}
     if(visualId!=selectedBlock && blocks.none {it.id==visualId}) {
@@ -99,11 +97,6 @@ internal fun carouselPages(count: Int,index: Int,neighborSide: Int,slideTarget: 
     }}
     val latestSelect by rememberUpdatedState(onSelect)
     val index=blocks.indexOfFirst {it.id==visualId}.coerceAtLeast(0)
-    // Start the dismissal timer only after motion ends, without hiding the badge
-    // between the animation and its post-switch display.
-    LaunchedEffect(visualId,toast,dragging,settling) {
-        if(toast && !dragging && !settling) {delay(1000);toast=false}
-    }
     BoxWithConstraints(if(swipeBackdrop==null) modifier.clipToBounds() else modifier) {
         val cardWidth=maxWidth.coerceAtLeast(80.dp)
         val cardLeft=0.dp
@@ -118,7 +111,7 @@ internal fun carouselPages(count: Int,index: Int,neighborSide: Int,slideTarget: 
             onDispose {swipeBackdrop?.reveal={0f}}
         }
         val candidate by remember(stride,blocks) {derivedStateOf {
-            if(settling || toast) blocks.indexOfFirst {it.id==(settlingTarget ?: visualId)}.coerceAtLeast(0) else {
+            if(settling) blocks.indexOfFirst {it.id==(settlingTarget ?: visualId)}.coerceAtLeast(0) else {
                 val current=blocks.indexOfFirst {it.id==visualId}.coerceAtLeast(0)
                 if(blocks.isEmpty()) 0 else Math.floorMod(current+if(drag< -stride*.12f) 1 else if(drag>stride*.12f) -1 else 0,blocks.size)
             }
@@ -126,7 +119,7 @@ internal fun carouselPages(count: Int,index: Int,neighborSide: Int,slideTarget: 
         val flingSpeed=with(LocalDensity.current){450.dp.toPx()}
         fun settle(target: String,step: Int) {
             val from=visualId
-            Snapshot.withMutableSnapshot {settlingTarget=target;toast=target!=from;settling=true;dragging=false}
+            Snapshot.withMutableSnapshot {settlingTarget=target;settling=true;dragging=false}
             scope.launch {
                 val animation=Animatable(drag)
                 animation.animateTo(if(target==from) 0f else -step*stride,tween(190)) {if(visualId==from) drag=value}
@@ -150,7 +143,7 @@ internal fun carouselPages(count: Int,index: Int,neighborSide: Int,slideTarget: 
             if(slideToSelected && target>=0) {
                 slideSide=if(target>index) 1 else -1
                 settle(selectedBlock,slideSide)
-            } else Snapshot.withMutableSnapshot {visualId=selectedBlock;settlingTarget=selectedBlock;drag=0f;toast=true}
+            } else Snapshot.withMutableSnapshot {visualId=selectedBlock;settlingTarget=selectedBlock;drag=0f}
         }
         // Two-pane rings share one neighbor: render it on the gesture side so
         // each real pane keeps one AndroidView and one stable key.
@@ -264,7 +257,7 @@ internal fun carouselPages(count: Int,index: Int,neighborSide: Int,slideTarget: 
                                     view.onPaneDrag=if(center) {dx,active ->
                                         if(!settling) {
                                             settledSwipeOffset=0f
-                                            dragging=active;toast=false
+                                            dragging=active
                                             drag=if(blocks.size<2) dx*.2f else dx
                                             if(!active) drag=0f
                                         }
@@ -292,7 +285,7 @@ internal fun carouselPages(count: Int,index: Int,neighborSide: Int,slideTarget: 
                 launchDestination=visualId==liveBlock,backdrop=controlBackdrop,onClick=onBottom)
         }
         if(dockSwipeMap!=null) {
-            val target=blocks.getOrNull(candidate)?.id.takeIf {motion && slideSide==0 && blocks.size>1}
+            val target=if(motion && slideSide==0 && blocks.size>1) blocks.getOrNull(candidate)?.id else null
             DisposableEffect(dockSwipeMap,switchLayout,target,visualId,stride,blocks) {
                 dockSwipeMap.value=target?.let {
                     val from=blocks.indexOfFirst {block->block.id==visualId}.coerceAtLeast(0)
