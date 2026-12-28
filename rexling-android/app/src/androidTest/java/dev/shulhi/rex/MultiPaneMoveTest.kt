@@ -6,6 +6,9 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
@@ -48,17 +51,19 @@ class MultiPaneMoveTest {
         val scope=CoroutineScope(Dispatchers.Main)
         lateinit var client:RexConnection
         ui.runOnUiThread { client=RexConnection(app,scope,"") }
+        var statusHeight=0
         val toolbar=mutableStateOf(0.dp)
         try {
             ui.setContent {
                 androidx.compose.runtime.CompositionLocalProvider(LocalMaterial3Expressive provides true) {
+                    statusHeight=WindowInsets.statusBars.getTop(LocalDensity.current)
                     Box(Modifier.width(380.dp).height(300.dp).testTag("Workspace")) {
                         MultiPaneLayout(client,"session","tab",listOf(PanePlacement("base",0f,0f,1f,1f)),
                             "base","base",false,emptyMap(),emptySet(),11f,onFocus={_,_->},onView={},
                             onImage={_,_->false},onPaste={false},imeEnterSubmits=false,keyboardChrome={0},
                             extendsUnderNavigation=false,hazeState=remember {HazeState()},captureBackdrop=false,
                             floatingControlsHeight=toolbar.value,
-                            floatingPanes=listOf(PanePlacement("float",.25f,.5f,.5f,.5f,layer=1,floating=true)))
+                            floatingPanes=listOf(PanePlacement("float",.25f,0f,.5f,1f,layer=1,floating=true)))
                     }
                 }
             }
@@ -66,6 +71,7 @@ class MultiPaneMoveTest {
                 ui.runOnIdle {toolbar.value=height}
                 val workspace=ui.onNodeWithTag("Workspace").fetchSemanticsNode().boundsInRoot
                 val pane=ui.onNodeWithTag("Floating terminal pane").fetchSemanticsNode().boundsInRoot
+                assertEquals(workspace.top+statusHeight,pane.top,1f)
                 assertEquals(workspace.bottom-with(ui.density){height.toPx()},pane.bottom,1f)
             }
         } finally {

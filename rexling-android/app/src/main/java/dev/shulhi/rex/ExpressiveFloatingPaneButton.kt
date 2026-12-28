@@ -1,10 +1,12 @@
 package dev.shulhi.rex
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.lerp
 import kotlin.math.abs
 import androidx.compose.foundation.shape.CornerSize
@@ -30,6 +32,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 import androidx.compose.ui.window.*
@@ -43,15 +46,16 @@ internal object AboveTriggerEnd : PopupPositionProvider {
 }
 
 private val floatingGroupInset=4.dp
-private val floatingGroupEndRadius=7.dp
-private fun floatingGroupShape(endRadius: Dp)=RoundedCornerShape(
-    CornerSize(50),CornerSize(endRadius),CornerSize(endRadius),CornerSize(50))
-private val FloatingGroupStart=floatingGroupShape(floatingGroupEndRadius)
+internal val dockJoinRadius=7.dp
+internal val LocalDockedTabGroup=compositionLocalOf {false}
+internal val DockGroupLeadingShape=RoundedCornerShape(CornerSize(50),CornerSize(dockJoinRadius),CornerSize(dockJoinRadius),CornerSize(50))
+private val DockGroupTrailingShape=RoundedCornerShape(CornerSize(dockJoinRadius),CornerSize(50),CornerSize(50),CornerSize(dockJoinRadius))
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable internal fun ExpressiveFloatingPaneButton(panes: List<BlockItem>,active: String?,programs: Map<String,ProgramIdentity>,
     titles: Map<String,String>,directories: Map<String,String>,unread: Map<String,Int>,enabled: Boolean,
-    onChoose: (String)->Unit,onBounds: (Rect)->Unit,modifier: Modifier=Modifier,minimizing: String?=null,swipe: SwipeMap?=null) {
+    onChoose: (String)->Unit,onBounds: (Rect)->Unit,modifier: Modifier=Modifier,minimizing: String?=null,swipe: SwipeMap?=null,
+    switchingPane: Boolean=false) {
     if(panes.isEmpty()) return
     var expanded by remember(panes.map {it.id},enabled,active) {mutableStateOf(false)}
     fun title(pane: BlockItem)=(programs[pane.id] ?: ProgramIdentity.Loading).paneTitle(pane.label,titles[pane.id].orEmpty())
@@ -61,7 +65,14 @@ private val FloatingGroupStart=floatingGroupShape(floatingGroupEndRadius)
         else -> "Open floating pane: ${title(single)}"
     }
     val colors=MaterialTheme.colorScheme
-    Box {
+    val trailing=LocalDockedTabGroup.current
+    val highlightInset=if(trailing) 3.dp else floatingGroupInset
+    val inactiveFill=if(trailing) {
+        val tint=if(colors.surfaceContainer.luminance()>.5f) .08f else .30f
+        lerp(colors.surfaceContainer,colors.onSurface,tint)
+    } else colors.surfaceContainer
+    val shape=if(trailing) DockGroupTrailingShape else DockGroupLeadingShape
+    Box(Modifier.animateContentSize(MaterialTheme.motionScheme.fastSpatialSpec(), alignment=Alignment.CenterEnd)) {
         if(active!=null) {
             val index=panes.indexOfFirst {it.id==active}.coerceAtLeast(0)
             val strip=rememberScrollState()
@@ -80,39 +91,57 @@ private val FloatingGroupStart=floatingGroupShape(floatingGroupEndRadius)
             }
             BoxWithConstraints(modifier,contentAlignment=Alignment.Center) {
                 // Align the first circle with the rounded leading end.
-                val diameter=(maxHeight-floatingGroupInset*2).coerceIn(0.dp,44.dp)
+                val diameter=(maxHeight-highlightInset*2).coerceIn(0.dp,44.dp)
                 val gap=2.dp
                 val density=LocalDensity.current
+                val measurer=rememberTextMeasurer()
+                val titleStyle=ExpressiveType.detail
+                val inset=highlightInset*2
+                val visibleIcons=minOf(panes.size,2)
+                val labelLimit=(maxWidth-inset-diameter*visibleIcons-gap*(visibleIcons-1)).coerceAtLeast(0.dp)
+                val titleWidths=panes.map {pane->
+                    val labelText=title(pane)
+                    remember(measurer,labelText,titleStyle,density,labelLimit) {
+                        with(density) {(measurer.measure(labelText,style=titleStyle,maxLines=1).size.width.toDp()+8.dp).coerceAtMost(labelLimit)}
+                    }
+                }
+                val pos=position().coerceIn(0f,panes.lastIndex.toFloat())
+                fun selectionAt(i: Int)=(1f-abs(pos-i)).coerceIn(0f,1f)
+                val titleWidth=titleWidths.foldIndexed(0.dp) {i,width,item->width+item*selectionAt(i)}
+                val groupWidth=(diameter*panes.size+gap*(panes.size-1)+highlightInset*2+titleWidth).coerceAtMost(maxWidth)
                 LaunchedEffect(index,diameter,strip.maxValue) {
                     val start=with(density) {((diameter+gap)*index).roundToPx()}
                     strip.animateScrollTo(start.coerceAtMost(strip.maxValue))
                 }
-                Surface(Modifier.fillMaxHeight().width((diameter*panes.size+gap*(panes.size-1)+floatingGroupInset*2).coerceAtMost(108.dp))
+                Surface(Modifier.fillMaxHeight().width(groupWidth)
                     .onGloballyPositioned {onBounds(it.boundsInWindow())},
-                    shape=FloatingGroupStart,color=colors.dockFill,
+                    shape=shape,color=colors.dockFill,
                     border=BorderStroke(1.dp,colors.outlineVariant)) {
-                    Box(Modifier.padding(horizontal=floatingGroupInset).horizontalScroll(strip)) {
+                    Box(Modifier.padding(horizontal=highlightInset).horizontalScroll(strip)) {
                     Row(Modifier.fillMaxHeight().movingPaneHighlight(position,panes.size,diameter,diameter,
-                        colors.inverseSurface,gap,floatingGroupEndRadius-floatingGroupInset),
+                        colors.inverseSurface,gap,groupEnd=if(trailing) null else dockJoinRadius-highlightInset,
+                        extraWidth=titleWidth,groupStart=if(trailing) dockJoinRadius-highlightInset else null),
                         horizontalArrangement=Arrangement.spacedBy(gap),verticalAlignment=Alignment.CenterVertically) {
                         panes.forEachIndexed {paneIndex,pane->
                             val current=pane.id==active
                             val pending=pane.id==minimizing
-                            val selection=(1f-abs(position()-paneIndex)).coerceIn(0f,1f)
+                            val selection=selectionAt(paneIndex)
                             val fill=lerp(colors.dockFill,colors.inverseSurface,selection)
                             val ink=lerp(colors.secondary,colors.inverseOnSurface,selection)
-                            Box(Modifier.width(diameter).fillMaxHeight().clickable(enabled=enabled && !pending,role=Role.Button) {onChoose(pane.id)}
+                            Row(Modifier.width(diameter+titleWidths[paneIndex]*selection).fillMaxHeight().clickable(enabled=enabled && !pending,role=Role.Button) {onChoose(pane.id)}
                                 .semantics {
                                     selected=current
                                     if(pending) stateDescription="Minimizing"
                                     contentDescription=(if(current) "Minimize floating pane: " else "Open floating pane: ")+title(pane)
-                                },contentAlignment=Alignment.Center) {
+                                },verticalAlignment=Alignment.CenterVertically) {
                                 Box(Modifier.size(diameter),contentAlignment=Alignment.Center) {
                                     ProgramIcon(programs[pane.id] ?: ProgramIdentity.Terminal,Modifier.size(18.dp),
                                         ink,background=fill)
                                     if(pending) CircularWavyProgressIndicator(Modifier.size(30.dp),color=ink)
                                     if((unread[pane.id] ?: 0)>0) ExpressiveUnreadDot("Floating pane unread dot ${pane.id}")
                                 }
+                                if(selection>.5f) Text(title(pane),Modifier.padding(end=8.dp).graphicsLayer {alpha=2f*selection-1f},
+                                    color=ink,style=ExpressiveType.detail,maxLines=1,overflow=TextOverflow.Ellipsis)
                             }
                         }
                     }
@@ -125,45 +154,51 @@ private val FloatingGroupStart=floatingGroupShape(floatingGroupEndRadius)
                 selected=false
                 if(minimizing!=null) stateDescription="Minimizing"
             },
-            shape=FloatingGroupStart,color=colors.surfaceContainer,
+            shape=shape,color=inactiveFill,
             contentColor=colors.onSurface) {
-            Row(Modifier.then(if(enabled || minimizing!=null) Modifier else Modifier.graphicsLayer {alpha=.38f}),horizontalArrangement=Arrangement.Center,verticalAlignment=Alignment.CenterVertically) {
+            Row(Modifier.then(if(trailing && single==null) Modifier.padding(start=6.dp,end=10.dp) else Modifier)
+                .then(if(enabled || minimizing!=null || switchingPane) Modifier else Modifier.graphicsLayer {alpha=.38f}),horizontalArrangement=Arrangement.Center,verticalAlignment=Alignment.CenterVertically) {
                 Box(contentAlignment=Alignment.Center) {
                     val program=programs[minimizing ?: panes.first().id] ?: ProgramIdentity.Terminal
-                    ProgramIcon(program,Modifier.size(if(minimizing==null) 18.dp else 14.dp),background=colors.surfaceContainer)
+                    ProgramIcon(program,Modifier.size(if(minimizing==null) 18.dp else 14.dp),background=inactiveFill)
                     if(minimizing!=null) CircularWavyProgressIndicator(Modifier.size(32.dp),color=colors.onSurface)
                     if(panes.any {(unread[it.id] ?: 0)>0}) ExpressiveUnreadDot("Floating dock unread dot")
                 }
                 if(single==null) Text(panes.size.toString(),Modifier.padding(start=3.dp),style=ExpressiveType.count)
             }
         }
-        if(expanded) {
-            BackHandler {expanded=false}
-            Popup(AboveTriggerEnd,onDismissRequest={expanded=false},properties=PopupProperties(focusable=false)) {
-                Surface(Modifier.padding(bottom=4.dp).widthIn(max=280.dp),shape=MaterialTheme.shapes.large,
-                    color=colors.surface,border=BorderStroke(1.dp,colors.outlineVariant)) {
-                    val list=rememberLazyListState(initialFirstVisibleItemIndex=panes.indexOfFirst {it.id==active}.coerceAtLeast(0))
-                    LazyColumn(Modifier.heightIn(max=256.dp),state=list,contentPadding=PaddingValues(4.dp)) {
-                        items(panes,key={it.id}) {pane->
-                            val current=pane.id==active
-                            DropdownMenuItem(text={
-                                Text(listOf(title(pane),directories[pane.id].orEmpty()).filter {it.isNotBlank()}.joinToString(" · "),
-                                    color=if(current) colors.inverseOnSurface else colors.onSurface,
-                                    style=if(current) ExpressiveType.selected else ExpressiveType.group,
-                                    maxLines=1,overflow=TextOverflow.Ellipsis)
-                            },leadingIcon={
-                                Box(contentAlignment=Alignment.Center) {
-                                    ProgramIcon(programs[pane.id] ?: ProgramIdentity.Loading,Modifier.size(18.dp),
-                                        if(current) colors.inverseOnSurface else null,
-                                        background=if(current) colors.inverseSurface else colors.surface)
-                                    if((unread[pane.id] ?: 0)>0) ExpressiveUnreadDot("Floating pane unread dot ${pane.id}")
-                                }
-                            },trailingIcon=if(current) ({ChromeSymbol(ChromeIcon.CHECK,Modifier.size(18.dp),colors.inverseOnSurface)}) else null,
-                                modifier=Modifier.semantics {selected=current}.then(if(current)
-                                Modifier.background(colors.inverseSurface,MaterialTheme.shapes.medium) else Modifier),
-                                onClick={expanded=false;onChoose(pane.id)})
+        if(expanded) FloatingPanePicker(panes,active,programs,titles,directories,unread,onChoose) {expanded=false}
+    }
+}
+
+@Composable internal fun FloatingPanePicker(panes: List<BlockItem>,active: String?,programs: Map<String,ProgramIdentity>,
+    titles: Map<String,String>,directories: Map<String,String>,unread: Map<String,Int>,onChoose: (String)->Unit,onDismiss: ()->Unit) {
+    val colors=MaterialTheme.colorScheme
+    fun title(pane: BlockItem)=(programs[pane.id] ?: ProgramIdentity.Loading).paneTitle(pane.label,titles[pane.id].orEmpty())
+    BackHandler(onBack=onDismiss)
+    Popup(AboveTriggerEnd,onDismissRequest=onDismiss,properties=PopupProperties(focusable=false)) {
+        Surface(Modifier.padding(bottom=4.dp).widthIn(max=280.dp),shape=MaterialTheme.shapes.large,
+            color=colors.surface,border=BorderStroke(1.dp,colors.outlineVariant)) {
+            val list=rememberLazyListState(initialFirstVisibleItemIndex=panes.indexOfFirst {it.id==active}.coerceAtLeast(0))
+            LazyColumn(Modifier.heightIn(max=256.dp),state=list,contentPadding=PaddingValues(4.dp)) {
+                items(panes,key={it.id}) {pane->
+                    val current=pane.id==active
+                    DropdownMenuItem(text={
+                        Text(listOf(title(pane),directories[pane.id].orEmpty()).filter {it.isNotBlank()}.joinToString(" · "),
+                            color=if(current) colors.inverseOnSurface else colors.onSurface,
+                            style=if(current) ExpressiveType.selected else ExpressiveType.group,
+                            maxLines=1,overflow=TextOverflow.Ellipsis)
+                    },leadingIcon={
+                        Box(contentAlignment=Alignment.Center) {
+                            ProgramIcon(programs[pane.id] ?: ProgramIdentity.Loading,Modifier.size(18.dp),
+                                if(current) colors.inverseOnSurface else null,
+                                background=if(current) colors.inverseSurface else colors.surface)
+                            if((unread[pane.id] ?: 0)>0) ExpressiveUnreadDot("Floating pane unread dot ${pane.id}")
                         }
-                    }
+                    },trailingIcon=if(current) ({ChromeSymbol(ChromeIcon.CHECK,Modifier.size(18.dp),colors.inverseOnSurface)}) else null,
+                        modifier=Modifier.semantics {selected=current}.then(if(current)
+                        Modifier.background(colors.inverseSurface,MaterialTheme.shapes.medium) else Modifier),
+                        onClick={onDismiss();onChoose(pane.id)})
                 }
             }
         }

@@ -170,6 +170,105 @@ class ExpressiveTypingTest {
         ui.runOnIdle {org.junit.Assert.assertTrue(openedList)}
     }
 
+    @Test fun inactiveFloatingButtonKeepsItsAppearanceDuringTiledNavigation() {
+        var switching by mutableStateOf(false)
+        ui.setContent {
+            ExpressiveFloatingPaneButton(listOf(BlockItem("float","Logs")),null,emptyMap(),emptyMap(),emptyMap(),
+                emptyMap(),!switching,{},{},Modifier.size(50.dp,44.dp),switchingPane=switching)
+        }
+        val button=ui.onNodeWithContentDescription("Open floating pane: Logs")
+        val resting=button.assertIsEnabled().captureToImage().asAndroidBitmap()
+        ui.runOnIdle {switching=true}
+        org.junit.Assert.assertTrue(resting.sameAs(button.assertIsNotEnabled().captureToImage().asAndroidBitmap()))
+        ui.runOnIdle {switching=false}
+        org.junit.Assert.assertTrue(resting.sameAs(button.assertIsEnabled().captureToImage().asAndroidBitmap()))
+    }
+
+    @Test fun dockedHighlightAndMinimapFitTheInnerDockHeight() {
+        val blocks=listOf(BlockItem("a","First"),BlockItem("b","Second"))
+        val layout=listOf(PanePlacement("a",0f,0f,.5f,1f),PanePlacement("b",.5f,0f,.5f,1f))
+        var switching by mutableStateOf(false)
+        ui.setContent {
+            Box(Modifier.width(240.dp).height(38.dp).testTag("Dock")) {
+                TypingTabTitle("fish",ProgramIdentity.Terminal,{},{},docked=true) {
+                    ExpressivePanePill(blocks,"b",emptyMap(),emptySet(),{},{},
+                        swipeMap=if(switching) SwipeMap(layout,"b") else null,compactWhenNeeded=true)
+                }
+            }
+        }
+        val dock=ui.onNodeWithTag("Dock").getUnclippedBoundsInRoot()
+        val selected=ui.onNodeWithContentDescription("Second").getUnclippedBoundsInRoot()
+        for(inset in listOf(dock.right-selected.right,selected.top-dock.top,dock.bottom-selected.bottom))
+            assertEquals(3f,inset.value,.6f)
+        ui.runOnIdle {switching=true}
+        val map=ui.onNodeWithContentDescription("Pane switch layout").getUnclippedBoundsInRoot()
+        assertEquals(27f,map.height.value,.6f)
+        assertEquals(4f/3f,map.width/map.height,.03f)
+    }
+
+    @Test fun dockedFloatingPillSharesTheTabTitleSlot() {
+        var pillLeft=0f
+        var active by mutableStateOf(false)
+        ui.setContent {
+            Row(Modifier.width(450.dp).height(44.dp)) {
+                Box(Modifier.weight(1f)) {
+                    DockedTabGroup("fish",{modifier->
+                        ExpressiveFloatingPaneButton(listOf(BlockItem("f","Logs")),if(active) "f" else null,
+                            emptyMap(),emptyMap(),emptyMap(),emptyMap(),true,{active=!active},{pillLeft=it.left},modifier)
+                    }) {
+                        Box(Modifier.fillMaxSize().testTag("Docked main title")) {
+                            TypingTabTitle("fish",ProgramIdentity.Terminal,{},{},docked=true,panes={})
+                        }
+                    }
+                }
+                Spacer(Modifier.width(48.dp))
+                TypingKeyboardButtons({},true,null,null,null)
+            }
+        }
+        for(open in listOf(false,true)) {
+            val pill=ui.onNodeWithContentDescription(if(open) "Minimize floating pane: Logs" else "Open floating pane: Logs")
+            val main=ui.onNodeWithTag("Docked main title").getUnclippedBoundsInRoot()
+            pill.assertIsDisplayed()
+            val left=with(ui.density) {pillLeft.toDp()}
+            assertEquals(2f,(left-main.right).value,.6f)
+            if(open) {
+                val face=pill.captureToImage().toPixelMap()
+                val edge=with(ui.density) {2.dp.roundToPx()}
+                val y=with(ui.density) {6.dp.roundToPx()}
+                val fill=face[face.width/2,y]
+                assertEquals(fill,face[edge,y])
+                org.junit.Assert.assertNotEquals(fill,face[face.width-1-edge,y])
+            }
+            pill.performClick()
+        }
+    }
+
+    @Test fun floatingTitleUsesWidthLeftByMainTitle() {
+        val floatingTitle="Compiler output for the integration tests in the development workspace"
+        var mainTitle by mutableStateOf("fish")
+        var typing by mutableStateOf(false)
+        ui.setContent {
+            val floating: @Composable (Modifier)->Unit={modifier->
+                ExpressiveFloatingPaneButton(listOf(BlockItem("float",floatingTitle)),"float",
+                    emptyMap(),emptyMap(),emptyMap(),emptyMap(),true,{},{},modifier)
+            }
+            Box(Modifier.width(420.dp)) {
+                if(typing) TypingControls({},true,null,tabTitle=mainTitle,floatingButton=floating)
+                else ExpressiveDock(mainTitle,"Work",1,false,false,{},{},null,{},floatingButton=floating,
+                    contextProgram=ProgramIdentity.Terminal) {}
+            }
+        }
+        val chip=ui.onNodeWithContentDescription("Minimize floating pane: $floatingTitle")
+        for(keyboard in listOf(false,true)) {
+            ui.runOnIdle {typing=keyboard;mainTitle="fish"}
+            val roomy=chip.getUnclippedBoundsInRoot().width
+            ui.runOnIdle {mainTitle="Build results from the latest integration test run on the development server"}
+            val shared=chip.getUnclippedBoundsInRoot().width
+            org.junit.Assert.assertTrue("Expected more room with a short main title ($roomy vs $shared)",roomy>shared+24.dp)
+            ui.onNodeWithContentDescription(if(keyboard) "Hide keyboard" else "Show keyboard").assertIsDisplayed()
+        }
+    }
+
     @Test fun floatingPanesShareKeyboardGroupAndOpenUpward() {
         var typing by mutableStateOf(false)
         var panes by mutableStateOf(listOf(BlockItem("a","Build log"),BlockItem("b","Logs")))
@@ -191,6 +290,8 @@ class ExpressiveTypingTest {
             ui.runOnIdle {typing=open;active=if(open) "b" else null}
             if(open) {
                 val selected=ui.onNodeWithContentDescription("Minimize floating pane: Logs").assertIsSelected()
+                ui.onNodeWithText("Logs").assertIsDisplayed()
+                ui.onNodeWithText("Build log").assertDoesNotExist()
                 val preview=ui.onNodeWithTag("Typing controls preview").captureToImage().asAndroidBitmap()
                 val cache=androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext.cacheDir
                 java.io.File(cache,"typing-floating-pill.png").outputStream().use {preview.compress(android.graphics.Bitmap.CompressFormat.PNG,100,it)}
@@ -200,9 +301,9 @@ class ExpressiveTypingTest {
                 val radius=with(ui.density) {16.dp.roundToPx()}
                 val ink=face[cx,cy-radius+3]
                 org.junit.Assert.assertTrue("Expected dark selected fill in light theme",maxOf(ink.red,ink.green,ink.blue)<.3f)
-                assertEquals(ink,face[cx-radius+3,cy])
-                org.junit.Assert.assertNotEquals(ink,face[cx-radius+2,cy-radius+2])
-                assertEquals(ink,face[cx+radius-2,cy+radius-2])
+                assertEquals(ink,face[3,cy])
+                org.junit.Assert.assertNotEquals(ink,face[2,cy-radius+2])
+                assertEquals(ink,face[face.width-3,cy+radius-2])
                 selected.performClick()
                 ui.runOnIdle {assertEquals("b",chosen);minimizing="b"}
                 selected.assertIsNotEnabled().assert(hasStateDescription("Minimizing"))
@@ -211,7 +312,9 @@ class ExpressiveTypingTest {
                 ui.runOnIdle {minimizing=null;active="b"}
                 selected.assertIsEnabled()
                 ui.onNodeWithContentDescription("Open floating pane: Build log").assertIsNotSelected().performClick()
-                ui.runOnIdle {assertEquals("a",chosen)}
+                ui.runOnIdle {assertEquals("a",chosen);active="a"}
+                ui.onNodeWithText("Build log").assertIsDisplayed()
+                ui.onNodeWithText("Logs").assertDoesNotExist()
             } else {
                 val anchor=ui.onNodeWithContentDescription("Floating panes").assertIsNotSelected()
                 val bounds=anchor.getUnclippedBoundsInRoot()

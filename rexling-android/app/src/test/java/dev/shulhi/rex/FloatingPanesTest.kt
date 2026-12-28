@@ -1,11 +1,25 @@
 package dev.shulhi.rex
 
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.unit.dp
 import org.junit.Assert.*
 import org.junit.Test
 
 class FloatingPanesTest {
     private val window=WindowItem("tab","Tab",listOf(BlockItem("a","Editor"),BlockItem("f","Float"),BlockItem("b","Shell")),
         listOf(PanePlacement("f",0f,0f,1f,1f,floating=true)))
+    @Test fun onlyCornersOnTheFloatingLayerPerimeterAreRounded() {
+        val layer=PaneBounds(.1f,.2f,.8f,.6f)
+        val radius=18.dp
+        fun shape(x: Float,y: Float,w: Float,h: Float)=
+            floatingPaneShape(PanePlacement("pane",x,y,w,h,floating=true),layer,radius)
+        assertEquals(RoundedCornerShape(radius,0.dp,0.dp,radius),shape(.1f,.2f,.4f,.6f))
+        assertEquals(RoundedCornerShape(0.dp,radius,0.dp,0.dp),shape(.5f,.2f,.4f,.3f))
+        assertEquals(RoundedCornerShape(0.dp,0.dp,radius,0.dp),shape(.5f,.5f,.4f,.3f))
+        assertEquals(RoundedCornerShape(0.dp),shape(.3f,.4f,.1f,.1f))
+        assertEquals(RoundedCornerShape(radius),shape(.1f,.2f,.8f,.6f))
+    }
+
     @Test fun floatingPanesAreExcludedFromLoopingSwipesButStillOpenIndividually() {
         assertEquals(listOf("f"),window.floatingPanes().map {it.id})
         assertEquals(listOf("a","b"),window.carouselPanes(true,"a").map {it.id})

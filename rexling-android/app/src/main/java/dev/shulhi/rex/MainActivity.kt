@@ -12,6 +12,9 @@ import android.animation.ValueAnimator
 import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.updateTransition
 import androidx.compose.animation.core.Animatable
@@ -618,6 +621,7 @@ private val settingsSections=SettingsCategory.entries.map {category->
     val promptPane=PromptPane(model.activeServerId,displayedSession,chosen)
     val composer=if(openComposer==promptTarget && controlled && chosen==state.selectedBlock)
         model.promptDrafts[promptPane] else null
+    val workspaceView=androidx.compose.ui.platform.LocalView.current
     val keyboard=androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     val canCompose=controlled && chosen==state.selectedBlock && model.promptDrafts[promptPane]?.sending!=true
     fun openPrompt() {
@@ -649,8 +653,7 @@ private val settingsSections=SettingsCategory.entries.map {category->
     }
     fun toggleKeyboard() {
         sidebarOpen=false
-        if(composer!=null && keyboardVisible) keyboard?.hide()
-        else if(controlled && keyboardVisible) terminalView?.hideKeyboard() else showKeyboard()
+        if(keyboardShown || keyboardVisible) workspaceView.hideWorkspaceIme() else showKeyboard()
     }
     val keyboardAction: (@Composable ()->Unit)?=when {
         tabLayout.side -> ({
@@ -972,7 +975,10 @@ private val settingsSections=SettingsCategory.entries.map {category->
     val sharedKeyHost=pinnedSidebar && panelShown && model.servers.isNotEmpty()
     var measuredKeyHeight by remember {mutableIntStateOf(0)}
     val sharedKeyHeight=if(sharedKeyHost) with(keyboardDensity) {measuredKeyHeight.toDp()} else 0.dp
-    val tabTitle = if (expressive) window?.expressiveTabTitle(client.tabPaneIndex(window),
+    val floatingFocused=expressive && activeFloating!=null && dockedFloats.any {it.id==activeFloating.id}
+    val contextPane=if(floatingFocused) client.floatingNavigation.returnPane(displayedSession,window) else null
+    val dockProgram=state.programs[contextPane ?: chosen] ?: ProgramIdentity.Terminal
+    val tabTitle = if (expressive) window?.expressiveTabTitle(window.blocks.indexOfFirst {it.id==contextPane}.takeIf {it>=0} ?: client.tabPaneIndex(window),
         windows.indexOfFirst { it.id == activeWindowId } + 1, state).orEmpty() else ""
     val dockSwipeMap=remember(displayedSession,activeWindowId) {mutableStateOf<SwipeMap?>(null)}
     val wideKeyRow=expressive && unfoldedFullScreen
@@ -986,20 +992,29 @@ private val settingsSections=SettingsCategory.entries.map {category->
                 tiles.any {it.id==block.id} || floatingOverlay.any {it.id==block.id}
             }
         }
-        ExpressivePanePill(indicatorPanes,chosen,state.programs,state.workingBlocks,
+        AnimatedVisibility(visible=!floatingFocused,
+            enter=expandHorizontally(animationSpec=MaterialTheme.motionScheme.fastSpatialSpec()),
+            exit=shrinkHorizontally(animationSpec=MaterialTheme.motionScheme.fastSpatialSpec())) {
+            ExpressivePanePill(indicatorPanes,chosen,state.programs,state.workingBlocks,
             ::openPane,
             {pushDrawer(WorkspaceDrawer.PANES)},activityBadges.panes,dockSwipeMap.value,compactWhenNeeded=typing,miniDock=typing && !wideKeyRow)
+        }
     }
     val buttonPanes=if(expressive) dockedFloats else emptyList()
     val currentFloatingId=activeFloating?.id
+    val switchingTiledPane=state.connected && !state.creating && pendingRequest==null &&
+        navigation.session==null && navigation.block!=null && requested?.floating==false &&
+        window.blocks.any {it.id==state.selectedBlock}
+    val chooseFloating: (String)->Unit={id->if(id==currentFloatingId) minimizeFloating(id) else restoreFloating(id)}
     val floatingButton: (@Composable (Modifier)->Unit)?=if(buttonPanes.isNotEmpty()) ({modifier->
         ExpressiveFloatingPaneButton(buttonPanes,currentFloatingId,state.programs,state.titles,state.directories,
-            activityBadges.panes,ready,onChoose={id->if(id==currentFloatingId) minimizeFloating(id) else restoreFloating(id)},
-            onBounds={floatingMotion.dockBounds=it},modifier=modifier,minimizing=pendingMinimize,swipe=dockSwipeMap.value)
+            activityBadges.panes,ready,onChoose=chooseFloating,
+            onBounds={floatingMotion.dockBounds=it},modifier=modifier,minimizing=pendingMinimize,swipe=if(currentFloatingId!=null) dockSwipeMap.value else null,
+            switchingPane=switchingTiledPane)
     }) else null
     val keyboardCompose = if(expressive && canCompose && composer==null) ::openPrompt else null
     fun openSessionsSidebar() {
-        keyboard?.hide()
+        workspaceView.hideWorkspaceIme()
         temporarilyHidden=false
         expressiveTabs=false
         model.showActivity(false)
@@ -1025,11 +1040,17 @@ private val settingsSections=SettingsCategory.entries.map {category->
         onSwitchWorkspace=switchWorkspace,
         actions={tabActions(false,false)},
         onShowSidebar=if(wideKeyRow) restoreSidebar else null,
-        inlineTitle=if(wideKeyRow && tabTitle.isNotBlank()) ({
-            TypingTabTitle(tabTitle,state.programs[chosen] ?: ProgramIdentity.Terminal,{expressiveTabs=true},::openSessionsSidebar,docked=true,onPrevious=switchWorkspace,
+        inlineTitle=if(wideKeyRow && (tabTitle.isNotBlank() || floatingButton!=null)) ({
+            DockedTabGroup(tabTitle,floatingButton) {
+                TypingTabTitle(tabTitle,dockProgram,{expressiveTabs=true},::openSessionsSidebar,docked=true,onPrevious=switchWorkspace,
                 panes=paneIndicators.takeIf {blocks.isNotEmpty()})
+            }
         }) else null,
-        inlineKeyboard=if(wideKeyRow) ({TypingKeyboardButtons(::toggleKeyboard,ready,if(controlled) ({pasteClipboard()}) else null,groupedLatest,keyboardCompose,floatingButton)}) else null)
+        inlineKeyboard=if(wideKeyRow) ({
+            // Hiding the local IME does not depend on the destination pane acknowledging focus.
+            TypingKeyboardButtons(::toggleKeyboard,
+                keyboardShown || ready,if(controlled) ({pasteClipboard()}) else null,groupedLatest,keyboardCompose)
+        }) else null)
     }
     DockMotionHost(expressive) {
     SidebarWorkspace(sidebarSide,sidebarDrawerVisible && !expressive,{sidebarOpen=false},drawer=tabRail,backdropSource=liquidSource,
@@ -1049,12 +1070,12 @@ private val settingsSections=SettingsCategory.entries.map {category->
                         if(!hideTiledDock) ExpressiveDock(tabTitle,sessionLabel ?: displayedSession,windows.size,
                             expressiveTabs,windows.any { it.id!=activeWindowId && it.blocks.any { block->block.id in state.workingBlocks } },
                             onTabs={expressiveTabs=!expressiveTabs},onSessions=::openSessionsSidebar,
-                            onPrevious=switchWorkspace,onKeyboard=::toggleKeyboard,wide=unfoldedFullScreen,haze=dockHaze,onLatest=groupedLatest,onCompose=keyboardCompose,onRestoreSidebar=restoreSidebar,floatingButton=floatingButton,panes=paneIndicators)
+                            onPrevious=switchWorkspace,onKeyboard=::toggleKeyboard,wide=unfoldedFullScreen,haze=dockHaze,onLatest=groupedLatest,onCompose=keyboardCompose,onRestoreSidebar=restoreSidebar,floatingButton=floatingButton,contextProgram=dockProgram.takeIf {floatingFocused},panes=paneIndicators)
                     } else {
                         if(expressive && !unfoldedFullScreen) {
-                            TypingControls(::toggleKeyboard,ready,haze=dockHaze,
+                            TypingControls(::toggleKeyboard,keyboardShown || ready,haze=dockHaze,
                                 onPaste=if(controlled) ({pasteClipboard()}) else null, tabTitle=tabTitle,
-                                program=state.programs[chosen] ?: ProgramIdentity.Terminal,
+                                program=dockProgram,
                                 onTabs={expressiveTabs=true},onSessions=::openSessionsSidebar,onLatest=groupedLatest,onCompose=keyboardCompose,onRestoreSidebar=restoreSidebar,onPrevious=switchWorkspace,floatingButton=floatingButton,
                                 panes=paneIndicators.takeIf {blocks.isNotEmpty()})
                         }
@@ -1349,7 +1370,11 @@ private val settingsSections=SettingsCategory.entries.map {category->
             }) else null,
             onKeyboard=if(hideTiledDock && panelShown && !keyboardShown && composer==null) ::toggleKeyboard else null,
             onCompose=if(canCompose && composer==null) ::openPrompt else null,
-            floatingButton=floatingButton,footerClearance=sharedKeyHeight,pinned=showPinnedPanel,onTogglePin=if(wideSidebar) ({
+            floatingButton=floatingButton,floatingCount=buttonPanes.size,
+            floatingTitle=buttonPanes.firstOrNull {it.id==currentFloatingId}?.let {pane->
+                (state.programs[pane.id] ?: ProgramIdentity.Loading).paneTitle(pane.label,state.titles[pane.id].orEmpty())
+            },
+            footerClearance=sharedKeyHeight,pinned=showPinnedPanel,onTogglePin=if(wideSidebar) ({
                 sidebarOpen=pinnedSidebar
                 model.changeExpressiveSidebarPinned(!pinnedSidebar)
             }) else null,
@@ -1682,6 +1707,10 @@ private val settingsSections=SettingsCategory.entries.map {category->
             })
     }
 
+}
+
+internal fun android.view.View.hideWorkspaceIme() {
+    androidx.core.view.ViewCompat.getWindowInsetsController(this)?.hide(androidx.core.view.WindowInsetsCompat.Type.ime())
 }
 
 @Composable private fun WorkspaceBottomBar(
