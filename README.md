@@ -75,7 +75,7 @@ Studio to work on the app.
   to reopen a floating terminal.
 - **Automatic pane takeover** — opening a pane takes control and resizes its
   terminal to fit your screen, letting terminal applications reflow their text.
-- **Optional focus following** — enable **Settings → Workspace → Follow Rex’s focus** to follow the current tab. It is off by default. When another client or program focuses a pane, Rexling can show it without taking control. It stays put while you type.
+- **Optional focus following** — enable **Settings → Workspace → Follow Rex’s focus** to follow the current tab. It is off by default. When another client or program focuses a pane, Rexling can show it without taking control. It stays put while you type. To let a command addressed to this device open another session or tab, also enable **Allow session and tab switching**.
 - **Kitty graphics** — display terminal images through libghostty, including
   PNG/RGB/RGBA images, transparency and animation. Images restore with the
   terminal snapshot when reconnecting.

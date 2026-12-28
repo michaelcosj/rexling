@@ -463,6 +463,7 @@ struct Actor {
     focus_moved: Option<(String, String, u64)>,
     // The app has its keyboard or composer open.
     follow_enabled: bool,
+    allow_session_switching: bool,
     typing: bool,
     last_input: Option<(LastInput, tokio::time::Instant)>,
     awaiting_pane_selection: bool,
@@ -557,6 +558,7 @@ impl Actor {
             followed: None,
             focus_moved: None,
             follow_enabled: false,
+            allow_session_switching: false,
             typing: false,
             last_input: None,
             awaiting_pane_selection: false,
@@ -709,6 +711,7 @@ impl Actor {
                     // Not queued: hiding or pausing the app clears the queue, and typing would stay set.
                     if value["type"]=="follow_rex_focus" {
                         self.follow_enabled=value["enabled"]==true;
+                        self.allow_session_switching=self.follow_enabled && value["sessionSwitching"]==true;
                         self.follow_focus=None;
                         continue;
                     }
@@ -1507,8 +1510,45 @@ impl Actor {
             _=>()
         }
     }
+    async fn select_requested_session(&mut self, args: &Value) -> Result<()> {
+        ensure!(self.allow_session_switching, "Enable session and tab switching in Workspace settings");
+        ensure!(self.visible && !self.monitoring && !self.paused && self.phase == "connected" && !self.creating,
+            "This host is not available for navigation");
+        let session = args["session_id"].as_str().filter(|id| !id.is_empty()).context("session_id required")?;
+        let view = self.control.as_mut().context("not connected")?
+            .call("session.view", json!({"session_id":session})).await?;
+        let block = requested_terminal(&view, args)?;
+        ensure!(self.navigation_id >= self.latest_navigation.load(Ordering::Acquire), "Another navigation is pending");
+        if self.selected_session == session && self.selected_block == block {
+            return Ok(());
+        }
+        self.focus_moved = Some((session.to_owned(), block.to_owned(), self.navigation_id));
+        self.followed = self.focus_moved.clone();
+        if self.selected_session == session {
+            self.open_block(block.to_owned()).await?;
+        } else {
+            self.command(json!({"type":"session","id":session,"block":block,"navigationId":self.navigation_id})).await?;
+        }
+        ensure!(self.selected_session == session && self.selected_block == block, "The requested pane is unavailable");
+        Ok(())
+    }
     async fn event(&mut self, event: Value) -> Result<()> {
         let event = &event["payload"];
+        if event["type"] == "client_perform_requested" {
+            let request = &event["payload"];
+            let mut reply = json!({"call_id":request["call_id"]});
+            if request["action"] != "session.select" {
+                reply["error"] = json!({"code":"not_supported","message":"Unsupported Rexling action"});
+            } else if let Err(error) = self.select_requested_session(&request["args"]).await {
+                reply["error"] = json!({"code":"refused","message":error.to_string()});
+            } else {
+                reply["result"] = Value::Null;
+            }
+            return match self.control.as_mut().context("not connected")?.call("client.reply",reply).await {
+                Err(error) if !missing_terminal(&error) => Err(error),
+                _ => Ok(()),
+            };
+        }
         if event["type"] == "session_destroyed"
             && event["payload"]["session_id"].as_str() == Some(self.selected_session.as_str())
         {
@@ -2849,6 +2889,20 @@ fn program_task(endpoint: Endpoint, session: String, ids: Vec<String>) -> Progra
         .context("program metadata timed out")?
     })
 }
+fn requested_terminal<'a>(view: &'a Value, args: &Value) -> Result<&'a str> {
+    let window_id = args.get("window_id").unwrap_or(&view["active_window_id"])
+        .as_str().filter(|id| !id.is_empty()).context("A valid tab ID is required")?;
+    let window = view["windows"].as_array().into_iter().flatten()
+        .find(|window| window["window_id"] == window_id).context("The requested tab is unavailable")?;
+    let mut terminals = window["layers"].as_array().into_iter().flatten()
+        .filter(|layer| layer["state"] != "minimized")
+        .flat_map(|layer| layer["blocks"].as_array().into_iter().flatten())
+        .filter(|block| block["creator_name"] == "com.superlogical.terminal")
+        .filter_map(|block| block["block_id"].as_str());
+    let first = terminals.next().context("The requested tab has no visible terminal")?;
+    Ok(terminals.find(|id| window["focused_block_id"] == *id).unwrap_or(first))
+}
+
 fn tab_terminal_ids(window: &Value) -> Vec<&str> {
     window["layers"].as_array().into_iter().flatten()
         .flat_map(|layer| layer["blocks"].as_array().into_iter().flatten())
@@ -4876,6 +4930,62 @@ while True:
         let runtime=tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
         runtime.block_on(actor.command(json!({"type":"resize","columns":40,"rows":30}))).unwrap();
         assert_eq!(runtime.block_on(actor.command(json!({"type":"input","text":"x"}))).unwrap_err().to_string(),"Take control before typing");
+    }
+
+    #[test]
+    #[ignore = "requires an explicitly supplied owned Rex server"]
+    fn live_addressed_session_selection() {
+        use futures_util::FutureExt;
+        let server = std::env::var("REX_TEST_SERVER").unwrap();
+        let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        runtime.block_on(async {
+            let endpoint = Endpoint::new(&server, Duration::from_secs(5)).unwrap();
+            let mut caller = Control::connect_workspace(endpoint.clone(), None).await.unwrap();
+            let layout = json!({"layout":{"block":{"flavor":"com.superlogical.terminal.shell"}}});
+            let created = caller.call("session.create", json!({"initial_windows":[layout,layout]})).await.unwrap();
+            let session = &created["session_id"];
+            caller.attach(session.as_str().unwrap()).await.unwrap();
+            let original = caller.call("session.create", json!({"initial_windows":[layout]})).await.unwrap();
+            let windows = &created["initial_windows"];
+            let mut app = navigation_actor();
+            app.endpoint = Some(endpoint.clone());
+            app.connected(Control::connect_workspace(endpoint, None).await.unwrap()).await.unwrap();
+            app.command(json!({"type":"session","id":original["session_id"],"block":original["initial_windows"][0]["block_ids"][0]})).await.unwrap();
+            let client = app.control.as_ref().unwrap().client_id().unwrap().to_owned();
+            let result = std::panic::AssertUnwindSafe(async {
+                for (enabled, window, succeeds) in [(false, &windows[1]["window_id"], false),
+                    (true, &windows[1]["window_id"], true), (true, &json!("missing"), false),
+                    (true, &windows[0]["window_id"], true)] {
+                    app.allow_session_switching = enabled;
+                    let previous = app.selected_block.clone();
+                    let (reply, ()) = tokio::join!(
+                        caller.call("client.perform",json!({"client_id":client,"action":"session.select",
+                            "args":{"session_id":session,"window_id":window}})),
+                        async {
+                            loop {
+                                let message = app.control.as_mut().unwrap().next_message().await.unwrap();
+                                if message["payload"]["type"] == "client_perform_requested" {
+                                    app.event(message).await.unwrap();
+                                    break;
+                                }
+                            }
+                        }
+                    );
+                    assert_eq!(reply.is_ok(), succeeds, "{reply:?}");
+                    if succeeds {
+                        assert_eq!(&app.selected_session, session.as_str().unwrap());
+                        let target = windows.as_array().unwrap().iter().find(|w| &w["window_id"] == window).unwrap();
+                        assert_eq!(app.selected_block, target["block_ids"][0].as_str().unwrap());
+                    } else {
+                        assert_eq!(app.selected_block, previous);
+                    }
+                }
+            }).catch_unwind().await;
+            caller.call("session.destroy",json!({"session_id":session})).await.unwrap();
+            caller.attach(original["session_id"].as_str().unwrap()).await.unwrap();
+            caller.call("session.destroy",json!({"session_id":original["session_id"]})).await.unwrap();
+            if let Err(panic) = result { std::panic::resume_unwind(panic); }
+        });
     }
 
     #[test] fn confirmed_ownership_clears_only_the_stale_ownership_error() {

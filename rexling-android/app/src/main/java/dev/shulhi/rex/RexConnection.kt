@@ -18,6 +18,7 @@ import androidx.core.content.edit
 
 private val focusDependentCommands=setOf("input","paste","click","wheel","scroll","scroll_prompt","resize","take")
 
+internal const val ALLOW_SESSION_SWITCHING="allow_session_switching"
 internal const val FOLLOW_REX_FOCUS="follow_rex_focus"
 
 internal class RexConnection(private val application: Application, private val scope: CoroutineScope, val savedEndpoint: String, private val preferences: SharedPreferences = application.getSharedPreferences("rex",0)) {
@@ -667,7 +668,7 @@ internal class RexConnection(private val application: Application, private val s
     }
     fun keyboardShown() {keyboardRequest=""}
     /** Rex focus moved by another client doesn't switch panes while the user types. */
-    fun setFollowRexFocus(enabled: Boolean) {command("follow_rex_focus","enabled" to enabled)}
+    fun setFollowRexFocus(enabled: Boolean) {command("follow_rex_focus","enabled" to enabled,"sessionSwitching" to preferences.getBoolean(ALLOW_SESSION_SWITCHING,false))}
     fun typing(typing: Boolean) {command("typing","typing" to typing)}
     fun click(col: Int,row: Int,cw: Int,ch: Int) {
         flushImeComposition()

@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.dp
     toolbarSystemColors: Boolean=false,onToolbarSystemColors: (Boolean)->Unit={},
     hideKeyboardAfterSending: Boolean=false,onHideKeyboardAfterSending: (Boolean)->Unit={},
     separateSendAndNewline: Boolean=false,onSeparateSendAndNewline: (Boolean)->Unit={},
+    allowSessionSwitching: Boolean=false,onAllowSessionSwitching: (Boolean)->Unit={},
     followRexFocus: Boolean=false,onFollowRexFocus: (Boolean)->Unit={},
 ) {
     val scroll=rememberScrollState()
@@ -65,6 +66,19 @@ import androidx.compose.ui.unit.dp
                                 color=MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         Switch(checked=followRexFocus,onCheckedChange=null)
+                    }
+                    if (followRexFocus) {
+                        SettingsDivider()
+                        Row(Modifier.fillMaxWidth().toggleable(allowSessionSwitching,role=Role.Switch,onValueChange=onAllowSessionSwitching)
+                            .padding(start=32.dp,end=16.dp,top=10.dp,bottom=10.dp),verticalAlignment=Alignment.CenterVertically,
+                            horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+                            Column(Modifier.weight(1f)) {
+                                Text("Allow session and tab switching",style=WorkspaceType.row)
+                                Text("Let Rex commands sent to this device open a session or tab.",style=PreferenceType.detail,
+                                    color=MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            Switch(checked=allowSessionSwitching,onCheckedChange=null)
+                        }
                     }
                 }
 

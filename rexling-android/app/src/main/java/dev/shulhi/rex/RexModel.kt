@@ -308,6 +308,13 @@ class RexModel @JvmOverloads constructor(application: Application, preferenceNam
         private set
     internal var followRexFocus by mutableStateOf(preferences.getBoolean(FOLLOW_REX_FOCUS,false))
         private set
+    internal var allowSessionSwitching by mutableStateOf(preferences.getBoolean(ALLOW_SESSION_SWITCHING,false))
+        private set
+    internal fun changeAllowSessionSwitching(value: Boolean) {
+        allowSessionSwitching=value
+        preferences.edit {putBoolean(ALLOW_SESSION_SWITCHING,value)}
+        connections.values.forEach {it.setFollowRexFocus(followRexFocus)}
+    }
     internal fun changeFollowRexFocus(value: Boolean) {
         followRexFocus=value
         preferences.edit {putBoolean(FOLLOW_REX_FOCUS,value)}
