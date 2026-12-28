@@ -22,7 +22,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
@@ -62,7 +61,7 @@ internal data class AppBuildInfo(val version: String,val number: Int,val type: S
         }
         Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(14.dp)) {
             Image(painterResource(R.drawable.rexlink_dinosaur),contentDescription=null,
-                modifier=Modifier.size(64.dp).clip(RoundedCornerShape(16.dp)).background(Color.White).padding(4.dp))
+                modifier=Modifier.size(64.dp).padding(4.dp))
             Column(verticalArrangement=Arrangement.spacedBy(4.dp)) {
                 Text(stringResource(R.string.app_name),style=PreferenceType.title)
                 Text(stringResource(R.string.app_subtitle),style=PreferenceType.row,color=MaterialTheme.colorScheme.onSurfaceVariant)

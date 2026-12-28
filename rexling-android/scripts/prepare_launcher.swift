@@ -7,5 +7,5 @@ let data = try Data(contentsOf: source)
 guard let image = NSBitmapImageRep(data: data), image.pixelsWide == image.pixelsHigh else {
     fatalError("Expected square launcher artwork")
 }
-// The adaptive foreground supplies its own safe inset. Keep the full brush mark and paper.
+// The adaptive foreground supplies its own safe inset. Preserve the full brush mark and its original alpha channel.
 try data.write(to: output, options: .atomic)

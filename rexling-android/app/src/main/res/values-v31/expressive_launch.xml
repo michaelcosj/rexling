@@ -1,6 +1,6 @@
 <resources>
     <style name="Theme.Rex.ExpressiveLaunch" parent="Theme.Rex">
-        <item name="android:windowSplashScreenBackground">@color/launcher_background</item>
+        <item name="android:windowSplashScreenBackground">@color/expressive_launch_surface</item>
         <item name="android:windowSplashScreenAnimatedIcon">@drawable/dino_paint_seed</item>
         <item name="android:windowSplashScreenIconBackgroundColor">@android:color/transparent</item>
     </style>

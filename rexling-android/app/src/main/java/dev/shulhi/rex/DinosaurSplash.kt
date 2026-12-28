@@ -116,7 +116,7 @@ private class DinosaurSplash(context: Context) : View(context) {
     private fun stage(start: Float, end: Float) = ((fraction - start) / (end - start)).coerceIn(0f, 1f)
 
     override fun onDraw(canvas: Canvas) {
-        canvas.drawColor(context.getColor(R.color.launcher_background))
+        canvas.drawColor(context.getColor(R.color.expressive_launch_surface))
         val size = minOf(208f * resources.displayMetrics.density, width * .60f, height * .60f)
         canvas.save()
         canvas.translate((width - size) / 2f, (height - size) / 2f)

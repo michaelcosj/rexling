@@ -12,6 +12,6 @@
         <item name="android:navigationBarColor">@android:color/transparent</item>
     </style>
     <style name="Theme.Rex.ExpressiveLaunch" parent="Theme.Rex">
-        <item name="android:windowBackground">@color/launcher_background</item>
+        <item name="android:windowBackground">@color/expressive_launch_surface</item>
     </style>
 </resources>
