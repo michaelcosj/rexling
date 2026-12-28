@@ -255,7 +255,7 @@ class KeyboardBarTest {
                 uiMode=(uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or
                     if(dark) Configuration.UI_MODE_NIGHT_YES else Configuration.UI_MODE_NIGHT_NO
             }
-            CompositionLocalProvider(LocalMaterial3Expressive provides true, LocalConfiguration provides configuration) {
+            CompositionLocalProvider(LocalConfiguration provides configuration) {
                 val open=WindowInsets(bottom=320)
                 Column(Modifier.width(320.dp).background(Color.Magenta).testTag("Typing rows")) {
                     TypingControls({},true,null)
@@ -426,11 +426,9 @@ class KeyboardBarTest {
         capture("hidden-chevron-default",ui.onNodeWithTag("Keyboard test area"))
     }
     @Test fun expressiveToolbarRevealsAndSendsFunctionKeys() {
-        ui.setContent {CompositionLocalProvider(LocalMaterial3Expressive provides true) {
-            MaterialTheme {Box(Modifier.width(360.dp).statusBarsPadding()) {
-                KeyboardBar(true,true,false,false,false,true,{},{},{},{},{},{sent+=it},onKeyboard=null)
-            }}
-        }}
+        ui.setContent {MaterialTheme {Box(Modifier.width(360.dp).statusBarsPadding()) {
+            KeyboardBar(true,true,false,false,false,true,{},{},{},{},{},{sent+=it},onKeyboard=null)
+        }}}
         ui.onNodeWithContentDescription("Terminal keys").performTouchInput {swipeRight()}
         ui.onNodeWithContentDescription("Show extra keys").performClick()
         for(key in listOf("F1","F12")) ui.onNodeWithContentDescription("Function key $key").performClick()
@@ -439,11 +437,9 @@ class KeyboardBarTest {
         ui.onNodeWithContentDescription("Function key F1").assertDoesNotExist()
     }
     @Test fun revealedFnFormsAGroupWithQuickActions() {
-        ui.setContent {CompositionLocalProvider(LocalMaterial3Expressive provides true) {
-            MaterialTheme {Box(Modifier.width(360.dp).statusBarsPadding()) {
-                KeyboardBar(true,true,false,false,false,true,{},{},{},{},{},{},onQuickActions={},onKeyboard=null)
-            }}
-        }}
+        ui.setContent {MaterialTheme {Box(Modifier.width(360.dp).statusBarsPadding()) {
+            KeyboardBar(true,true,false,false,false,true,{},{},{},{},{},{},onQuickActions={},onKeyboard=null)
+        }}}
         val quick=ui.onNodeWithContentDescription("Quick actions")
         val fn=ui.onNodeWithContentDescription("Show extra keys")
         val row=ui.onNodeWithContentDescription("Terminal keys")
@@ -465,12 +461,10 @@ class KeyboardBarTest {
 
     @Test fun optionalFnKeyReflectsAndTogglesTheSharedPanel() {
         val panel=mutableStateOf(false)
-        ui.setContent {CompositionLocalProvider(LocalMaterial3Expressive provides true) {
-            MaterialTheme {Box(Modifier.width(360.dp).statusBarsPadding()) {
-                KeyboardBar(true,true,false,false,false,true,{},{},{},{},{},{sent+=it},
-                    toolbarKeys=listOf(ToolbarKey.FUNCTION_KEYS,ToolbarKey.ENTER),onKeyboard=null,extraKeys=panel)
-            }}
-        }}
+        ui.setContent {MaterialTheme {Box(Modifier.width(360.dp).statusBarsPadding()) {
+            KeyboardBar(true,true,false,false,false,true,{},{},{},{},{},{sent+=it},
+                toolbarKeys=listOf(ToolbarKey.FUNCTION_KEYS,ToolbarKey.ENTER),onKeyboard=null,extraKeys=panel)
+        }}}
         val fn=ui.onNodeWithContentDescription("Function keys")
         fn.assertIsNotSelected().performClick()
         fn.assertIsSelected()

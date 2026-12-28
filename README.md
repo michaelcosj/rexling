@@ -7,8 +7,7 @@ Access your terminal sessions from your phone or tablet, with touch controls
 for everyday shell work, Neovim, Codex and Claude.
 
 Rexling’s redesigned interface follows **Material 3 Expressive**, from the floating
-terminal dock to the grouped controls in the Sessions sidebar. This layout is
-the default. To switch back, turn on **Settings → Advanced → Experimental → Use classic UI**.
+terminal dock to the grouped controls in the Sessions sidebar.
 
 ### Fold cover display
 

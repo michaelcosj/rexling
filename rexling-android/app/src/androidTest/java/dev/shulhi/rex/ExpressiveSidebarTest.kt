@@ -35,12 +35,10 @@ class ExpressiveSidebarTest {
         val loading=androidx.compose.runtime.mutableStateOf(true)
         ui.mainClock.autoAdvance=false
         ui.setContent {
-            CompositionLocalProvider(LocalMaterial3Expressive provides true) {
-                RexTheme(false,ThemeCatalog.defaults[1]) {
-                    ExpressiveSessions(listOf(localSession,remoteSession),listOf(local,remote),localSession.key,"editor",
-                        SessionTreeActions({},{_,_->},newTab={}),androidx.compose.runtime.remember {SidebarNavigationState()},
-                        false,0,emptyMap(),{},{},{},{},hostsLoadingTabs=if(loading.value) setOf(remote.id) else emptySet())
-                }
+            RexTheme(false,ThemeCatalog.defaults[1]) {
+                ExpressiveSessions(listOf(localSession,remoteSession),listOf(local,remote),localSession.key,"editor",
+                    SessionTreeActions({},{_,_->},newTab={}),androidx.compose.runtime.remember {SidebarNavigationState()},
+                    false,0,emptyMap(),{},{},{},{},hostsLoadingTabs=if(loading.value) setOf(remote.id) else emptySet())
             }
         }
         val wave=ui.onNodeWithContentDescription("Loading tabs for Build server",useUnmergedTree=true).assertIsDisplayed()
@@ -98,7 +96,7 @@ class ExpressiveSidebarTest {
         val session=SessionTarget(host,SessionItem("project","Development"),tabItems=listOf(tab))
         var action=""
         ui.setContent {
-            CompositionLocalProvider(LocalMaterial3Expressive provides true,LocalGlassEffects provides false) {
+            CompositionLocalProvider(LocalGlassEffects provides false) {
                 RexTheme(dark,ThemeCatalog.defaults[if(dark) 0 else 1]) {
                     ExpressiveSessions(listOf(session),listOf(host,second),session.key,window.id,
                         SessionTreeActions({},{_,_->action="open"},newSession={action=it.id},newTab={action=it.key},tabActions={listOf(

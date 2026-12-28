@@ -44,7 +44,6 @@ import androidx.compose.ui.unit.dp
     var dock by remember(reorderKey,selectedWindow) {mutableStateOf<String?>(null)}
     var showLayout by rememberSaveable(reorderKey,selectedWindow) {mutableStateOf(false)}
     val preferredHeight=112.dp+76.dp*panes.size.coerceIn(3,7)
-    val expressive=LocalMaterial3Expressive.current
     val paneRows: @Composable ColumnScope.()->Unit={
         BoxWithConstraints(Modifier.fillMaxWidth().weight(1f,fill=false)) {
             Column(Modifier.fillMaxWidth().height(minOf(preferredHeight,maxHeight))) {
@@ -155,7 +154,7 @@ import androidx.compose.ui.unit.dp
             }
         }
     }
-    if(dock==null && expressive) {
+    if(dock==null) {
         var openRow by remember(selectedWindow) {mutableStateOf<String?>(null)}
         WorkspaceMenu(if(isUnfoldedFullScreen()) 531.dp else androidx.compose.ui.unit.Dp.Infinity,onClose) {
             LazyColumn(Modifier.weight(1f,fill=false)) {
@@ -213,10 +212,9 @@ import androidx.compose.ui.unit.dp
     reorderActions: List<CustomAccessibilityAction>,revealed: Boolean,onReveal: (Boolean)->Unit,actions: List<SwitcherRowAction>,
     trailing: @Composable ()->Unit={}) {
     val scheme=MaterialTheme.colorScheme
-    val expressive=LocalMaterial3Expressive.current
     SwitcherSwipeRow(revealed,onReveal,actions,enabled,modifier,
-        shape=RoundedCornerShape(if(expressive) 33.dp else 12.dp),actionHeight=if(expressive) 56.dp else 40.dp) {
-        Row(Modifier.fillMaxWidth().heightIn(min=if(expressive) 66.dp else 56.dp).background(if(expressive) (if(active) scheme.primary else scheme.surface) else scheme.surfaceVariant.copy(alpha=if(active) .8f else .35f))
+        shape=RoundedCornerShape(33.dp),actionHeight=56.dp) {
+        Row(Modifier.fillMaxWidth().heightIn(min=66.dp).background((if(active) scheme.primary else scheme.surface))
             .selectable(active,enabled=canOpen,role=Role.RadioButton,onClick=onSelect)
             .semantics {
                 contentDescription=description
@@ -226,11 +224,11 @@ import androidx.compose.ui.unit.dp
                 } else emptyList()
             }.padding(start=8.dp,end=12.dp,top=4.dp,bottom=4.dp),
             verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-            if(!expressive) Box(Modifier.width(3.dp).height(22.dp).then(if(active) Modifier.background(scheme.primary,RoundedCornerShape(2.dp)) else Modifier))
+
             Box(Modifier.width(36.dp),contentAlignment=Alignment.Center) {ProgramStack(programs,focus,fixedSlot=true)}
             Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(1.dp)) {
-                Text(title,style=WorkspaceType.pane,color=if(active && expressive) scheme.onPrimary else if(active) scheme.primary else scheme.onSurface,maxLines=1,overflow=TextOverflow.Ellipsis)
-                Text(subtitle,style=SettingsType.paneDetail,color=if(active && expressive) scheme.onPrimary else scheme.onSurfaceVariant,maxLines=1,overflow=TextOverflow.Ellipsis)
+                Text(title,style=WorkspaceType.pane,color=if(active) scheme.onPrimary else if(active) scheme.primary else scheme.onSurface,maxLines=1,overflow=TextOverflow.Ellipsis)
+                Text(subtitle,style=SettingsType.paneDetail,color=if(active) scheme.onPrimary else scheme.onSurfaceVariant,maxLines=1,overflow=TextOverflow.Ellipsis)
             }
             trailing()
         }

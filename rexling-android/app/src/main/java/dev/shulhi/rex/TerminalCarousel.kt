@@ -104,7 +104,6 @@ internal fun carouselPages(count: Int,index: Int,neighborSide: Int,slideTarget: 
     LaunchedEffect(visualId,toast,dragging,settling) {
         if(toast && !dragging && !settling) {delay(1000);toast=false}
     }
-    val expressive = LocalMaterial3Expressive.current
     BoxWithConstraints(if(swipeBackdrop==null) modifier.clipToBounds() else modifier) {
         val cardWidth=maxWidth.coerceAtLeast(80.dp)
         val cardLeft=0.dp
@@ -156,18 +155,14 @@ internal fun carouselPages(count: Int,index: Int,neighborSide: Int,slideTarget: 
         // Two-pane rings share one neighbor: render it on the gesture side so
         // each real pane keeps one AndroidView and one stable key.
         val neighborSide by remember { derivedStateOf { if(drag>0) -1 else 1 } }
-        val showSwitch=(dragging || settling || toast) && blocks.size>1 && blocks.getOrNull(candidate)!=null
-        val showProgramIndicator=!expressive && blocks.size>1 && paneIndicatorStyle==PaneIndicatorStyle.PROGRAM_ICONS
-        val programIndicatorLift=if(showProgramIndicator) 4.dp else 0.dp
         val showScrollToLatest by remember(visualId,liveBlock,liveScreen,previewFrame) {
             derivedStateOf {
                 val frame=liveScreen.takeIf {visualId==liveBlock} ?: previewFrame(visualId) ?: imeHandoff.frame(visualId)
                 (frame?.scroll?.below ?: 0)>0
             }
         }
-        val floatingChrome = expressive
         val chromeClearance = wideTypingInset ?: if(keyboardOpen) 106.dp else navigationInsets.asPaddingValues().calculateBottomPadding() + 60.dp
-        val scrollbackBottomExtension=if(floatingChrome) with(density) { chromeClearance.toPx() } else if(showProgramIndicator) with(density) {paneIndicatorStripHeight.toPx()} else 0f
+        val scrollbackBottomExtension=with(density) { chromeClearance.toPx() }
         val slideTarget=if(slideSide==0) -1 else blocks.indexOfFirst {it.id==settlingTarget}
         val pages=carouselPages(blocks.size,index,neighborSide,slideTarget,slideSide).map {(page,offset)->blocks[page] to offset}
         val retained=imeHandoff.retainFor(pages.map {it.first})
@@ -180,7 +175,7 @@ internal fun carouselPages(count: Int,index: Int,neighborSide: Int,slideTarget: 
         )
         val motion=dragging || settling
         val showLatestButton=visualId!=groupedLatestPane && showScrollToLatest && !motion && minimizing==null
-        val controlBackdrop=rememberPaneControlBackdrop(showProgramIndicator || showLatestButton || (!expressive && showSwitch),Color(palette.background))
+        val controlBackdrop=rememberPaneControlBackdrop(showLatestButton,Color(palette.background))
         val railExtension=if(motion && swipeBackdrop!=null) Modifier.layout {measurable,constraints->
             // Give the haze source room behind the rail and report the original viewport width.
             val inset=swipeBackdrop.railWidth
@@ -198,7 +193,7 @@ internal fun carouselPages(count: Int,index: Int,neighborSide: Int,slideTarget: 
         } else Modifier
         Box(Modifier.fillMaxSize().then(railExtension)
             .then(if(captureBackdrop || (motion && swipeBackdrop!=null) ||
-                (controlBackdrop==null && (showSwitch || showProgramIndicator || showLatestButton))) Modifier.captureHaze(haze) else Modifier)
+                (controlBackdrop==null && showLatestButton)) Modifier.captureHaze(haze) else Modifier)
             .then(if(controlBackdrop!=null) Modifier.layerBackdrop(controlBackdrop) else Modifier)
             .clipToBounds().then(pageInset)) {
         for((block,offset) in mountedPages) {
@@ -210,7 +205,7 @@ internal fun carouselPages(count: Int,index: Int,neighborSide: Int,slideTarget: 
             key(block.id) {
                 DisposableEffect(block.id,floatingMotion) {onDispose {imeHandoff.remove(block.id);floatingMotion?.forget(block.id)}}
                 val trackFloating=center && paneLayout.any {it.id==block.id && it.floating}
-                val shape=if(expressive && motion) RoundedCornerShape(28.dp) else if(squareCorners) androidx.compose.ui.graphics.RectangleShape else RoundedCornerShape(21.dp)
+                val shape=if(motion) RoundedCornerShape(28.dp) else if(squareCorners) androidx.compose.ui.graphics.RectangleShape else RoundedCornerShape(21.dp)
                 var keyboardFocus by remember {mutableStateOf<TerminalKeyboardFocus?>(null)}
                 val keyboardPan=remember {TerminalImePanState()}
                 Box(Modifier.width(cardWidth).fillMaxHeight().graphicsLayer {
@@ -242,9 +237,7 @@ internal fun carouselPages(count: Int,index: Int,neighborSide: Int,slideTarget: 
                                         if(view.keyboardPan==null) keyboardPan.followCursor()
                                     }
                                     view.onDimensions=if(center && block.id==liveBlock) onDimensions else {_,_->}
-                                    val bottomPadding=if(bottomControlsInset>0.dp || (!expressive && blocks.size>1)) 28 else 6
-                                    val bottomClearance=if(fitToKeyboard) 0 else navigationClearance.value.roundToInt()
-                                    view.setTerminalPaddingDp(12, if(floatingChrome) 0 else 8, if(floatingChrome) chromeClearance.value.roundToInt() else bottomPadding+bottomClearance, headerGutter=scrollbackHeaderPx)
+                                    view.setTerminalPaddingDp(12, 0, chromeClearance.value.roundToInt(), headerGutter=scrollbackHeaderPx)
                                     view.drawUnderHeader=drawUnderHeader && center
                                     view.scrollbackBottomExtension=scrollbackBottomExtension
                                     view.palette=palette;view.textSp=fontSize;view.typography=typography
@@ -291,57 +284,14 @@ internal fun carouselPages(count: Int,index: Int,neighborSide: Int,slideTarget: 
             }
         }
         }
-        if(blocks.size>1 && !LocalMaterial3Expressive.current) {
-            val indicatorControl=Modifier.draggable(
-                state=rememberDraggableState {if(dragging && !settling) drag+=it},
-                orientation=Orientation.Horizontal,enabled=!settling,
-                onDragStarted={if(!settling) {dragging=true;toast=false}},
-                onDragStopped={velocity->if(dragging && !settling) finish(drag,velocity)},
-            ).clickable(role=Role.Button,onClick=onPanes)
-                .semantics {contentDescription="Pane position indicator";stateDescription="Pane ${candidate+1} of ${blocks.size}"}
-            Box(Modifier.align(Alignment.BottomCenter).padding(bottom=bottomOverlayInset+programIndicatorLift).fillMaxWidth()
-                .height(paneIndicatorStripHeight),contentAlignment=Alignment.Center) {
-                when(paneIndicatorStyle) {
-                    PaneIndicatorStyle.DOTS -> PanePositionIndicator(index,blocks.size,offset={-drag/stride},modifier=indicatorControl)
-                    PaneIndicatorStyle.PROGRAM_ICONS -> {
-                        val keyboardMovingOrOpen by remember(imeInsets,density) {
-                            derivedStateOf {imeInsets.getBottom(density)>0}
-                        }
-                        val rebound=remember {Animatable(0f)}
-                        var wasKeyboardUp by remember {mutableStateOf(false)}
-                        LaunchedEffect(keyboardMovingOrOpen) {
-                            val closing=wasKeyboardUp && !keyboardMovingOrOpen
-                            wasKeyboardUp=keyboardMovingOrOpen
-                            rebound.snapTo(0f)
-                            if(closing) rebound.animateTo(0f,
-                                spring(dampingRatio=.65f,stiffness=Spring.StiffnessMediumLow),
-                                initialVelocity=with(density) {(-150).dp.toPx()})
-                        }
-                        ProgramPanePositionIndicator(index,blocks,programs,haze,
-                            modifier=Modifier.align(if(keyboardOpen) Alignment.TopCenter else Alignment.Center)
-                                .offset {IntOffset(0,rebound.value.roundToInt())}.then(indicatorControl),
-                            backdrop=controlBackdrop,offset={-drag/stride})
-                    }
-                }
-            }
-        }
+
         if(showLatestButton) {
             val edge=8.dp
-            val hasRoomBesideIndicator=maxWidth>=programIndicatorWidth(blocks.size)+(scrollToLatestHitSize+edge*2)*2
-            val alignWithIndicator=showProgramIndicator && hasRoomBesideIndicator && bottomControlsInset==0.dp
-            val indicatorClearance=if(showProgramIndicator && !hasRoomBesideIndicator) 24.dp else 0.dp
-            val latestBottomInset=if(expressive) edge+maxOf(chromeClearance,bottomControlsInset)
-                else if(alignWithIndicator) 0.dp else edge+maxOf(bottomControlsInset,indicatorClearance)
-            val indicatorSlack=paneIndicatorStripHeight-programIndicatorHeight
-            val indicatorBottomInset=programIndicatorLift+if(keyboardOpen) indicatorSlack else indicatorSlack/2
-            val latestGlassInset=(scrollToLatestHitSize-scrollToLatestGlassSize)/2
-            // Align the glass edges while keeping the full button target inside the viewport.
-            val latestOffset=if(alignWithIndicator) latestGlassInset-indicatorBottomInset else 0.dp
             ScrollToLatestButton(haze,Modifier.align(Alignment.BottomEnd)
-                .padding(end=edge,bottom=latestBottomInset+(if(expressive) 0.dp else bottomOverlayInset)),
-                launchDestination=visualId==liveBlock,visualOffset=latestOffset,backdrop=controlBackdrop,onClick=onBottom)
+                .padding(end=edge,bottom=edge+maxOf(chromeClearance,bottomControlsInset)),
+                launchDestination=visualId==liveBlock,backdrop=controlBackdrop,onClick=onBottom)
         }
-        if(expressive && dockSwipeMap!=null) {
+        if(dockSwipeMap!=null) {
             val target=blocks.getOrNull(candidate)?.id.takeIf {motion && slideSide==0 && blocks.size>1}
             DisposableEffect(dockSwipeMap,switchLayout,target,visualId,stride,blocks) {
                 dockSwipeMap.value=target?.let {
@@ -354,42 +304,7 @@ internal fun carouselPages(count: Int,index: Int,neighborSide: Int,slideTarget: 
                 onDispose {dockSwipeMap.value=null}
             }
         }
-        if(!expressive && showSwitch) {
-            val block=blocks[candidate]
-            Column(Modifier.align(Alignment.BottomCenter).padding(bottom=34.dp+bottomOverlayInset+programIndicatorLift)
-                .widthIn(max=(maxWidth-32.dp).coerceIn(80.dp,240.dp))
-                .semantics {contentDescription="Pane switch indicator";stateDescription=block.id},
-                horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(4.dp)) {
-                if(hasMinimap) PaneSwitchMinimap(switchLayout,block.id,Modifier.size(74.dp,48.dp),hazeState=haze,backdrop=controlBackdrop)
-                val program=programs[block.id] ?: ProgramIdentity.Loading
-                val title=program.paneTitle(block.label,titles[block.id].orEmpty())
-                PaneSwitchCaption(haze,program,title,
-                    directories[block.id].orEmpty(),backdrop=controlBackdrop)
-            }
-        }
-    }
-}
 
-@Composable internal fun PaneSwitchCaption(
-    haze: HazeState,program: ProgramIdentity,title: String,directory: String,
-    backdrop: Backdrop?=LocalWorkspaceLiquidBackdrop.current,
-) {
-    val colors=MaterialTheme.colorScheme
-    val darkBadge=colors.surface.luminance()<.45f
-    val glass=if(backdrop==null) Modifier.noticeGlass(haze,CircleShape,blur=18.dp,tintOpacity=.56f,lightOutline=true)
-        else Modifier.paneControlGlass(haze,backdrop,readable=true)
-    Row(glass
-        .semantics {contentDescription="Pane switch caption"}.padding(horizontal=12.dp,vertical=4.dp),
-        verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(9.dp)) {
-        PaneProgramTile(program,Modifier.size(22.dp,18.dp),false,0f)
-        Column(Modifier.weight(1f,fill=false)) {
-            Text(title,color=colors.onSurface,
-                style=ChromeType.section.copy(platformStyle=androidx.compose.ui.text.PlatformTextStyle(includeFontPadding=false)),
-                maxLines=1,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-            Text(directory,fontFamily=MonoUi,style=ChromeType.detail,maxLines=1,
-                overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                color=if(darkBadge) colors.onSurface else colors.onSurfaceVariant)
-        }
     }
 }
 

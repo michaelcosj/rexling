@@ -32,16 +32,14 @@ class ExpressiveWideDockTest {
         var focus by mutableStateOf("left")
         try {
             ui.setContent {
-                CompositionLocalProvider(LocalMaterial3Expressive provides true) {
-                    RexTheme(dark,ThemeCatalog.defaults[if(dark) 0 else 1]) {
-                        Box(Modifier.fillMaxSize(),contentAlignment=Alignment.BottomStart) {
-                            MultiPaneLayout(client,"session","tab",panes,focus,focus,false,programs,emptySet(),13f,
-                                onFocus={id,_->focus=id},onView={focusedView=it;it.screen=frame},onImage={_,_->false},onPaste={false},imeEnterSubmits=false,
-                                keyboardChrome={0},extendsUnderNavigation=true,hazeState=remember {HazeState()},captureBackdrop=false,
-                                splits=listOf(PaneSplitLine("split",true,.5f,0f,0f,1f,1f,"left","right")))
-                            ExpressiveDock("Editor", "Development",3,false,false,{},{},null,{},wide=true) {
-                                ExpressivePanePill(blocks,focus,programs,emptySet(),{focus=it},{})
-                            }
+                RexTheme(dark,ThemeCatalog.defaults[if(dark) 0 else 1]) {
+                    Box(Modifier.fillMaxSize(),contentAlignment=Alignment.BottomStart) {
+                        MultiPaneLayout(client,"session","tab",panes,focus,focus,false,programs,emptySet(),13f,
+                            onFocus={id,_->focus=id},onView={focusedView=it;it.screen=frame},onImage={_,_->false},onPaste={false},imeEnterSubmits=false,
+                            keyboardChrome={0},extendsUnderNavigation=true,hazeState=remember {HazeState()},captureBackdrop=false,
+                            splits=listOf(PaneSplitLine("split",true,.5f,0f,0f,1f,1f,"left","right")))
+                        ExpressiveDock("Editor", "Development",3,false,false,{},{},null,{},wide=true) {
+                            ExpressivePanePill(blocks,focus,programs,emptySet(),{focus=it},{})
                         }
                     }
                 }
@@ -63,10 +61,8 @@ class ExpressiveWideDockTest {
         var split: PaneSplit?=null
         var closed=false
         ui.setContent {
-            CompositionLocalProvider(LocalMaterial3Expressive provides true) {
-                RexTheme(false,ThemeCatalog.defaults[1]) {
-                    PaneCornerActions(Modifier,paneWidth=width,enabled=true,onSplit={split=it},onClose={closed=true})
-                }
+            RexTheme(false,ThemeCatalog.defaults[1]) {
+                PaneCornerActions(Modifier,paneWidth=width,enabled=true,onSplit={split=it},onClose={closed=true})
             }
         }
         val first=ui.onNodeWithContentDescription(PaneSplit.RIGHT.label)

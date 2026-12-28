@@ -23,10 +23,8 @@ class AllPanesDrawerTest {
         }
         var opened: PaneCatalogTarget?=null
         ui.setContent {
-            CompositionLocalProvider(LocalMaterial3Expressive provides true) {
-                RexTheme(false,ThemeCatalog.defaults[1]) {
-                    AllPanesDrawer(listOf(PaneCatalogSource(mac,panes,false,false)),mac.id,"s","p1",{},{}) {opened=it;true}
-                }
+            RexTheme(false,ThemeCatalog.defaults[1]) {
+                AllPanesDrawer(listOf(PaneCatalogSource(mac,panes,false,false)),mac.id,"s","p1",{},{}) {opened=it;true}
             }
         }
         val list=ui.onNode(hasScrollToIndexAction())

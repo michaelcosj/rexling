@@ -131,9 +131,9 @@ internal class PromptDraft(val pane: PromptPane) {
     val toolbar = LocalWorkspaceNoticeObstacles.current?.get(FloatingControlsNoticeAnchor)
     var paneBottom by remember { mutableFloatStateOf(0f) }
     val clearance = with(LocalDensity.current) { toolbar?.let { (paneBottom-it.top).coerceAtLeast(0f).toDp() } ?: 0.dp }
-    Box(Modifier.matchParentSize().then(if(LocalMaterial3Expressive.current) Modifier.onGloballyPositioned {
+    Box(Modifier.matchParentSize().then(Modifier.onGloballyPositioned {
         paneBottom=it.boundsInWindow().bottom
-    } else Modifier).pointerInput(draft) { detectTapGestures { close() } })
+    }).pointerInput(draft) { detectTapGestures { close() } })
     val shape = RoundedCornerShape(22.dp)
     Column(Modifier.align(Alignment.BottomCenter).padding(start=12.dp,end=12.dp,top=10.dp,bottom=10.dp+clearance)
         .widthIn(max = 600.dp).fillMaxWidth().testTag("Prompt composer")

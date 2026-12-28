@@ -35,15 +35,13 @@ class TerminalActionsDrawerTest {
         val themeLabel=if(dark) "Light theme" else "Dark theme"
         var theme=dark
         ui.setContent {
-            CompositionLocalProvider(LocalMaterial3Expressive provides true) {
-                RexTheme(dark,ThemeCatalog.defaults[if(dark) 0 else 1]) {
-                    ExpressiveSettingsSheet("Workspace",
-                        listOf(TerminalDrawerAction("Settings",ChromeIcon.SETTINGS,opensDrawer=true){},
-                            TerminalDrawerAction("Port forwards",ChromeIcon.PORT_FORWARD){},
-                            TerminalDrawerAction("Remote hosts",ChromeIcon.SERVER){},
-                            TerminalDrawerAction(themeLabel,ChromeIcon.MOON){theme=!dark}),
-                        emptyList(),false,null,{})
-                }
+            RexTheme(dark,ThemeCatalog.defaults[if(dark) 0 else 1]) {
+                ExpressiveSettingsSheet("Workspace",
+                    listOf(TerminalDrawerAction("Settings",ChromeIcon.SETTINGS,opensDrawer=true){},
+                        TerminalDrawerAction("Port forwards",ChromeIcon.PORT_FORWARD){},
+                        TerminalDrawerAction("Remote hosts",ChromeIcon.SERVER){},
+                        TerminalDrawerAction(themeLabel,ChromeIcon.MOON){theme=!dark}),
+                    emptyList(),false,null,{})
             }
         }
         ui.onNodeWithText("Settings").assertIsDisplayed()

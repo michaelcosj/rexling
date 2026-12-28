@@ -27,10 +27,8 @@ class ExpressiveTypingTest {
         var dark by mutableStateOf(false)
         var enabled by mutableStateOf(true)
         ui.setContent {
-            CompositionLocalProvider(LocalMaterial3Expressive provides true) {
-                RexTheme(dark,ThemeCatalog.defaults[if(dark) 0 else 1]) {
-                    ExpressiveIcon(ChromeIcon.ADD,"New tab",{},enabled=enabled)
-                }
+            RexTheme(dark,ThemeCatalog.defaults[if(dark) 0 else 1]) {
+                ExpressiveIcon(ChromeIcon.ADD,"New tab",{},enabled=enabled)
             }
         }
         val button=ui.onNodeWithContentDescription("New tab")
@@ -54,10 +52,8 @@ class ExpressiveTypingTest {
         val panes=listOf(PanePlacement("a",0f,0f,.5f,1f),PanePlacement("b",.5f,0f,.5f,1f))
         var travel by mutableFloatStateOf(0f)
         ui.setContent {
-            CompositionLocalProvider(LocalMaterial3Expressive provides true) {
-                PanePositionMap(panes,"a",Modifier.size(80.dp,60.dp).background(Color.White).testTag("map"),
-                    ink=Color.Black,swipe=SwipeMap(panes,"b","a","b","b"){travel})
-            }
+            PanePositionMap(panes,"a",Modifier.size(80.dp,60.dp).background(Color.White).testTag("map"),
+                ink=Color.Black,swipe=SwipeMap(panes,"b","a","b","b"){travel})
         }
         val map=ui.onNodeWithTag("map")
         fun check(position: Float, left: Boolean, middle: Boolean, right: Boolean) {
@@ -107,10 +103,8 @@ class ExpressiveTypingTest {
     @Test fun minimapKeepsFourByThreeAcrossDockSizes() {
         var slot by mutableStateOf(58.dp to 36.dp)
         ui.setContent {
-            CompositionLocalProvider(LocalMaterial3Expressive provides true) {
-                PanePositionMap(listOf(PanePlacement("one",0f,0f,1f,1f)),"one",
-                    Modifier.size(slot.first,slot.second).background(Color.White),showOutline=false,ink=Color.Black)
-            }
+            PanePositionMap(listOf(PanePlacement("one",0f,0f,1f,1f)),"one",
+                Modifier.size(slot.first,slot.second).background(Color.White),showOutline=false,ink=Color.Black)
         }
         for(dimensions in listOf(58.dp to 36.dp,48.dp to 22.dp,24.dp to 22.dp)) {
             ui.runOnIdle {slot=dimensions}
@@ -337,18 +331,16 @@ class ExpressiveTypingTest {
         val source=mutableStateOf(ActivitySource(host,true,false,"",false,listOf(record)))
         var last=""
         ui.setContent {
-            CompositionLocalProvider(LocalMaterial3Expressive provides true) {
-                RexTheme(dark,ThemeCatalog.defaults[if(dark) 0 else 1]) {
-                    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),contentAlignment=Alignment.BottomCenter) {
-                        ExpressiveTopActions(ActivityBadgePolicy.route(listOf(source.value),host,"other session",emptyList()).outsideTab("current")>0,
-                            false,{last="activity"},{},Modifier.align(Alignment.TopEnd))
-                        Column(Modifier.width(360.dp).navigationBarsPadding()) {
-                            Box {
-                                TypingControls({last="keyboard"},true,null,tabTitle="Rexling client | rexling",onTabs={last="tabs"},onSessions={last="sessions"},onLatest={last="latest"},onCompose={last="compose"},onPrevious={last="previous"})
-                            }
-                            KeyboardBar(true,true,false,false,false,true,{},{},{},{},{},{last=it},
-                                onQuickActions={last="actions"},onKeyboard=null,onSettings={last="settings"})
+            RexTheme(dark,ThemeCatalog.defaults[if(dark) 0 else 1]) {
+                Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),contentAlignment=Alignment.BottomCenter) {
+                    ExpressiveTopActions(ActivityBadgePolicy.route(listOf(source.value),host,"other session",emptyList()).outsideTab("current")>0,
+                        false,{last="activity"},{},Modifier.align(Alignment.TopEnd))
+                    Column(Modifier.width(360.dp).navigationBarsPadding()) {
+                        Box {
+                            TypingControls({last="keyboard"},true,null,tabTitle="Rexling client | rexling",onTabs={last="tabs"},onSessions={last="sessions"},onLatest={last="latest"},onCompose={last="compose"},onPrevious={last="previous"})
                         }
+                        KeyboardBar(true,true,false,false,false,true,{},{},{},{},{},{last=it},
+                            onQuickActions={last="actions"},onKeyboard=null,onSettings={last="settings"})
                     }
                 }
             }
@@ -388,12 +380,10 @@ class ExpressiveTypingTest {
     }
     @Test fun dockedTitleKeepsWhiteWorkspaceSurfaceOnTintedKeyboard() {
         ui.setContent {
-            CompositionLocalProvider(LocalMaterial3Expressive provides true) {
-                MaterialTheme(colorScheme=expressiveLight.copy(surface=Color.LightGray)) {
-                    KeyboardBar(true,true,false,false,false,true,{},{},{},{},{},{},
-                        onQuickActions={},onKeyboard=null,dockColors=expressiveLight,
-                        inlineTitle={TypingTabTitle("sh",ProgramIdentity.Terminal,{},{},docked=true)})
-                }
+            MaterialTheme(colorScheme=expressiveLight.copy(surface=Color.LightGray)) {
+                KeyboardBar(true,true,false,false,false,true,{},{},{},{},{},{},
+                    onQuickActions={},onKeyboard=null,dockColors=expressiveLight,
+                    inlineTitle={TypingTabTitle("sh",ProgramIdentity.Terminal,{},{},docked=true)})
             }
         }
         val pixels=ui.onNodeWithText("sh").captureToImage().toPixelMap()
@@ -402,11 +392,9 @@ class ExpressiveTypingTest {
 
     @Test fun wideTitlePillFillsTheGapEvenWithAShortName() {
         ui.setContent {
-            CompositionLocalProvider(LocalMaterial3Expressive provides true) {
-                KeyboardBar(true,true,false,false,false,true,{},{},{},{},{},{},
-                    onQuickActions={},onKeyboard=null,
-                    inlineTitle={TypingTabTitle("sh",ProgramIdentity.Terminal,{},{})})
-            }
+            KeyboardBar(true,true,false,false,false,true,{},{},{},{},{},{},
+                onQuickActions={},onKeyboard=null,
+                inlineTitle={TypingTabTitle("sh",ProgramIdentity.Terminal,{},{})})
         }
         val quick=ui.onNodeWithContentDescription("Quick actions").getUnclippedBoundsInRoot()
         val title=ui.onNodeWithText("sh").getUnclippedBoundsInRoot()
@@ -427,15 +415,13 @@ class ExpressiveTypingTest {
     @Test fun wideTitleAndPaneIconsHaveSeparateTargetsOnTheKeyRow() {
         var action=""
         ui.setContent {
-            CompositionLocalProvider(LocalMaterial3Expressive provides true) {
-                KeyboardBar(true,true,false,false,false,true,{},{},{},{},{},{},
-                    onQuickActions={},onKeyboard=null,onShowSidebar={action="sidebar"},inlineTitle={
-                        TypingTabTitle("Work",ProgramIdentity.Terminal,{action="tabs"},{action="sessions"},docked=true,onPrevious={action="previous"}) {
-                            ExpressivePanePill(listOf(BlockItem("a","Shell"),BlockItem("b","Editor")),"a",
-                                emptyMap(),emptySet(),{action=it},{action="panes"})
-                        }
-                    })
-            }
+            KeyboardBar(true,true,false,false,false,true,{},{},{},{},{},{},
+                onQuickActions={},onKeyboard=null,onShowSidebar={action="sidebar"},inlineTitle={
+                    TypingTabTitle("Work",ProgramIdentity.Terminal,{action="tabs"},{action="sessions"},docked=true,onPrevious={action="previous"}) {
+                        ExpressivePanePill(listOf(BlockItem("a","Shell"),BlockItem("b","Editor")),"a",
+                            emptyMap(),emptySet(),{action=it},{action="panes"})
+                    }
+                })
         }
         val sidebar=ui.onNodeWithContentDescription("Show sidebar").assertIsDisplayed()
         val bounds=sidebar.getUnclippedBoundsInRoot()
@@ -487,12 +473,10 @@ class ExpressiveTypingTest {
         var typing by mutableStateOf(false)
         val mounted = mutableSetOf<Boolean>()
         ui.setContent {
-            CompositionLocalProvider(LocalMaterial3Expressive provides true) {
-                RexTheme(false, ThemeCatalog.defaults[1]) {
-                    ExpressiveKeyboardTransition(typing) { keys ->
-                        DisposableEffect(keys) { mounted.add(keys); onDispose { mounted.remove(keys) } }
-                        androidx.compose.material3.Text(if (keys) "Key row" else "Session bar")
-                    }
+            RexTheme(false, ThemeCatalog.defaults[1]) {
+                ExpressiveKeyboardTransition(typing) { keys ->
+                    DisposableEffect(keys) { mounted.add(keys); onDispose { mounted.remove(keys) } }
+                    androidx.compose.material3.Text(if (keys) "Key row" else "Session bar")
                 }
             }
         }

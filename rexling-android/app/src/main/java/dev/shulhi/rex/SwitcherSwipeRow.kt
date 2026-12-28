@@ -57,14 +57,13 @@ internal data class SwitcherRowAction(
     sidebarActions: Boolean = false,
     content: @Composable () -> Unit,
 ) {
-    val expressive=LocalMaterial3Expressive.current
     val state = remember { AnchoredDraggableState(false) }
     val notify by rememberUpdatedState(onReveal)
     val canSwipe = enabled && actions.any { it.enabled }
     val (regular, destructive) = actions.partition { !it.destructive }
-    val islandGap = if(expressive && regular.isNotEmpty() && destructive.isNotEmpty()) 2.dp else if (regular.isNotEmpty() && destructive.isNotEmpty()) 6.dp else 0.dp
+    val islandGap = if(regular.isNotEmpty() && destructive.isNotEmpty()) 2.dp else if (regular.isNotEmpty() && destructive.isNotEmpty()) 6.dp else 0.dp
     val colors = MaterialTheme.colorScheme
-    val actionWidth = if(expressive) 44.dp else if(sidebarActions) 40.dp else 46.dp
+    val actionWidth = 44.dp
     val threshold = with(LocalDensity.current) { 36.dp.toPx() }
     val fling = AnchoredDraggableDefaults.flingBehavior(state, positionalThreshold = { minOf(threshold, it / 2) })
 
@@ -93,7 +92,7 @@ internal data class SwitcherRowAction(
             alpha = if (state.offset.isNaN() || state.offset == 0f) 0f else 1f
         } else Modifier), contentAlignment = Alignment.CenterEnd) {
             Row(
-                Modifier.width(actionWidth * actions.size + islandGap + 12.dp + (if(expressive) 2.dp*(regular.size-1).coerceAtLeast(0) else 0.dp)).onSizeChanged { size ->
+                Modifier.width(actionWidth * actions.size + islandGap + 12.dp + (2.dp*(regular.size-1).coerceAtLeast(0))).onSizeChanged { size ->
                     state.updateAnchors(DraggableAnchors {
                         false at 0f
                         if (actions.isNotEmpty() && size.width > 0) true at -size.width.toFloat()
@@ -105,26 +104,26 @@ internal data class SwitcherRowAction(
                 val visible = state.settledValue && revealed
                 if (regular.isNotEmpty()) {
                     SwipeActionIsland(
-                        regular, if(expressive) colors.surfaceVariant else if(sidebarActions && !expressive) colors.surfaceContainerHighest else colors.primaryContainer,
-                        if(expressive || sidebarActions) colors.onSurface else colors.onPrimaryContainer,
+                        regular, colors.surfaceVariant,
+                        colors.onSurface,
                         visible, enabled, onReveal, actionHeight, Modifier.weight(regular.size.toFloat()), sidebarActions,
                     )
                 }
                 if (destructive.isNotEmpty()) {
                     SwipeActionIsland(
-                        destructive, if(expressive) colors.surfaceVariant else if(sidebarActions && !expressive) lerp(colors.surface,colors.error,.13f) else colors.errorContainer,
-                        if(expressive || sidebarActions) colors.error else colors.onErrorContainer,
+                        destructive, colors.surfaceVariant,
+                        colors.error,
                         visible, enabled, onReveal, actionHeight, Modifier.weight(destructive.size.toFloat()), sidebarActions,
                     )
                 }
             }
         }
-        val front=if(expressive) Modifier.layout { measurable,constraints ->
+        val front=Modifier.layout { measurable,constraints ->
             val hidden=(-(state.offset.takeUnless {it.isNaN()} ?: 0f)).roundToInt().coerceIn(0,constraints.maxWidth)
             val remaining=constraints.maxWidth-hidden
             val item=measurable.measure(constraints.copy(minWidth=0,maxWidth=remaining))
             layout(constraints.maxWidth,item.height) {item.placeRelative(0,0)}
-        } else Modifier.offset { IntOffset(state.offset.takeUnless { it.isNaN() }?.roundToInt() ?: 0, 0) }
+        }
         Box(front.then(if(sidebarActions) Modifier.graphicsLayer {
                 this.shape=SidebarSwipedRowShape
                 clip=!state.offset.isNaN() && state.offset!=0f
@@ -148,40 +147,16 @@ internal data class SwitcherRowAction(
     modifier: Modifier,
     circleButtons: Boolean,
 ) {
-    if(LocalMaterial3Expressive.current) {
-        Row(modifier.height(height),horizontalArrangement=Arrangement.spacedBy(2.dp)) {
-            actions.forEachIndexed {index,action->
-                val outer=20.dp
-                val start=if(index==0 && !action.destructive) outer else 6.dp
-                val end=if(index==actions.lastIndex && action.destructive) outer else 6.dp
-                Box(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(topStart=start,bottomStart=start,topEnd=end,bottomEnd=end))
-                    .background(background).then(if(visible) Modifier.clickable(enabled && action.enabled,role=Role.Button) {
-                        onReveal(false);action.run()
-                    }.semantics {contentDescription=action.label} else Modifier),contentAlignment=Alignment.Center) {
-                    ChromeSymbol(action.icon,Modifier.size(20.dp),if(enabled && action.enabled) tint else MaterialTheme.colorScheme.onSurface.copy(alpha=.38f))
-                }
-            }
-        }
-        return
-    }
-    Row(modifier.height(height).then(if(circleButtons) Modifier
-        else Modifier.clip(RoundedCornerShape(percent=50)).background(background))) {
-        for (action in actions) {
-            Box(
-                Modifier.weight(1f).fillMaxHeight()
-                    .then(if (visible) Modifier.clickable(enabled && action.enabled, role = Role.Button) {
-                        onReveal(false)
-                        action.run()
-                    }.semantics { contentDescription = action.label } else Modifier),
-                contentAlignment = Alignment.Center,
-            ) {
-                val ink=if (action.enabled) tint else tint.copy(alpha = .38f)
-                if (circleButtons) {
-                    Box(Modifier.size(minOf(34.dp,height-4.dp)).background(background,CircleShape)
-                        .border(.75.dp,ink.copy(alpha=.20f),CircleShape),contentAlignment=Alignment.Center) {
-                        ChromeSymbol(action.icon,Modifier.size(17.dp),ink)
-                    }
-                } else ChromeSymbol(action.icon,Modifier.size(20.dp),ink)
+    Row(modifier.height(height),horizontalArrangement=Arrangement.spacedBy(2.dp)) {
+        actions.forEachIndexed {index,action->
+            val outer=20.dp
+            val start=if(index==0 && !action.destructive) outer else 6.dp
+            val end=if(index==actions.lastIndex && action.destructive) outer else 6.dp
+            Box(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(topStart=start,bottomStart=start,topEnd=end,bottomEnd=end))
+                .background(background).then(if(visible) Modifier.clickable(enabled && action.enabled,role=Role.Button) {
+                    onReveal(false);action.run()
+                }.semantics {contentDescription=action.label} else Modifier),contentAlignment=Alignment.Center) {
+                ChromeSymbol(action.icon,Modifier.size(20.dp),if(enabled && action.enabled) tint else MaterialTheme.colorScheme.onSurface.copy(alpha=.38f))
             }
         }
     }

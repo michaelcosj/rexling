@@ -38,12 +38,12 @@ class ExpressiveDockTest {
     private fun checkDock(dark: Boolean,compact: Boolean=false) {
         var event=""
         ui.setContent {
-            androidx.compose.runtime.CompositionLocalProvider(LocalMaterial3Expressive provides true) { RexTheme(dark,ThemeCatalog.defaults[if(dark) 0 else 1]) {
+            RexTheme(dark,ThemeCatalog.defaults[if(dark) 0 else 1]) {
                 androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.widthIn(max=if(compact) 320.dp else 600.dp).fillMaxSize().background(androidx.compose.ui.graphics.Color(LocalTerminalPalette.current.background)),contentAlignment=androidx.compose.ui.Alignment.BottomCenter) { ExpressiveDock("Editor", "Session",2,false,false,{event="tabs"},{event="sidebar"},{event="previous"},
                     {event="keyboard"},onCompose={event="compose"}) {
                     ExpressivePanePill(listOf(BlockItem("a","fish"),BlockItem("b","nvim")),"b",mapOf("a" to ProgramIdentity.Terminal,"b" to ProgramIdentity.resolve(listOf("nvim"))),emptySet(),{},{})
                 }}
-            } }
+            }
         }
         val tabs=ui.onNodeWithContentDescription("Tabs, 2")
         ui.waitForIdle()
@@ -73,17 +73,15 @@ class ExpressiveDockTest {
     private fun checkHaze(dark: Boolean,mini: Boolean=false) {
         var backdrop by mutableStateOf(Color.Red)
         ui.setContent {
-            CompositionLocalProvider(LocalMaterial3Expressive provides true) {
-                RexTheme(dark, ThemeCatalog.defaults[if (dark) 0 else 1]) {
-                    val haze = remember { HazeState() }
-                    Box(Modifier.fillMaxSize().testTag("workspace"), contentAlignment = Alignment.BottomCenter) {
-                        Box(Modifier.fillMaxSize().captureHaze(haze)) {
-                            AndroidView(factory = { android.view.View(it) }, modifier = Modifier.fillMaxSize(),
-                                update = { it.setBackgroundColor(backdrop.toArgb()) })
-                        }
-                        if(mini) TypingControls({},true,null,tabTitle="Editor",haze=haze,panes={})
-                        else ExpressiveDock("Editor", "Session", 1, false, false, {}, {}, null, {}, haze = haze) {}
+            RexTheme(dark, ThemeCatalog.defaults[if (dark) 0 else 1]) {
+                val haze = remember { HazeState() }
+                Box(Modifier.fillMaxSize().testTag("workspace"), contentAlignment = Alignment.BottomCenter) {
+                    Box(Modifier.fillMaxSize().captureHaze(haze)) {
+                        AndroidView(factory = { android.view.View(it) }, modifier = Modifier.fillMaxSize(),
+                            update = { it.setBackgroundColor(backdrop.toArgb()) })
                     }
+                    if(mini) TypingControls({},true,null,tabTitle="Editor",haze=haze,panes={})
+                    else ExpressiveDock("Editor", "Session", 1, false, false, {}, {}, null, {}, haze = haze) {}
                 }
             }
         }
@@ -137,7 +135,7 @@ class ExpressiveDockTest {
         var selected by mutableStateOf(false)
         val shell = ProgramIdentity.resolve(listOf("fish"))
         ui.setContent {
-            CompositionLocalProvider(LocalMaterial3Expressive provides true, LocalMonochromeIcons provides monochrome) {
+            CompositionLocalProvider(LocalMonochromeIcons provides monochrome) {
                 RexTheme(theme.terminal.dark, theme) {
                     FannedPrograms(listOf(shell), 0, MaterialTheme.colorScheme.surface,
                         selected = selected, useProgramColors = true)
@@ -163,7 +161,7 @@ class ExpressiveDockTest {
         var theme by mutableStateOf(ThemeCatalog.defaults[1])
         var monochrome by mutableStateOf(false)
         ui.setContent {
-            CompositionLocalProvider(LocalMaterial3Expressive provides true,LocalExpressiveMonochrome provides monochrome) {
+            CompositionLocalProvider(LocalExpressiveMonochrome provides monochrome) {
                 RexTheme(theme.terminal.dark,theme) {
                     ExpressiveDock("Editor","Session",1,false,false,{},{},null,{}) {}
                 }
@@ -185,12 +183,10 @@ class ExpressiveDockTest {
     @Test fun lightDockHasAWhiteBodyAndGraySelection() {
         var menuOpen by mutableStateOf(false)
         ui.setContent {
-            CompositionLocalProvider(LocalMaterial3Expressive provides true) {
-                RexTheme(false, ThemeCatalog.defaults[1]) {
-                    ExpressiveDock("Editor", "Session", 1, menuOpen, false, { menuOpen = true }, {}, null, {}) {
-                        ExpressivePanePill(listOf(BlockItem("a", "Shell"), BlockItem("b", "Editor")),
-                            "a", emptyMap(), emptySet(), {}, {})
-                    }
+            RexTheme(false, ThemeCatalog.defaults[1]) {
+                ExpressiveDock("Editor", "Session", 1, menuOpen, false, { menuOpen = true }, {}, null, {}) {
+                    ExpressivePanePill(listOf(BlockItem("a", "Shell"), BlockItem("b", "Editor")),
+                        "a", emptyMap(), emptySet(), {}, {})
                 }
             }
         }
@@ -210,10 +206,8 @@ class ExpressiveDockTest {
     @Test fun activityAndMenuShareAContainerColorInBothThemes() {
         var dark by mutableStateOf(false)
         ui.setContent {
-            CompositionLocalProvider(LocalMaterial3Expressive provides true) {
-                RexTheme(dark,ThemeCatalog.defaults[if(dark) 0 else 1]) {
-                    ExpressiveTopActions(true,true,{},{})
-                }
+            RexTheme(dark,ThemeCatalog.defaults[if(dark) 0 else 1]) {
+                ExpressiveTopActions(true,true,{},{})
             }
         }
         fun fill(label: String): Color {
@@ -269,12 +263,10 @@ class ExpressiveDockTest {
     @Test fun workingPaneReplacesItsSelectionFill() {
         var working by mutableStateOf(emptySet<String>())
         ui.setContent {
-            CompositionLocalProvider(LocalMaterial3Expressive provides true) {
-                RexTheme(false, ThemeCatalog.defaults[1]) {
-                    Box(Modifier.background(Color.White)) {
-                        ExpressivePanePill(listOf(BlockItem("a", "Shell"), BlockItem("b", "Editor")), "a",
-                            emptyMap(), working, {}, {})
-                    }
+            RexTheme(false, ThemeCatalog.defaults[1]) {
+                Box(Modifier.background(Color.White)) {
+                    ExpressivePanePill(listOf(BlockItem("a", "Shell"), BlockItem("b", "Editor")), "a",
+                        emptyMap(), working, {}, {})
                 }
             }
         }
@@ -325,10 +317,8 @@ class ExpressiveDockTest {
     @Test fun workingTabCountMorphsAroundAStationaryNumber() {
         var working by mutableStateOf(false)
         ui.setContent {
-            CompositionLocalProvider(LocalMaterial3Expressive provides true) {
-                RexTheme(false, ThemeCatalog.defaults[1]) {
-                    ExpressiveDock("Editor", "Session", 3, false, working, {}, {}, null, {}) {}
-                }
+            RexTheme(false, ThemeCatalog.defaults[1]) {
+                ExpressiveDock("Editor", "Session", 3, false, working, {}, {}, null, {}) {}
             }
         }
         val tabs = ui.onNodeWithContentDescription("Tabs, 3")

@@ -47,8 +47,7 @@ import kotlinx.coroutines.delay
     val colors=MaterialTheme.colorScheme
     var rememberRoute by remember(link,server.id) {mutableStateOf(remembered)}
     val target=link.target
-    val expressive=LocalMaterial3Expressive.current
-    val card=if(expressive) MaterialTheme.shapes.large else RoundedCornerShape(16.dp)
+    val card=MaterialTheme.shapes.large
     DrawerSheet(onDismiss,hazeState=hazeState) {dismiss->
         Column(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))) {
             DrawerHandle(dismiss)
@@ -57,12 +56,12 @@ import kotlinx.coroutines.delay
                     .padding(horizontal=16.dp).padding(top=8.dp,bottom=16.dp),
                 verticalArrangement=Arrangement.spacedBy(8.dp),
             ) {
-                Row(Modifier.fillMaxWidth().background(if(expressive) colors.surfaceVariant else colors.surfaceVariant.copy(alpha=.6f),card)
+                Row(Modifier.fillMaxWidth().background(colors.surfaceVariant,card)
                     .padding(start=12.dp,end=4.dp,top=8.dp,bottom=8.dp),
                     verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
                     ChromeSymbol(ChromeIcon.LINK,color=colors.onSurfaceVariant)
                     Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(2.dp)) {
-                        Text(link.original,fontFamily=MonoUi,fontWeight=if(expressive) FontWeight.Medium else FontWeight.Bold,
+                        Text(link.original,fontFamily=MonoUi,fontWeight=FontWeight.Medium,
                             style=PreferenceType.row,maxLines=2,overflow=TextOverflow.Ellipsis)
                         if(link.scheme=="https") Text("Forwarded HTTPS may show a certificate warning.",
                             style=PreferenceType.detail,color=colors.onSurfaceVariant)
@@ -100,11 +99,9 @@ import kotlinx.coroutines.delay
     title: String,detail: String,recommended: Boolean=false,icon: @Composable (Color)->Unit,onClick: ()->Unit,
 ) {
     val colors=MaterialTheme.colorScheme
-    val expressive=LocalMaterial3Expressive.current
-    val shape=if(expressive) MaterialTheme.shapes.large else RoundedCornerShape(16.dp)
+    val shape=MaterialTheme.shapes.large
     Row(Modifier.fillMaxWidth().clip(shape)
-        .then(if(expressive) Modifier.background(if(recommended) colors.surfaceContainerHighest else colors.surfaceVariant)
-            else if(recommended) Modifier.background(colors.primaryContainer.copy(alpha=.65f)) else Modifier)
+        .then(Modifier.background(if(recommended) colors.surfaceContainerHighest else colors.surfaceVariant))
         .clickable(role=Role.Button,onClick=onClick).padding(12.dp),
         verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
         Box(Modifier.size(42.dp).background(if(recommended) colors.primary else colors.surfaceVariant.copy(alpha=.6f),
@@ -219,7 +216,7 @@ internal fun transferNoticeLift(notice: Rect,workspaceTop: Float,obstacles: Coll
                     Text(label,Modifier.weight(1f,fill=false).clip(RoundedCornerShape(4.dp))
                         .clickable(enabled=ready,role=Role.Button,onClick={PortForwards.openBrowser(context,message.url)})
                         .semantics {contentDescription=if(ready) "Open forwarded link" else "Forwarding status"},
-                        style=UploadPillText,color=ink,maxLines=if(LocalMaterial3Expressive.current) Int.MAX_VALUE else 1,overflow=TextOverflow.Ellipsis)
+                        style=UploadPillText,color=ink,maxLines=Int.MAX_VALUE,overflow=TextOverflow.Ellipsis)
                     if(ready) IconButton(onClick={
                         (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("Forwarded link",message.url))
                     },modifier=Modifier.size(32.dp).semantics {contentDescription="Copy forwarded link"}) {

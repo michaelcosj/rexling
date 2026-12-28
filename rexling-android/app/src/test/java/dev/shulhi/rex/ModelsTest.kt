@@ -120,16 +120,6 @@ class ModelsTest {
         assertEquals(null,TailscaleHostname.normalize("phone.local"))
     }
 
-    @Test fun tabBarLayoutRoundTripsAndFallsBackPerScreen() {
-        val left=TabBarLayout(TabBarPosition.LEFT,TabRailStyle.TITLES)
-        assertEquals(left,TabBarLayout.decode(left.encode(),TabBarLayout()))
-        val unfoldedDefault=TabBarLayout(style=TabRailStyle.TITLES)
-        assertEquals(unfoldedDefault,TabBarLayout.decode(null,unfoldedDefault))
-        assertEquals(TabBarLayout(),TabBarLayout.decode("SIDEWAYS,ICONS",TabBarLayout()))
-        assertEquals(TabBarLayout(TabBarPosition.RIGHT,TabRailStyle.ICONS),TabBarLayout.decode("RIGHT,BOGUS",TabBarLayout()))
-        assertEquals(false,TabBarLayout().side);assertEquals(true,left.side)
-    }
-
     @Test fun tabWidthClassesFollowTheAppWindow() {
         // Galaxy Z Fold at 420 dpi, and a phone.
         assertEquals(TabWidthClass.NARROW,TabWidthClass.of(350))   // upright inner screen, split half

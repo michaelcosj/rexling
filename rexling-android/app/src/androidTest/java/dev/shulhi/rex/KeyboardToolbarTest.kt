@@ -46,11 +46,9 @@ class KeyboardToolbarTest {
     }
     @Test fun quickActionSwitchReflectsFunctionPanelState() {
         var expanded by mutableStateOf(false)
-        ui.setContent {CompositionLocalProvider(LocalMaterial3Expressive provides true) {
-            MaterialTheme {TerminalActionRows(listOf(
-                TerminalDrawerAction("Function keys",ChromeIcon.FUNCTION_KEYS,checked=expanded) {expanded=!expanded}
-            ),onRunAction={})}
-        }}
+        ui.setContent {MaterialTheme {TerminalActionRows(listOf(
+            TerminalDrawerAction("Function keys",ChromeIcon.FUNCTION_KEYS,checked=expanded) {expanded=!expanded}
+        ),onRunAction={})}}
         val toggle=ui.onNodeWithText("Function keys")
         toggle.assertIsOff().performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
         toggle.assertIsOn().performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
@@ -60,11 +58,9 @@ class KeyboardToolbarTest {
     @Test fun expressiveQuickActionsUseConnectedShortcuts() {
         val calls=mutableListOf<String>()
         ui.setContent {
-            CompositionLocalProvider(LocalMaterial3Expressive provides true) {
-                RexTheme(true,ThemeCatalog.defaults[0]) {
-                    QuickActionsDrawer(true,true,null,{calls+="paste"},{calls+="photo"},{calls+="file"},
-                        {calls+="compose"},{})
-                }
+            RexTheme(true,ThemeCatalog.defaults[0]) {
+                QuickActionsDrawer(true,true,null,{calls+="paste"},{calls+="photo"},{calls+="file"},
+                    {calls+="compose"},{})
             }
         }
         val shortcuts=listOf(ui.onNode(hasText("Paste",substring=true) and hasClickAction()),
@@ -150,8 +146,7 @@ class KeyboardToolbarTest {
         var composing by mutableStateOf(true)
         var controlsHeight by mutableStateOf(96.dp)
         ui.setContent {
-            CompositionLocalProvider(LocalMaterial3Expressive provides true,
-                LocalWorkspaceNoticeObstacles provides remember { mutableStateMapOf<Any,androidx.compose.ui.geometry.Rect>() }) {
+            CompositionLocalProvider(LocalWorkspaceNoticeObstacles provides remember { mutableStateMapOf<Any,androidx.compose.ui.geometry.Rect>() }) {
                 RexTheme(false,ThemeCatalog.defaults[1]) {
                     val haze=remember { HazeState() }
                     Box(Modifier.fillMaxSize().imePadding()) {

@@ -105,7 +105,7 @@ internal val ColorScheme.switcherSearchTint: Color
             if (missedPane) "That pane is unavailable. Refresh to update the list." else "Some pane details are unavailable. Refresh to try again.",
             Modifier.padding(horizontal = 16.dp, vertical = 6.dp), style = SettingsType.paneDetail, color = colors.onSurfaceVariant,
         )
-        val fadeHeight=if(LocalMaterial3Expressive.current) 48.dp else 0.dp
+        val fadeHeight=48.dp
         Box(Modifier.fillMaxWidth().weight(1f)) {
             LazyColumn(
                 Modifier.fillMaxSize().then(if(fadeHeight > 0.dp) Modifier.background(colors.surface)

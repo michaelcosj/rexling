@@ -755,35 +755,8 @@ class TerminalView(context: Context) : View(context) {
             frame.lines.getOrNull(row)?.any {it.width>0 && it.text.isNotBlank()}==true
         }
     }
-    internal fun launchCursor(): LaunchCursor? {
-        if (!interactive || !isAttachedToWindow || !isShown || selection != null) return null
-        val frame = screen ?: return null
-        // A TUI can hide its cursor while still reporting the insertion cell.
-        val column = frame.cursorX ?: frame.cursorAnchorX ?: return null
-        val row = frame.cursorY ?: frame.cursorAnchorY ?: return null
-        if (frame.scroll.below != 0L) return null
-
-        val cell = frame.lines.getOrNull(row)?.firstOrNull { it.x == column && it.width > 0 }
-        val left = insetHorizontal + column * cellWidth
-        val top = insetTop + row * cellHeight - slideFor(frame)
-        val bounds = RectF(left, top, left + max(1, cell?.width ?: 1) * cellWidth, top + cellHeight)
-        when (frame.cursorStyle) {
-            0 -> bounds.right = bounds.left + cursorThickness
-            2 -> bounds.top = bounds.bottom - cursorThickness
-        }
-        val visible = Rect()
-        if (!getLocalVisibleRect(visible) ||
-            !bounds.intersect(insetHorizontal, insetTop, width - insetHorizontal, height - insetBottom) ||
-            !bounds.intersect(visible.left.toFloat(), visible.top.toFloat(), visible.right.toFloat(), visible.bottom.toFloat())
-        ) return null
-
-        val location = IntArray(2)
-        getLocationOnScreen(location)
-        bounds.offset(location[0].toFloat(), location[1].toFloat())
-        return LaunchCursor(bounds, palette.accent)
-    }
-
     internal val scrollTranslation: Float get()=screen?.let {slideFor(it)} ?: 0f
+
     private fun slideFor(frame: TerminalScreen): Float {
         // Image placements outside the viewport are not yet available. Keep their
         // existing whole-row rendering rather than expose an incomplete image edge.

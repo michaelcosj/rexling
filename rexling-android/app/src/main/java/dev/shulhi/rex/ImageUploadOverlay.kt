@@ -27,7 +27,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.roundToInt
 
-internal val UploadPillText @Composable get()=if(LocalMaterial3Expressive.current) ExpressiveType.group else ChromeType.section
+internal val UploadPillText @Composable get()=ExpressiveType.group
 internal val NoticeCardShape=RoundedCornerShape(20.dp)
 
 @Composable internal fun ImageUploadOverlay(status: ImageUploadStatus,onRetry: ()->Unit,onCancel: ()->Unit,modifier: Modifier=Modifier,retryable: Boolean=true,hazeState: dev.chrisbanes.haze.HazeState?=null) {
@@ -66,7 +66,7 @@ internal val NoticeCardShape=RoundedCornerShape(20.dp)
                         if(it==EnterExitState.Visible) 0f else 2.5f
                     }
                     Text(label,Modifier.blur(softness.dp,BlurredEdgeTreatment.Unbounded),style=UploadPillText,
-                        color=titleColor,maxLines=if(LocalMaterial3Expressive.current) Int.MAX_VALUE else 1,overflow=TextOverflow.Ellipsis)
+                        color=titleColor,maxLines=Int.MAX_VALUE,overflow=TextOverflow.Ellipsis)
                 }
                 if(uploading) UploadPercentage(percent)
                 if(!success) IconButton(onClick=onCancel,modifier=Modifier.size(32.dp).semantics {
@@ -86,8 +86,8 @@ internal val NoticeCardShape=RoundedCornerShape(20.dp)
             horizontalArrangement=Arrangement.spacedBy(10.dp)) {
             ChromeSymbol(icon,Modifier.padding(top=6.dp).size(18.dp),iconColor)
             Column(Modifier.weight(1f).padding(top=5.dp),verticalArrangement=Arrangement.spacedBy(3.dp)) {
-                Text(title,style=if(LocalMaterial3Expressive.current) ExpressiveType.selected else ChromeType.section,color=ink)
-                if(detail.isNotBlank()) Text(detail,style=if(LocalMaterial3Expressive.current) ExpressiveType.detail else ChromeType.detail,color=ink.copy(alpha=.75f))
+                Text(title,style=ExpressiveType.selected,color=ink)
+                if(detail.isNotBlank()) Text(detail,style=ExpressiveType.detail,color=ink.copy(alpha=.75f))
             }
             IconButton(onClick=onDismiss,modifier=Modifier.size(32.dp).semantics {
                 contentDescription=dismissLabel
@@ -95,7 +95,7 @@ internal val NoticeCardShape=RoundedCornerShape(20.dp)
         }
         if(retry!=null) TextButton(onClick=retry,modifier=Modifier.align(Alignment.End).padding(end=4.dp),
             colors=ButtonDefaults.textButtonColors(contentColor=actionColor)) {
-            Text("Retry",style=if(LocalMaterial3Expressive.current) ExpressiveType.group else ChromeType.section)
+            Text("Retry",style=ExpressiveType.group)
         }
     }
 }
@@ -128,7 +128,7 @@ private fun uploadTextTransition() =
 }
 
 @Composable private fun UploadPercentage(percent: Int) {
-    val digitWidth=with(LocalDensity.current) {(if(LocalMaterial3Expressive.current) 9.sp else 7.5.sp).toDp()}
+    val digitWidth=with(LocalDensity.current) {(9.sp).toDp()}
     Row(Modifier.clearAndSetSemantics {contentDescription="$percent%"},verticalAlignment=Alignment.CenterVertically) {
         val digits=percent.toString()
         digits.forEachIndexed {index,digit->
@@ -152,25 +152,15 @@ private fun uploadTextTransition() =
     container: Color?=null,ink: Color=MaterialTheme.colorScheme.onSurface,title: String?,
     shape: Shape=CircleShape,outline: Color?=null,content: @Composable ()->Unit) {
     val localHaze=remember {dev.chrisbanes.haze.HazeState()}
-    if(LocalMaterial3Expressive.current) {
-        val colors=MaterialTheme.colorScheme
-        if (shape == CircleShape) {
-            val semantics = if (title == null) Modifier else Modifier.semantics { paneTitle = title }
-            ExpressiveNoticePill(modifier.then(semantics), hazeState, container ?: colors.surface, ink, content)
-            return
-        }
-        Surface(modifier.widthIn(max=280.dp).then(if(title!=null) Modifier.semantics {paneTitle=title} else Modifier),
-            shape=shape,color=Color.Transparent,contentColor=ink,
-            border=BorderStroke(1.dp,outline ?: colors.outlineVariant),shadowElevation=2.dp) {
-            Box(Modifier.noticeBackdrop(hazeState,container ?: colors.surfaceContainerLowest)) {content()}
-        }
+    val colors=MaterialTheme.colorScheme
+    if (shape == CircleShape) {
+        val semantics = if (title == null) Modifier else Modifier.semantics { paneTitle = title }
+        ExpressiveNoticePill(modifier.then(semantics), hazeState, container ?: colors.surface, ink, content)
         return
     }
-    val lightGlass=LocalGlassEffects.current && MaterialTheme.colorScheme.surface.luminance()>=.45f
-    Surface(modifier.widthIn(max=280.dp)
-        .paneControlGlass(hazeState ?: localHaze,LocalWorkspaceLiquidBackdrop.current,shape,tint=container,
-            readable=shape!=CircleShape,minimumTint=if(shape!=CircleShape) .62f else 0f)
-        .then(if(title!=null) Modifier.semantics {paneTitle=title} else Modifier),
+    Surface(modifier.widthIn(max=280.dp).then(if(title!=null) Modifier.semantics {paneTitle=title} else Modifier),
         shape=shape,color=Color.Transparent,contentColor=ink,
-        border=outline?.takeUnless {lightGlass}?.let {BorderStroke(.5.dp,it)},content=content)
+        border=BorderStroke(1.dp,outline ?: colors.outlineVariant),shadowElevation=2.dp) {
+        Box(Modifier.noticeBackdrop(hazeState,container ?: colors.surfaceContainerLowest)) {content()}
+    }
 }

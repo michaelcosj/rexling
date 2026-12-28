@@ -1,5 +1,6 @@
 package dev.shulhi.rex
 
+import androidx.compose.ui.platform.testTag
 import android.graphics.Bitmap
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
@@ -30,13 +31,12 @@ class PaneSwitchMinimapTest {
             primary=if(dark.value) androidx.compose.ui.graphics.lerp(MaterialTheme.colorScheme.primary,MaterialTheme.colorScheme.onSurface,.2f) else MaterialTheme.colorScheme.primary
             // This test samples the map itself. The isolated scene has no glass backdrop source.
             androidx.compose.runtime.CompositionLocalProvider(LocalGlassEffects provides false) {
-                PaneSwitchMinimap(layout,active.value,Modifier.size(112.dp,72.dp))
+                PanePositionMap(layout,active.value,Modifier.size(112.dp,72.dp).testTag("Map"),highContrast=dark.value)
             }
         }}
-        val node=ui.onNodeWithContentDescription("Pane switch layout")
+        val node=ui.onNodeWithTag("Map")
         for(isDark in listOf(false,true)) {
             ui.runOnIdle {dark.value=isDark;active.value=if(isDark) "c" else "b"}
-            node.assert(SemanticsMatcher.expectValue(androidx.compose.ui.semantics.SemanticsProperties.StateDescription,active.value))
             val image=node.captureToImage();val pixels=image.toPixelMap()
             fun sample(x: Float,y: Float)=pixels[(image.width*x).toInt(),(image.height*y).toInt()].toArgb()
             assertNotEquals(primary.toArgb(),sample(.25f,.5f))
