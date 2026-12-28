@@ -127,6 +127,7 @@ internal fun MultiPaneLayout(
     onTakePane: (String,Pair<Int,Int>?)->Unit = client::takePaneControl,
     floatingPanes: List<PanePlacement> = emptyList(), floatingControlsHeight: Dp = 0.dp,
     allowFloat: Boolean = false,
+    onSwipeFloating: ((Int)->Unit)?=null,
     onMinimizeFloating: (String)->Unit = {},
     onDockFloating: (String)->Unit = {},
     onClosePane: ((String)->Unit)? = null,
@@ -416,6 +417,8 @@ internal fun MultiPaneLayout(
                         } else view.setTerminalPaddingDp(12,8,if(floating) 8 else bottomPaddingDp)
                         view.interactive=live
                         view.onFocusTap=focusPane
+                        view.reservePaneSwipeEdges=live && floating && onSwipeFloating!=null
+                        view.onPaneSwipe=if(view.reservePaneSwipeEdges) checkNotNull(onSwipeFloating) else ({})
                         view.keepAwakeMode=if(live) keepAwake else KeepScreenAwake.SYSTEM
                         view.keyboardSuggestions=programs[pane.id]?.kind!=ProgramKind.NEOVIM
                         view.imeEnterSubmits=imeEnterSubmits

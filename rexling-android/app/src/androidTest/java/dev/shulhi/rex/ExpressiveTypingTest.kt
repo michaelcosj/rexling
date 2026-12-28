@@ -4,10 +4,12 @@ import androidx.compose.foundation.background
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -48,6 +50,60 @@ class ExpressiveTypingTest {
         }
     }
 
+    @Test fun minimapHighlightTracksAndReversesWithTheDrag() {
+        val panes=listOf(PanePlacement("a",0f,0f,.5f,1f),PanePlacement("b",.5f,0f,.5f,1f))
+        var travel by mutableFloatStateOf(0f)
+        ui.setContent {
+            CompositionLocalProvider(LocalMaterial3Expressive provides true) {
+                PanePositionMap(panes,"a",Modifier.size(80.dp,60.dp).background(Color.White).testTag("map"),
+                    ink=Color.Black,swipe=SwipeMap(panes,"b","a","b","b"){travel})
+            }
+        }
+        val map=ui.onNodeWithTag("map")
+        fun check(position: Float, left: Boolean, middle: Boolean, right: Boolean) {
+            ui.runOnIdle {travel=position}
+            val image=map.captureToImage().toPixelMap()
+            fun highlighted(at: Float)=image[(image.width*at).toInt(),image.height/2].red<.2f
+            assertEquals(left,highlighted(.15f))
+            assertEquals(middle,highlighted(.5f))
+            assertEquals(right,highlighted(.85f))
+        }
+        check(.5f,false,true,false)
+        check(0f,true,false,false)
+        check(1f,false,false,true)
+    }
+
+    @Test fun dockKeepsTheDestinationHighlightOnTheFirstFrameAfterASwipe() {
+        val panes=listOf(BlockItem("a","First"),BlockItem("b","Second"))
+        val layout=listOf(PanePlacement("a",0f,0f,.5f,1f),PanePlacement("b",.5f,0f,.5f,1f))
+        var swipe by mutableStateOf<SwipeMap?>(null)
+        var selected by mutableStateOf("a")
+        ui.setContent {
+            RexTheme(false,ThemeCatalog.defaults[1]) {
+                Box(Modifier.background(MaterialTheme.colorScheme.surface)) {
+                    ExpressivePanePill(panes,selected,emptyMap(),emptySet(),{},{},swipeMap=swipe)
+                }
+            }
+        }
+        fun face(label: String): Color {
+            val pixels=ui.onNodeWithContentDescription(label).captureToImage().toPixelMap()
+            return pixels[pixels.width/2,pixels.height/5]
+        }
+        val active=face("First")
+        val idle=face("Second")
+        org.junit.Assert.assertNotEquals(active,idle)
+        ui.mainClock.autoAdvance=false
+        ui.runOnIdle {swipe=SwipeMap(layout,"b","a","b","b"){1f};selected="b"}
+        ui.mainClock.advanceTimeByFrame()
+        ui.onNodeWithContentDescription("Pane switch layout").assertExists()
+        ui.runOnIdle {swipe=null}
+        repeat(4) {
+            ui.mainClock.advanceTimeByFrame()
+            assertEquals(active,face("Second"))
+            assertEquals(idle,face("First"))
+        }
+    }
+
     @Test fun minimapKeepsFourByThreeAcrossDockSizes() {
         var slot by mutableStateOf(58.dp to 36.dp)
         ui.setContent {
@@ -66,6 +122,24 @@ class ExpressiveTypingTest {
             // The pane fill leaves a 2 dp inset and half a 1 dp gutter per edge.
             val inset=with(ui.density){5.dp.toPx()}
             assertEquals(4f/3f,(paintedWidth+inset)/(paintedHeight+inset),.055f)
+        }
+    }
+
+    @Test fun swipeMapClearsTheRoundedEndOfASingleIndicatorSlot() {
+        var mode by mutableIntStateOf(0)
+        ui.setContent {
+            Box(Modifier.testTag("Indicator slot")) {
+                ExpressivePanePill(listOf(BlockItem("one","Shell")),"one",emptyMap(),emptySet(),{},{},
+                    swipeMap=SwipeMap(listOf(PanePlacement("one",0f,0f,1f,1f)),"one"),
+                    compactWhenNeeded=mode!=0,miniDock=mode==1)
+            }
+        }
+        for(size in 0..2) {
+            ui.runOnIdle {mode=size}
+            val slot=ui.onNodeWithTag("Indicator slot").getUnclippedBoundsInRoot()
+            val map=ui.onNodeWithContentDescription("Pane switch layout").getUnclippedBoundsInRoot()
+            org.junit.Assert.assertTrue(slot.right-map.right>=8.dp)
+            org.junit.Assert.assertTrue(map.top-slot.top>=2.dp && slot.bottom-map.bottom>=2.dp)
         }
     }
 
@@ -101,28 +175,52 @@ class ExpressiveTypingTest {
         var panes by mutableStateOf(listOf(BlockItem("a","Build log"),BlockItem("b","Logs")))
         var chosen=""
         var active by mutableStateOf<String?>(null)
+        var minimizing by mutableStateOf<String?>(null)
         ui.setContent {
             val button: @Composable (Modifier)->Unit={modifier->
-                ExpressiveFloatingPaneButton(panes,active,emptyMap(),emptyMap(),emptyMap(),emptyMap(),true,{chosen=it},{},modifier)
+                ExpressiveFloatingPaneButton(panes,active,emptyMap(),emptyMap(),emptyMap(),emptyMap(),true,{chosen=it},{},modifier,minimizing=minimizing)
             }
             Box(Modifier.fillMaxSize(),contentAlignment=Alignment.BottomCenter) {
-                if(typing) TypingControls({},true,null,floatingButton=button)
+                if(typing) Box(Modifier.testTag("Typing controls preview").background(Color.White)) {
+                    TypingControls({},true,null,tabTitle="Build: Rescript",floatingButton=button)
+                }
                 else ExpressiveDock("Tab","Session",1,false,false,{},{},null,{},floatingButton=button) {}
             }
         }
         for(open in listOf(false,true)) {
             ui.runOnIdle {typing=open;active=if(open) "b" else null}
-            val anchor=ui.onNodeWithContentDescription("Floating panes")
-            if(open) anchor.assertIsSelected() else anchor.assertIsNotSelected()
-            val bounds=anchor.getUnclippedBoundsInRoot()
-            val keyboard=ui.onNodeWithContentDescription(if(open) "Hide keyboard" else "Show keyboard").getUnclippedBoundsInRoot()
-            assertEquals(2f,(keyboard.left-bounds.right).value,.5f)
-            assertEquals(keyboard.bottom.value,bounds.bottom.value,.5f)
-            anchor.performClick()
-            val logs=ui.onNodeWithText("Logs").assertIsDisplayed()
-            if(open) logs.assertIsSelected() else logs.assertIsNotSelected()
-            logs.performClick()
-            ui.runOnIdle {assertEquals("b",chosen);chosen=""}
+            if(open) {
+                val selected=ui.onNodeWithContentDescription("Minimize floating pane: Logs").assertIsSelected()
+                val preview=ui.onNodeWithTag("Typing controls preview").captureToImage().asAndroidBitmap()
+                val cache=androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext.cacheDir
+                java.io.File(cache,"typing-floating-pill.png").outputStream().use {preview.compress(android.graphics.Bitmap.CompressFormat.PNG,100,it)}
+                val face=selected.captureToImage().toPixelMap()
+                val cx=face.width/2
+                val cy=face.height/2
+                val radius=with(ui.density) {16.dp.roundToPx()}
+                val ink=face[cx,cy-radius+3]
+                org.junit.Assert.assertTrue("Expected dark selected fill in light theme",maxOf(ink.red,ink.green,ink.blue)<.3f)
+                assertEquals(ink,face[cx-radius+3,cy])
+                org.junit.Assert.assertNotEquals(ink,face[cx-radius+2,cy-radius+2])
+                assertEquals(ink,face[cx+radius-2,cy+radius-2])
+                selected.performClick()
+                ui.runOnIdle {assertEquals("b",chosen);minimizing="b"}
+                selected.assertIsNotEnabled().assert(hasStateDescription("Minimizing"))
+                ui.runOnIdle {active=null}
+                ui.onNodeWithContentDescription("Floating panes").assertIsNotEnabled().assert(hasStateDescription("Minimizing"))
+                ui.runOnIdle {minimizing=null;active="b"}
+                selected.assertIsEnabled()
+                ui.onNodeWithContentDescription("Open floating pane: Build log").assertIsNotSelected().performClick()
+                ui.runOnIdle {assertEquals("a",chosen)}
+            } else {
+                val anchor=ui.onNodeWithContentDescription("Floating panes").assertIsNotSelected()
+                val bounds=anchor.getUnclippedBoundsInRoot()
+                val keyboard=ui.onNodeWithContentDescription("Show keyboard").getUnclippedBoundsInRoot()
+                assertEquals(2f,(keyboard.left-bounds.right).value,.5f)
+                anchor.performClick()
+                ui.onNodeWithText("Logs").assertIsDisplayed().performClick()
+                ui.runOnIdle {assertEquals("b",chosen)}
+            }
         }
         ui.runOnIdle {panes=panes.take(1);active=null}
         ui.onNodeWithContentDescription("Open floating pane: Build log").performClick()

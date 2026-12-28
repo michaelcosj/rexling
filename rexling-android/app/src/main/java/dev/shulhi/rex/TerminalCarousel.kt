@@ -73,6 +73,7 @@ internal class PaneSwipeBackdrop(val side: TabBarPosition) {
     val imeHandoff=remember {TerminalImeHandoff(BlockItem::id)}
     var visualId by remember(blocks.map {it.id}) {mutableStateOf(selectedBlock)}
     var drag by remember {mutableFloatStateOf(0f)}
+    var settledSwipeOffset by remember {mutableFloatStateOf(0f)}
     var dragging by remember {mutableStateOf(false)}
     var settling by remember {mutableStateOf(false)}
     var toast by remember {mutableStateOf(false)}
@@ -128,6 +129,8 @@ internal class PaneSwipeBackdrop(val side: TabBarPosition) {
                 animation.animateTo(if(target==index) 0f else if(step>0) -stride else stride,tween(190)) {drag=value}
                 Snapshot.withMutableSnapshot {
                     if(target!=index) visualId=blocks[target].id
+                    settledSwipeOffset=if(target==index) 0f else step.toFloat()
+                    dockSwipeMap?.value=null
                     drag=0f;settling=false
                 }
             }
@@ -249,6 +252,7 @@ internal class PaneSwipeBackdrop(val side: TabBarPosition) {
                                     view.onScroll=if(center && block.id==liveBlock) onScroll else {_->}
                                     view.onPaneDrag=if(center) {dx,active ->
                                         if(!settling) {
+                                            settledSwipeOffset=0f
                                             dragging=active;toast=false
                                             drag=if(blocks.size<2) dx*.2f else dx
                                             if(!active) drag=0f
@@ -320,9 +324,15 @@ internal class PaneSwipeBackdrop(val side: TabBarPosition) {
                 launchDestination=visualId==liveBlock,visualOffset=latestOffset,backdrop=controlBackdrop,onClick=onBottom)
         }
         if(expressive && dockSwipeMap!=null) {
-            val target=blocks.getOrNull(candidate)?.id.takeIf {motion && hasMinimap && blocks.size>1}
-            DisposableEffect(dockSwipeMap,switchLayout,target) {
-                dockSwipeMap.value=target?.let {SwipeMap(switchLayout,it)}
+            val target=blocks.getOrNull(candidate)?.id.takeIf {motion && blocks.size>1}
+            DisposableEffect(dockSwipeMap,switchLayout,target,visualId,stride,blocks) {
+                dockSwipeMap.value=target?.let {
+                    val from=blocks.indexOfFirst {block->block.id==visualId}.coerceAtLeast(0)
+                    SwipeMap(if(hasMinimap) switchLayout else emptyList(),it,visualId,
+                        blocks[Math.floorMod(from-1,blocks.size)].id,blocks[(from+1)%blocks.size].id) {
+                        if(dragging || settling) (-drag/stride).coerceIn(-1f,1f) else settledSwipeOffset
+                    }
+                }
                 onDispose {dockSwipeMap.value=null}
             }
         }

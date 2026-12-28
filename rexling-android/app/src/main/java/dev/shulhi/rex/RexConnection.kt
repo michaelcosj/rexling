@@ -16,7 +16,9 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import androidx.core.content.edit
 
-internal class RexConnection(application: Application, private val scope: CoroutineScope, val savedEndpoint: String, private val preferences: SharedPreferences = application.getSharedPreferences("rex",0)) {
+private val focusDependentCommands=setOf("input","paste","click","wheel","scroll","scroll_prompt","resize","take")
+
+internal class RexConnection(private val application: Application, private val scope: CoroutineScope, val savedEndpoint: String, private val preferences: SharedPreferences = application.getSharedPreferences("rex",0)) {
     var lastSessionId by mutableStateOf(preferences.getString("last_session:$savedEndpoint","").orEmpty())
         private set
     var paneFrames by mutableStateOf<Map<String,TerminalScreen>>(emptyMap())
@@ -43,14 +45,34 @@ internal class RexConnection(application: Application, private val scope: Corout
         return command("resize_floating","session" to session,"window" to window,"id" to pane.id,"layerId" to pane.layerId,
             "bounds" to org.json.JSONArray(listOf(bounds.x,bounds.y,bounds.width,bounds.height)))
     }
-    internal fun minimizeFloating(session: String,window: String,pane: PanePlacement): Boolean {
+    var pendingFloatingMinimize by mutableStateOf<PendingFloatingMinimize?>(null)
+        private set
+    internal fun minimizeFloating(session: String,window: String,pane: PanePlacement,optimistic: Boolean=false): Boolean {
         val current=state.value
         if(!visible || !foreground || !current.connected || current.creating || navigationRequest.pending ||
             current.selectedSession!=session || pane.layerId.isBlank()) return false
         val tab=current.windows.firstOrNull {it.id==window} ?: return false
         if(tab.blocks.none {it.id==current.selectedBlock} ||
             tab.layout.none {it.id==pane.id && it.floating && !it.minimized && it.layerId==pane.layerId}) return false
-        return command("minimize_floating","session" to session,"window" to window,"id" to pane.id,"layerId" to pane.layerId)
+        if(pendingFloatingMinimize!=null) return false
+        if(!command("minimize_floating","session" to session,"window" to window,"id" to pane.id,"layerId" to pane.layerId)) return false
+        if(optimistic) {
+            val request=PendingFloatingMinimize(session,window,pane.id,pane.layerId)
+            pendingFloatingMinimize=request
+            cancelKeyRepeats()
+            resizeJob?.cancel()
+            scope.launch {
+                delay(4000)
+                if(pendingFloatingMinimize!==request) return@launch
+                refresh()
+                delay(4000)
+                if(pendingFloatingMinimize===request) {
+                    pendingFloatingMinimize=null
+                    if(visible && foreground) showRexMessage(application,"Minimize hasn’t been confirmed. Showing the last synced layout.")
+                }
+            }
+        }
+        return true
     }
     fun movePane(window: String,id: String,before: String?): Boolean {
         val current=state.value
@@ -281,6 +303,17 @@ internal class RexConnection(application: Application, private val scope: Corout
                                     is TerminalUpdate.Full -> decoded.state
                                 }
                                 navigationRequest = navigationRequest.acknowledge(next)
+                                pendingFloatingMinimize?.let {request->
+                                    val tab=next.windows.firstOrNull {it.id==request.window}
+                                    if(!next.connected || next.connectionEpoch!=state.value.connectionEpoch ||
+                                        next.selectedSession!=request.session || tab==null || request.confirmed(tab,next.selectedBlock)) {
+                                        pendingFloatingMinimize=null
+                                    } else if(next.error.isNotBlank() && next.error!=state.value.error) {
+                                        pendingFloatingMinimize=null
+                                        refresh()
+                                        if(visible && foreground) showRexMessage(application,"Couldn’t minimize the floating pane.")
+                                    }
+                                }
                                 pendingTabOrder=pendingTabOrder?.keepFor(next)
                                 pendingPaneOrder=pendingPaneOrder?.keepFor(next)
                                 clipboardDelivery.deliver(next,visible && foreground && !navigationRequest.pending)
@@ -363,6 +396,7 @@ internal class RexConnection(application: Application, private val scope: Corout
     private fun setState(next: AppState) {mutableState.value=next;mutableChrome.value=presentation.chrome(next).copy(revision=0,screen=null,previewFrames=emptyMap())}
     private fun command(type: String, vararg args: Pair<String, Any>): Boolean {
         if (handle == 0L) return false
+        if(pendingFloatingMinimize!=null && type in focusDependentCommands) return false
         val request = JSONObject().put("type", type)
         args.forEach { (key, value) -> request.put(key, value) }
         val error = NativeBridge.command(handle, request.toString())
@@ -477,7 +511,7 @@ internal class RexConnection(application: Application, private val scope: Corout
         val current = state.value
         current.windows.firstOrNull { it.id == id }?.let { window ->
             val target=navigation.pane(current.selectedSession,window.copy(blocks=window.visiblePanes()))
-            val next=if(preferences.getBoolean("minimize_floating_panes",false) && window.floatingPanes().any {it.id==target})
+            val next=if(preferences.minimizeFloatingPanes() && window.floatingPanes().any {it.id==target})
                 floatingNavigation.returnPane(current.selectedSession,window) ?: target else target
             next?.let(::selectBlock)
         }
@@ -499,14 +533,14 @@ internal class RexConnection(application: Application, private val scope: Corout
         }
     }
     val floatingNavigation=FloatingPaneNavigation()
-    fun swipePane(step: Int) {
+    fun swipePane(step: Int,keepTiled: Boolean=false) {
         val current = state.value
-        val windows=orderedWindows(current).map {window->
-            val visible=window.visiblePanes()
-            val panes=if(preferences.getBoolean("minimize_floating_panes",false)) window.tiledPanes().ifEmpty {visible} else visible
-            window.copy(blocks=panes)
+        val selected=navigationRequest.block ?: current.selectedBlock
+        val docked=preferences.minimizeFloatingPanes()
+        val windows=orderedWindows(current).map {window->window.copy(blocks=window.carouselPanes(docked,selected))}
+        if(current.connected && !current.creating) navigation.neighbour(windows,selected,step)?.let {id->
+            selectBlock(id,null,keepTiled=keepTiled,restoreMinimized=docked)
         }
-        if (current.connected && !current.creating) navigation.neighbour(windows, navigationRequest.block ?: current.selectedBlock, step)?.let(::selectBlock)
     }
     fun swipeSession(step: Int) {
         val current = state.value
@@ -599,7 +633,7 @@ internal class RexConnection(application: Application, private val scope: Corout
     fun refresh() = command("refresh")
     fun claimActivePane() {
         val current=state.value
-        if(!restoreWorkspace && activation.shouldTake(current,navigationRequest,visible && foreground,lastSize)) sendTake(current)
+        if(pendingFloatingMinimize==null && !restoreWorkspace && activation.shouldTake(current,navigationRequest,visible && foreground,lastSize)) sendTake(current)
     }
     private fun sendTake(current: AppState) = command("take","session" to current.selectedSession,"block" to current.selectedBlock,
         "navigationId" to current.navigationId,"columns" to lastSize.first,"rows" to lastSize.second)

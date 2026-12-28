@@ -1,6 +1,12 @@
 package dev.shulhi.rex
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.*
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import kotlin.math.PI
+import kotlin.math.sin
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -14,6 +20,9 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -44,11 +53,34 @@ private val SidebarGroupStart=RoundedCornerShape(22.dp,7.dp,7.dp,22.dp)
 private val SidebarGroupMiddle=RoundedCornerShape(7.dp)
 private val SidebarGroupEnd=RoundedCornerShape(7.dp,22.dp,22.dp,7.dp)
 
+@Composable private fun HostLoadingWave(host: String) {
+    val phase=rememberInfiniteTransition(label="Loading tabs").animateFloat(
+        initialValue=0f,targetValue=1f,
+        animationSpec=infiniteRepeatable(tween(900,easing=LinearEasing)),label="Wave phase")
+    val ink=MaterialTheme.colorScheme.primary
+    val path=remember {Path()}
+    Canvas(Modifier.size(48.dp,12.dp).progressSemantics().semantics {contentDescription="Loading tabs for $host"}) {
+        val stroke=2.dp.toPx()
+        val start=stroke/2
+        val width=size.width-stroke
+        val amplitude=(size.height-stroke)/2
+        val offset=phase.value
+        path.reset()
+        for(step in 0..72) {
+            val t=step/72f
+            val x=start+t*width
+            val y=center.y+amplitude*sin((t*3-offset)*2*PI).toFloat()
+            if(step==0) path.moveTo(x,y) else path.lineTo(x,y)
+        }
+        drawPath(path,ink,style=Stroke(stroke,cap=StrokeCap.Round))
+    }
+}
+
 @Composable internal fun ExpressiveSessions(targets: List<SessionTarget>,hosts: List<ServerProfile>,current: String,
     tabId: String,actions: SessionTreeActions,filters: SidebarNavigationState,activity: Boolean,unreadCount: Int,
     working: Map<ServerProfile,Map<Pair<String,String>,SidebarTabActivity>>,onActivity: (Boolean)->Unit,
     onClose: ()->Unit,onMore: ()->Unit,onNew: (ServerProfile?)->Unit,onMarkAllSeen: ()->Unit={},pinned: Boolean=false,onTogglePin: (() -> Unit)?=null,
-    footerClearance: androidx.compose.ui.unit.Dp=0.dp,onHide: (() -> Unit)?=null,onKeyboard: (() -> Unit)?=null,onCompose: (() -> Unit)?=null,floatingButton: (@Composable (Modifier)->Unit)?=null,activityList: @Composable (String,PaddingValues,Set<ActivityFilter>)->Unit={_,_,_->}) {
+    footerClearance: androidx.compose.ui.unit.Dp=0.dp,onHide: (() -> Unit)?=null,onKeyboard: (() -> Unit)?=null,onCompose: (() -> Unit)?=null,floatingButton: (@Composable (Modifier)->Unit)?=null,hostsLoadingTabs: Set<String> = emptySet(),activityList: @Composable (String,PaddingValues,Set<ActivityFilter>)->Unit={_,_,_->}) {
     val colors=MaterialTheme.colorScheme
     var pickingHost by remember(activity) {mutableStateOf(false)}
     var filtering by remember {mutableStateOf(false)}
@@ -173,6 +205,7 @@ private val SidebarGroupEnd=RoundedCornerShape(7.dp,22.dp,22.dp,7.dp)
                                         Text(group.server.label,Modifier.weight(1f,fill=false),color=colors.secondary,
                                             style=ExpressiveType.detail.copy(fontSize=12.sp,lineHeight=16.sp),
                                             maxLines=1,overflow=TextOverflow.Ellipsis)
+                                        if(group.server.id in hostsLoadingTabs) HostLoadingWave(group.server.label)
                                     }
                                     if (menu && create != null) RowOptions(true, { menu = false }, listOf(
                                         CustomAccessibilityAction("New session") { create(group.server); true }
@@ -249,7 +282,7 @@ private val SidebarGroupEnd=RoundedCornerShape(7.dp,22.dp,22.dp,7.dp)
                 }
             }
             val sessionActions: @Composable ()->Unit = {
-                if(onKeyboard!=null) floatingButton?.invoke(SidebarButtonSize)
+                if(onKeyboard!=null) floatingButton?.invoke(Modifier.height(44.dp).widthIn(min=46.dp))
                 if(onKeyboard!=null) ExpressiveIcon(ChromeIcon.KEYBOARD,"Show keyboard",onKeyboard,SidebarButtonSize
                     .then(if(onCompose!=null) Modifier.upwardFlick("sidebar keyboard","Compose",onCompose) else Modifier),fill=colors.surfaceVariant,shape=if(floatingButton!=null) SidebarGroupMiddle else SidebarGroupStart)
                 val density = LocalDensity.current
@@ -286,7 +319,7 @@ private val SidebarGroupEnd=RoundedCornerShape(7.dp,22.dp,22.dp,7.dp)
             }
             BoxWithConstraints(Modifier.align(Alignment.BottomCenter).onSizeChanged { footerHeightPx=it.height }.navigationBarsPadding().fillMaxWidth().padding(bottom=8.dp)) {
                 // Five buttons, three internal gaps, a 12 dp group gap and two 4 dp insets.
-                if(onHide!=null && onKeyboard!=null && maxWidth<46.dp*5+gap*3+20.dp+(if(floatingButton!=null) 46.dp+gap else 0.dp)) {
+                if(onHide!=null && onKeyboard!=null && maxWidth<46.dp*5+gap*3+20.dp+(if(floatingButton!=null) 108.dp+gap else 0.dp)) {
                     Column(Modifier.fillMaxWidth().padding(horizontal=8.dp),verticalArrangement=Arrangement.spacedBy(6.dp)) {
                         Row(Modifier.align(Alignment.End),horizontalArrangement=Arrangement.spacedBy(gap)) {sessionActions()}
                         Row(horizontalArrangement=Arrangement.spacedBy(gap)) {navigationButtons()}
@@ -308,6 +341,12 @@ internal val PinnedSidebarGap = 4.dp
 
 @Composable internal fun ExpressiveCatalogPanel(wide: Boolean,onDismiss: ()->Unit,pinnedWidth: androidx.compose.ui.unit.Dp=0.dp,
     resizeHandle: @Composable BoxScope.()->Unit={},content: @Composable ()->Unit) {
+    if(pinnedWidth==0.dp) {
+        val view=LocalView.current
+        LaunchedEffect(view) {
+            ViewCompat.getWindowInsetsController(view)?.hide(WindowInsetsCompat.Type.ime())
+        }
+    }
     if (!wide) {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) { content() }
         return

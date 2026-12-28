@@ -573,7 +573,7 @@ impl Actor {
                 "serverVersion":self.server_version, "supportsProgramResume":supports_program_resume, "programResume":resume.map(|watch|&watch.status),
                 "supportsUndoClose":self.phase=="connected" && self.supports_undo_close,
                 "undoClose":self.undo_close.as_ref().map(|close|json!({"serial":close.serial,"tab":close.tab})),
-                "selectedBlock":self.selected_block,"navigationId":self.navigation_id,"tabMoveId":self.tab_move_id,"paneMoveId":self.pane_move_id,"connectionEpoch":self.connection_epoch,"otherOwner":self.other_owner,"otherOwnedBlocks":self.other_owned_blocks,"controlled":self.controlled,"creating":self.creating,"sessionDetails":self.session_details,"sidebarTabResult":self.sidebar_tab_result,"paneCatalog":self.pane_catalog,"paneCatalogLoading":self.pane_catalog_task.is_some(),"programs":self.programs,"directories":self.directories,"titles":self.titles,"working":self.working,"activityError":self.activity_error,"activityPartial":self.activity_partial,"activityLoading":(self.activity_open || self.monitoring) && (self.activity_task.is_some() || self.activity_full),"attentionCount":self.attention_count}).to_string();
+                "selectedBlock":self.selected_block,"navigationId":self.navigation_id,"tabMoveId":self.tab_move_id,"paneMoveId":self.pane_move_id,"connectionEpoch":self.connection_epoch,"otherOwner":self.other_owner,"otherOwnedBlocks":self.other_owned_blocks,"controlled":self.controlled,"creating":self.creating,"sessionDetails":self.session_details,"sessionTabsLoading":self.summary_task.is_some() || !self.pending_tab_details.is_empty(),"sidebarTabResult":self.sidebar_tab_result,"paneCatalog":self.pane_catalog,"paneCatalogLoading":self.pane_catalog_task.is_some(),"programs":self.programs,"directories":self.directories,"titles":self.titles,"working":self.working,"activityError":self.activity_error,"activityPartial":self.activity_partial,"activityLoading":(self.activity_open || self.monitoring) && (self.activity_task.is_some() || self.activity_full),"attentionCount":self.attention_count}).to_string();
             shared
                 .pending_previews
                 .extend(std::mem::take(&mut self.preview_updates));
@@ -797,9 +797,9 @@ impl Actor {
                                 self.session_details[id]=updated;
                             }
                         }
-                        self.publish();
                     }
                     self.start_tab_details();
+                    self.publish();
                 },
                 result=async {match &mut self.pane_catalog_task {Some(task)=>task.await,None=>pending().await}}=>{
                     self.pane_catalog_task=None;
@@ -1762,6 +1762,7 @@ impl Actor {
                             self.endpoint.clone().context("no server")?, self.sessions.clone(), own, false,
                         ));
                     }
+                    self.publish();
                 }
             }
             "pane_catalog" => {
