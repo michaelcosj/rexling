@@ -1,7 +1,7 @@
 {
-  "revision": "573c4a21e02311ae87844af26b6a7a179f82858e",
-  "source_url": "https://codeload.github.com/ghostty-org/ghostty/tar.gz/573c4a21e02311ae87844af26b6a7a179f82858e",
-  "source_sha256": "cf514fe054ed8abe849a0e136eb82e036fadeb7ed48f24127d85f801341c5642",
+  "revision": "58deb5fb92503433c9da25047f9e7932b0ef1a2c",
+  "source_url": "https://codeload.github.com/ghostty-org/ghostty/tar.gz/58deb5fb92503433c9da25047f9e7932b0ef1a2c",
+  "source_sha256": "586c5b87bff4e93322cb84e98f4144cd8c2832ced068234d7e032a53b3499cad",
   "zig_version": "0.17.0",
   "zig": {
     "aarch64-macos": {
