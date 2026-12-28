@@ -252,7 +252,7 @@ class TerminalView(context: Context) : View(context) {
     private val textColors = TerminalTextColors()
     private val fonts = TerminalFonts(context)
     private val terminalImages=TerminalImages()
-    private data class RecordedRow(val cells: List<TerminalCell>,val recording: TerminalRowRecording,val links: List<TerminalLink>,
+    private data class RecordedRow(var cells: List<TerminalCell>,val recording: TerminalRowRecording,val links: List<TerminalLink>,
         val paddingCursorColumn: Int?) {
         val contentHash by lazy(LazyThreadSafetyMode.NONE) { rowContentHash(cells) }
         fun atRow(y: Int): RecordedRow = if(links.isEmpty()) this else copy(links=links.map {it.copy(row=y)})
@@ -271,14 +271,15 @@ class TerminalView(context: Context) : View(context) {
     private var draggedKeyboardViewport=false
     private val linkIndex=TerminalLinks.Index()
     private var recorded= arrayOfNulls<RecordedRow>(0)
-    private var rowGeometry=""
+    private class RowGeometry(val width: Int, val height: Int, val columns: Int, val visibleColumns: Int, val hardware: Boolean)
+    private var rowGeometry: RowGeometry? = null
     private val advances=object: LinkedHashMap<Pair<Int,String>,Float>(256,.75f,true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Pair<Int,String>,Float>?)=size>4096
     }
     internal var recordedRowCount=0;private set
     private fun clearRows() {
         recordedOffset=null;recordedApplicationLines=null;applicationHeaderRows=emptyList()
-        recorded.forEach {it?.recording?.release()};recorded=arrayOfNulls(0);rowGeometry=""
+        recorded.forEach {it?.recording?.release()};recorded=arrayOfNulls(0);rowGeometry=null
     }
     private fun advance(text: String,style: Int): Float=advances.getOrPut(style to text){paint.measureText(text)}
     private var cellWidth = 1f
@@ -364,8 +365,15 @@ class TerminalView(context: Context) : View(context) {
         android.os.Trace.beginSection("Rexlet.drawTerminal")
         val token=frameTraceToken.takeIf {selection==null}
         if(token!=null) android.os.Trace.beginSection("Rexlink.draw.$token")
-        val geometry="$width:$height:${frame.columns}:$visibleColumns:$visibleRows:$insetHorizontal:$insetTop:$insetBottom:${canvas.isHardwareAccelerated}"
-        if(geometry!=rowGeometry) {clearRows();recorded=arrayOfNulls(visibleRows);rowGeometry=geometry}
+        // Padding and font changes clear the recordings at their setters.
+        val geometry = rowGeometry
+        if (geometry == null || geometry.width != width || geometry.height != height ||
+            geometry.columns != frame.columns || geometry.visibleColumns != visibleColumns ||
+            recorded.size != visibleRows || geometry.hardware != canvas.isHardwareAccelerated) {
+            clearRows()
+            recorded = arrayOfNulls(visibleRows)
+            rowGeometry = RowGeometry(width, height, frame.columns, visibleColumns, canvas.isHardwareAccelerated)
+        }
         android.os.Trace.beginSection("Rexlink.linkIndex")
         val rowLinks=try {linkIndex.update(frame)} finally {android.os.Trace.endSection()}
         // Content that only moved keeps its recording: reuse rows by content
@@ -420,6 +428,10 @@ class TerminalView(context: Context) : View(context) {
                     target.restore()
                 }
                 row=RecordedRow(cells,recording,links,cursor?.x);recorded[y]=row;recordedRowCount++
+            } else if (row.cells !== cells) {
+                // The replacement has identical drawing content. Remember its identity
+                // so cursor blinks and fractional scroll frames skip the cell comparison.
+                row.cells = cells
             }
             canvas.save()
             if(y==0 && (extendTop || headerGutter>0)) {

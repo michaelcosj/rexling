@@ -197,6 +197,35 @@ class TerminalBackgroundTest {
         }
     }
 
+    @Test fun redrawDoesNotRescanAnAlreadyValidatedReplacementRow() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        instrumentation.runOnMainSync {
+            val cells = List(40) { x -> TerminalCell(x, 0, "A", -1, -1, 0, 1) }
+            val frame = TerminalScreen(40, 1, null, null, -1, -1, cells)
+            var reads = 0
+            val replacement = object : AbstractList<TerminalCell>() {
+                override val size get() = cells.size
+                override fun get(index: Int): TerminalCell {
+                    reads++
+                    return cells[index]
+                }
+            }
+            val view = TerminalView(instrumentation.targetContext)
+            view.layout(0, 0, 800, 160)
+            val image = Bitmap.createBitmap(800, 160, Bitmap.Config.ARGB_8888)
+            try {
+                val canvas = Canvas(image)
+                view.screen = frame
+                view.draw(canvas)
+                view.screen = frame.copy(lines = listOf(replacement))
+                view.draw(canvas)
+                reads = 0
+                repeat(3) { view.draw(canvas) }
+                assertEquals("Repeated draws should reuse the validated row", 0, reads)
+            } finally { image.recycle() }
+        }
+    }
+
     @Test fun wideRemoteScreensKeepFontSizeAndActiveViewsReplayDimensions() {
         val instrumentation=InstrumentationRegistry.getInstrumentation()
         instrumentation.runOnMainSync {
