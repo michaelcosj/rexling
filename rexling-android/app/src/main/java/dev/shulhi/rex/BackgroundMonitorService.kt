@@ -96,8 +96,9 @@ class BackgroundMonitorService: Service() {
                 try {
                     handle=NativeBridge.create();check(handle!=0L);monitor.handle=handle
                     ensureActive()
-                    NativeBridge.command(handle,"{\"type\":\"monitor\"}")
+                    NativeBridge.command(handle,JSONObject().put("type","monitor").put("host",profile.id).toString())
                     NativeBridge.command(handle,JSONObject().put("type","connect").put("server",profile.endpoint).toString())
+                    var shared=false
                     var revision=0L
                     while(isActive) {
                         val next=NativeBridge.awaitUpdate(handle,revision,0)
@@ -105,6 +106,10 @@ class BackgroundMonitorService: Service() {
                         if(next<=revision) continue
                         val raw=NativeBridge.poll(handle,revision);if(raw.isBlank()) continue
                         val value=JSONObject(raw);revision=value.getLong("revision")
+                        if(value.optBoolean("sharedAlertConnection")!=shared) {
+                            shared=!shared
+                            if(BuildConfig.DEBUG) android.util.Log.d("RexlingAlerts","Host ${profile.id}: shared connection=$shared")
+                        }
                         val array=value.optJSONArray("activity")
                         val records=if(array==null) null else (0 until array.length()).mapNotNull {ActivityRecord.parse(array.getJSONObject(it))}
                         withContext(Dispatchers.Main.immediate) {

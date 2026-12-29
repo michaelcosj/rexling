@@ -35,6 +35,7 @@ class CompletionAlertsTest {
         private val state=AtomicReference(JSONObject().put("state","done").put("msg","Old completion").put("updated_at","old"))
         private val liveTitle=AtomicReference("")
         private val sockets=CopyOnWriteArrayList<Pair<WebSocket,java.util.concurrent.atomic.AtomicInteger>>()
+        val attached=java.util.concurrent.ConcurrentHashMap.newKeySet<WebSocket>()
         val calls=CopyOnWriteArrayList<String>()
         val inputs=CopyOnWriteArrayList<JSONObject>()
         private val server=MockWebServer().apply {
@@ -49,6 +50,7 @@ class CompletionAlertsTest {
                                 return
                             }
                             val method=request.getString("method");calls+=method
+                            if(method=="session.attach_all" && request.optJSONObject("payload")?.optString("event_scope")=="all") attached+=webSocket
                             val payload=when(method) {
                                 "com.superlogical.terminal.input"->{inputs+=request;JSONObject().put("bytes_written",10)}
                                 "session.attach_all","session.list"->JSONObject("""{"sessions":[{"session_id":"s","label":"Test session"}]}""")
@@ -62,7 +64,9 @@ class CompletionAlertsTest {
                             }
                             webSocket.send(JSONObject().put("type","response").put("id",request.getString("id")).put("payload",payload).toString())
                         }
-                        override fun onClosed(webSocket: WebSocket,code: Int,reason: String) {sockets.removeAll {it.first===webSocket}}
+                        override fun onFailure(webSocket: WebSocket,t: Throwable,response: okhttp3.Response?) {attached.remove(webSocket);sockets.removeAll {it.first===webSocket}}
+                        override fun onClosing(webSocket: WebSocket,code: Int,reason: String) {webSocket.close(code,null)}
+                        override fun onClosed(webSocket: WebSocket,code: Int,reason: String) {attached.remove(webSocket);sockets.removeAll {it.first===webSocket}}
                     })
             }
             start(java.net.InetAddress.getByName("127.0.0.1"),0)
@@ -84,6 +88,49 @@ class CompletionAlertsTest {
         }
         override fun close() {sockets.forEach {runCatching {it.first.close(1000,"Fixture finished")}};server.shutdown()}
     }
+    @Test fun retainedConnectionCarriesAlertsUntilExpiry() {
+        Peer().use {peer->
+            val terminal=NativeBridge.create()
+            val monitor=NativeBridge.create()
+            fun command(handle: Long,value: JSONObject) {
+                assertEquals("",NativeBridge.command(handle,value.toString()))
+            }
+            fun snapshot(handle: Long)=JSONObject(NativeBridge.poll(handle,0).ifBlank {"{}"})
+            fun observed(message: String)=snapshot(monitor).optJSONArray("activity")?.optJSONObject(0)?.optString("message")==message
+            try {
+                val connect=JSONObject().put("type","connect").put("server",peer.endpoint)
+                command(terminal,connect)
+                command(monitor,JSONObject().put("type","monitor").put("host","test-host"))
+                command(monitor,connect)
+                until("Two independent connections must start") {peer.attached.size==2 && observed("Old completion")}
+                command(terminal,JSONObject().put("type","pause").put("keepAliveSeconds",60).put("alertHost","test-host"))
+                until("Monitor should borrow the retained socket") {snapshot(monitor).optBoolean("sharedAlertConnection") && peer.attached.size==1}
+                val warmSocket=peer.attached.single()
+                command(terminal,JSONObject().put("type","resume"))
+                until("Warm return must reuse the terminal socket and restore the monitor") {
+                    snapshot(terminal).optString("phase")=="connected" && !snapshot(monitor).optBoolean("sharedAlertConnection") &&
+                        peer.attached.size==2 && warmSocket in peer.attached
+                }
+                command(terminal,JSONObject().put("type","pause").put("keepAliveSeconds",6).put("alertHost","test-host"))
+                until("The monitor must release its dedicated connection") {
+                    snapshot(monitor).optBoolean("sharedAlertConnection") && peer.attached.size==1
+                }
+                val sharedSocket=peer.attached.single()
+                peer.report("blocked","shared question")
+                until("Missing event from retained connection") {observed("shared question")}
+                until("Dedicated monitor did not reconnect after expiry") {
+                    !snapshot(monitor).optBoolean("sharedAlertConnection") && snapshot(monitor).optString("phase")=="connected" &&
+                        peer.attached.size==1 && sharedSocket !in peer.attached
+                }
+                peer.report("done","after expiry")
+                until("Missing event after keep-open expiry") {observed("after expiry")}
+            } finally {
+                NativeBridge.destroy(terminal)
+                NativeBridge.destroy(monitor)
+            }
+        }
+    }
+
     @Test fun newCompletionsNotifyInBackgroundAndScreenOffWithoutReplayingHistory() {
         val prefs=BackgroundAlerts.preferences(context);val original=prefs.all.toMap()
         val manager=context.getSystemService(NotificationManager::class.java)

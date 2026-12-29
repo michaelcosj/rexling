@@ -702,7 +702,7 @@ internal class RexConnection(private val application: Application, private val s
             "lines" to lines,"shift" to shift,"col" to col,"row" to row,"cw" to cw,"ch" to ch)
     }
     fun releaseControl() { activation.release();resizeJob?.cancel();cancelKeyRepeats();resetTransientModifiers();keyboardRequest=""; if(state.value.selectedBlock.isNotBlank()) command("release") }
-    fun pause(keepAliveMinutes: Int=0) {
+    fun pause(keepAliveMinutes: Int=0,alertHost: String="") {
         presentation.flush()
         pendingTabOrder=null;pendingPaneOrder=null
         cancelDisplay();cancelKeyRepeats()
@@ -710,7 +710,7 @@ internal class RexConnection(private val application: Application, private val s
         if(foreground || keepAliveMinutes==0) backgroundConnectionUntil=android.os.SystemClock.elapsedRealtime()+keepAliveMinutes*60_000L
         foregroundState.value = false; resizeJob?.cancel(); resetTransientModifiers();keyboardRequest=""
         setState(state.value.copy(controlled = false, phase = if (state.value.connected) "paused" else state.value.phase))
-        command("pause","keepAliveSeconds" to (keepAliveMinutes*60))
+        command("pause","keepAliveSeconds" to (keepAliveMinutes*60),"alertHost" to alertHost)
     }
     fun resume() {
         policyInput=null

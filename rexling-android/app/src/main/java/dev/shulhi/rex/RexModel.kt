@@ -903,7 +903,7 @@ class RexModel @JvmOverloads constructor(application: Application, preferenceNam
         foreground=false;updateActivity();networkJob?.cancel();networkChecks.values.forEach {it.cancel()};networkChecks.clear();networkMonitor.stop()
         connectionFeedbackTimers.keys.toList().forEach(::resetConnectionFeedback)
         timedOutConnections=emptySet()
-        connections.values.forEach {it.pause(backgroundConnectionMinutes)}
+        connections.forEach {(id,client)->client.pause(backgroundConnectionMinutes,if(backgroundAlerts && id in desired) id else "")}
     }
     fun resume() {
         foreground=true;networkMonitor.start();LocalNetworkPermission.refresh(getApplication())
