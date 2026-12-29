@@ -11,7 +11,7 @@ data class SessionTab(val id: String,val label: String,val block: String,val pan
 }
 data class SidebarTabResult(val request: Long,val error: String)
 data class SessionDetail(val attachment: String, val tabs: Int, val panes: Int,val tabItems: List<SessionTab>?=null)
-data class BlockItem(val id: String, val label: String)
+data class BlockItem(val id: String, val label: String, val host: String="")
 data class WindowItem(val id: String, val label: String, val blocks: List<BlockItem>,val layout: List<PanePlacement> = emptyList(),val splits: List<PaneSplitLine> = emptyList(),
     /** The pane Rex shows over the whole window, or blank. */ val zoomed: String="", val fileBrowsers: List<BlockItem> = emptyList())
 data class TerminalScroll(val total: Long=0,val offset: Long=0,val visible: Long=0) {
@@ -139,7 +139,7 @@ data class AppState(
                 windows = root.optJSONArray("windows").objects { value ->
                     val w = value as JSONObject
                     val blocks=w.optJSONArray("blocks").objects { item ->
-                        val b = item as JSONObject; BlockItem(b.getString("id"), b.optString("label", "Terminal"))
+                        val b = item as JSONObject; BlockItem(b.getString("id"), b.optString("label", "Terminal"), b.optString("host"))
                     }
                     val ids=blocks.mapTo(hashSetOf()) {it.id}
                     val layout=w.optJSONArray("layout").objects {PanePlacement.parse(it as? JSONObject)}.filterNotNull()

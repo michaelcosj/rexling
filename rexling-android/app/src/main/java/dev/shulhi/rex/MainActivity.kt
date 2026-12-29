@@ -1041,6 +1041,7 @@ private val settingsSections=SettingsCategory.entries.map {category->
                             PaneCornerActions(
                                 Modifier.align(Alignment.TopEnd).offset {IntOffset(0,overlayTop())}.padding(top=topActionsClearance).padding(6.dp),
                                 enabled=true,hazeState=terminalHaze,
+                                onFiles={showSinglePaneActions=false;client.openFiles(window,singlePane.id)},
                                 onSplit={showSinglePaneActions=false;client.createPane(it,singlePane.id)},
                                 onFloat=if(placement?.floating==false && tiledCount>1) ({
                                     showSinglePaneActions=false
@@ -1414,6 +1415,7 @@ private val settingsSections=SettingsCategory.entries.map {category->
                     onRenamePane={tab,id,label->client.editTerminal(displayedSession,tab,id,"rename_pane",label=label)},
                     onFloatPane={tab,id->client.editTerminal(displayedSession,tab,id,"float_pane")},
                     onDockPane={tab,id,anchor,split->client.editTerminal(displayedSession,tab,id,"dock_pane",anchor=anchor,split=split)},
+                    onOpenFiles=window?.let { {closeDrawers();client.openFiles(it,chosen)} },
                     onDownloadSelected={browser->
                         closeDrawers()
                         val server=model.activeServer

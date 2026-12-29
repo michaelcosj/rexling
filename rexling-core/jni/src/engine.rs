@@ -273,6 +273,15 @@ fn new_split_arguments(session: &str,anchor: &str,command: &Value)->Result<Value
         Some(Value::String(value)) if matches!(value.as_str(),"horizontal"|"vertical")=>value.as_str(),
         _=>anyhow::bail!("Choose Split right or Split below"),
     };
+    if command["files"] == true {
+        let mut block = json!({"flavor":"com.superlogical.fs.browser","label":"Files"});
+        if let Some(path) = command["directory"].as_str().filter(|p| !p.is_empty()) {
+            block["options"] = json!({"working_dir":path});
+        }
+        if let Some(host) = command["host"].as_str().filter(|s| !s.is_empty()) { block["host_id"]=json!(host); }
+        return Ok(json!({"session_id":session,"anchor_id":anchor,"direction":"horizontal","side":"after",
+            "layout":{"block":block},"focus":true}));
+    }
     Ok(json!({"session_id":session,"anchor_id":anchor,"direction":direction,"side":"after",
         "layout":{"block":{"flavor":"com.superlogical.terminal.shell"}},"focus":false}))
 }
@@ -1358,6 +1367,14 @@ impl Actor {
         Ok(())
     }
     fn set_view(&mut self, view: &Value) {
+        if let Some(control) = self.control.as_mut() {
+            let ids = view["windows"].as_array().into_iter().flatten()
+                .flat_map(|w| w["layers"].as_array().into_iter().flatten())
+                .flat_map(|l| l["blocks"].as_array().into_iter().flatten())
+                .filter(|b| b["flavor"] == "com.superlogical.fs.browser")
+                .filter_map(|b| b["block_id"].as_str().map(str::to_owned)).collect();
+            control.set_browser_blocks(ids);
+        }
         self.stale_session.clear();
         self.other_owner=false;
         self.other_owned_blocks.clear();
@@ -1376,7 +1393,7 @@ impl Actor {
             let mut splits=Vec::new();
             for (index,layer) in window["layers"].as_array().into_iter().flatten().enumerate() {
                 let ids=layer["blocks"].as_array().into_iter().flatten()
-                    .filter(|b|b["creator_name"]=="com.superlogical.terminal")
+                    .filter(|b| workspace_block(b))
                     .filter_map(|b|b["block_id"].as_str()).collect();
                 let start=layout.len();
                 collect_pane_layout(&layer["layout"],&ids,index,layer["kind"]!="tiled",0,&mut layout);
@@ -1392,7 +1409,7 @@ impl Actor {
                 }
                 if layer["kind"]=="tiled" {collect_splits(&layer["layout"],&ids,0,&mut splits);}
                 for block in layer["blocks"].as_array().into_iter().flatten() {
-                    if block["creator_name"] != "com.superlogical.terminal" {
+                    if !workspace_block(block) {
                         continue;
                     }
                     let id = block["block_id"].as_str().unwrap_or("");
@@ -1413,7 +1430,7 @@ impl Actor {
                         if self.controlled {clear_ownership_error(&mut self.error);}
                     }
                     blocks.push(
-                        json!({"id":id,"label":block["label"].as_str().unwrap_or("Terminal")}),
+                        json!({"id":id,"host":block["host_id"],"label":block["label"].as_str().unwrap_or("Terminal")}),
                     );
                 }
             }
@@ -1882,7 +1899,8 @@ impl Actor {
                     .trim()
                     .to_owned();
                 ensure!(
-                    server.starts_with("https://")
+                    (cfg!(test) && server.starts_with("unix:///"))
+                        || server.starts_with("https://")
                         || server.starts_with("http://")
                         || server.starts_with("wss://")
                         || server.starts_with("ws://")
@@ -2955,6 +2973,9 @@ fn program_task(endpoint: Endpoint, session: String, ids: Vec<String>) -> Progra
         .context("program metadata timed out")?
     })
 }
+fn workspace_block(block: &Value) -> bool {
+    block["creator_name"] == "com.superlogical.terminal" || block["flavor"] == "com.superlogical.fs.browser"
+}
 fn requested_terminal<'a>(view: &'a Value, args: &Value) -> Result<&'a str> {
     let window_id = args.get("window_id").unwrap_or(&view["active_window_id"])
         .as_str().filter(|id| !id.is_empty()).context("A valid tab ID is required")?;
@@ -2963,7 +2984,7 @@ fn requested_terminal<'a>(view: &'a Value, args: &Value) -> Result<&'a str> {
     let mut terminals = window["layers"].as_array().into_iter().flatten()
         .filter(|layer| layer["state"] != "minimized")
         .flat_map(|layer| layer["blocks"].as_array().into_iter().flatten())
-        .filter(|block| block["creator_name"] == "com.superlogical.terminal")
+        .filter(|block| workspace_block(block))
         .filter_map(|block| block["block_id"].as_str());
     let first = terminals.next().context("The requested tab has no visible terminal")?;
     Ok(terminals.find(|id| window["focused_block_id"] == *id).unwrap_or(first))
@@ -4189,6 +4210,41 @@ mod tests {
             runtime.block_on(writer.close()).unwrap();
         }
         result.unwrap();
+    }
+    #[test]
+    #[ignore = "requires a disposable Rex session"]
+    fn live_shared_files_pane() {
+        let app=Session::spawn().unwrap();
+        let session=std::env::var("REX_TEST_SESSION").unwrap();
+        let anchor=std::env::var("REX_TEST_ANCHOR").unwrap();
+        let directory=std::env::var("REX_TEST_DIRECTORY").unwrap();
+        app.command(json!({"type":"connect","server":std::env::var("REX_TEST_SERVER").unwrap()})).unwrap();
+        wait(&app,|v|v["phase"]=="connected");
+        app.command(json!({"type":"session","id":session})).unwrap();
+        wait(&app,|v|v["selectedSession"]==session);
+        app.command(json!({"type":"block","id":anchor})).unwrap();
+        wait(&app,|v|v["selectedBlock"]==anchor && !v["screen"].is_null());
+        app.command(json!({"type":"new_pane","session":session,"anchor":anchor,"files":true,
+            "directory":directory,"keepTiled":true})).unwrap();
+        let opened=wait(&app,|v|v["windows"][0]["browsers"][0]["id"].is_string() &&
+            v["selectedBlock"]==v["windows"][0]["browsers"][0]["id"] && !v["screen"].is_null());
+        assert_eq!(opened["windows"][0]["layout"].as_array().unwrap().len(),2);
+        assert_eq!(opened["error"],"");
+        let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        let endpoint = Endpoint::new(&std::env::var("REX_TEST_SERVER").unwrap(), Duration::from_secs(10)).unwrap();
+        let browser = opened["selectedBlock"].as_str().unwrap();
+        let folder = runtime.block_on(rex_core::download::browser_folder(endpoint.clone(), &session, browser, &directory, "")).unwrap();
+        assert!(folder["entries"].as_array().unwrap().iter().any(|entry| entry["name"]=="notes.txt"));
+        let nested = format!("{directory}/nested");
+        let folder = runtime.block_on(rex_core::download::browser_folder(endpoint.clone(), &session, browser, &nested, "")).unwrap();
+        assert!(folder["path"].as_str().unwrap().ends_with("/nested"));
+        assert_eq!(folder["truncated"], true);
+        let matches = runtime.block_on(rex_core::download::browser_folder(endpoint.clone(), &session, browser, &nested, "ITEM 4999")).unwrap();
+        assert_eq!(matches["entries"][0]["name"], "item 4999.txt");
+        assert_eq!(matches["truncated"], false);
+        let reopened = runtime.block_on(rex_core::download::browser_folder(endpoint, &session, browser, "", "")).unwrap();
+        assert_eq!(reopened["path"],folder["path"]);
+        app.command(json!({"type":"disconnect"})).unwrap();
     }
     #[test]
     #[ignore = "requires an explicitly supplied owned Rex server"]

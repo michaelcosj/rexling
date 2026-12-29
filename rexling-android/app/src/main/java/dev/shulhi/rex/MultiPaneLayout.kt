@@ -655,12 +655,13 @@ internal fun PaneCornerActions(
     modifier: Modifier,zoomed: Boolean=false,paneWidth: Dp?=null,enabled: Boolean,
     onSplit: (PaneSplit)->Unit,onZoom: (()->Unit)?=null,
     onFloat: (()->Unit)?=null,onDock: (()->Unit)?=null,onMinimize: (()->Unit)?=null,onClose: (()->Unit)?=null,
-    hazeState: HazeState?=null,backdrop: Backdrop?=LocalWorkspaceLiquidBackdrop.current,
+    onFiles: (()->Unit)?=null, hazeState: HazeState?=null,backdrop: Backdrop?=LocalWorkspaceLiquidBackdrop.current,
 ) {
     val actions=buildList {
         if(!zoomed) {
             add(PaneCornerAction(ChromeIcon.SPLIT_RIGHT,PaneSplit.RIGHT.label) {onSplit(PaneSplit.RIGHT)})
             add(PaneCornerAction(ChromeIcon.SPLIT_BELOW,PaneSplit.BELOW.label) {onSplit(PaneSplit.BELOW)})
+            onFiles?.let {add(PaneCornerAction(ChromeIcon.FOLDER,"Open Files",it))}
             onFloat?.let {add(PaneCornerAction(ChromeIcon.FLOAT,"Float pane",it))}
             onDock?.let {add(PaneCornerAction(ChromeIcon.FLOAT,"Dock pane",it))}
         }

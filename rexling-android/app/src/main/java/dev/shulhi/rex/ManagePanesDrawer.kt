@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.dp
     onFloatPane: (String,String)->Boolean={_,_->false},
     onDockPane: (String,String,String,PaneSplit)->Boolean={_,_,_,_->false},
     working: Set<String> = emptySet(),sessionLabel: String="",error: String="",hazeState: dev.chrisbanes.haze.HazeState?=null,onAllPanes: (()->Unit)?=null,
+    onOpenFiles: (()->Unit)?=null,
     onDownloadSelected: ((BlockItem)->Unit)?=null,
 ) {
     val selectedWindow=window?.id.orEmpty()
@@ -160,13 +161,13 @@ import androidx.compose.ui.unit.dp
         WorkspaceMenu(if(isUnfoldedFullScreen()) 531.dp else androidx.compose.ui.unit.Dp.Infinity,onClose) {
             LazyColumn(Modifier.weight(1f,fill=false)) {
                 if (onDownloadSelected != null) items(window?.fileBrowsers.orEmpty(), key={it.id}) { browser ->
-                    WorkspaceMenuRow(browser.label, false, false, {}, { onDownloadSelected(browser) },
-                        emptyList(), icon={ChromeSymbol(ChromeIcon.FILE,Modifier.size(22.dp),MaterialTheme.colorScheme.onSurfaceVariant)},
+                    WorkspaceMenuRow(browser.label, false, false, {}, { onPane(browser.id) },
+                        emptyList(), icon={ChromeSymbol(ChromeIcon.FOLDER,Modifier.size(22.dp),MaterialTheme.colorScheme.onSurfaceVariant)},
                         subtitle="Download selected file", enabled=enabled,
                         trailing={ExpressiveIcon(ChromeIcon.DOWN,"Download selected file",{onDownloadSelected(browser)},
                             Modifier.size(48.dp),enabled=enabled)})
                 }
-                items(panes,key={it.id}) {block->
+                items(panes.filterNot { p -> window?.fileBrowsers.orEmpty().any { it.id == p.id } },key={it.id}) {block->
                     val program=programs[block.id] ?: ProgramIdentity.Terminal
                     val title=program.displayNameForTitle(program.paneTitle(block.label,titles[block.id].orEmpty()))
                     val active=block.id==selectedBlock
@@ -189,6 +190,7 @@ import androidx.compose.ui.unit.dp
             MenuFooter(buildList {
                 add(SwitcherRowAction(PaneSplit.RIGHT.label,ChromeIcon.SPLIT_RIGHT,canCreatePane){onNewPane(selectedBlock,PaneSplit.RIGHT)})
                 add(SwitcherRowAction(PaneSplit.BELOW.label,ChromeIcon.SPLIT_BELOW,canCreatePane){onNewPane(selectedBlock,PaneSplit.BELOW)})
+                onOpenFiles?.let {add(SwitcherRowAction("Open Files",ChromeIcon.FOLDER,canCreatePane,run=it))}
                 if(onAllPanes!=null) add(SwitcherRowAction("All panes",ChromeIcon.MULTI_PANE_LAYOUT,run=onAllPanes))
             })
         }
