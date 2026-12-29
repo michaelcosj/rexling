@@ -1,4 +1,8 @@
-# Downloading a selected file from a Rex browser
+# Files panes in Rexling
+
+Open **Files** from the pane actions in a single-pane tab or from **Manage panes**. Rexling places a shared browser block beside the source pane, or focuses the existing Files block in the tab. Folder taps use the browser's `go_to`; directory reads use a shell on that host. File names are passed as data.
+
+Ordinary folders are searched locally. Rex can truncate a directory reply even when the requested limit exceeds the entry count. A truncated result prompts for a name prefix, which Rexling sends back to the host after typing pauses. More specific prefixes can retrieve entries missing from the initial listing.
 
 Rex owns each `com.superlogical.fs.browser` block and its selection. In the
 Rexling pane list, **Download selected file** reads the current selection once,

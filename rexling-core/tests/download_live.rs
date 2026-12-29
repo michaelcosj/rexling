@@ -33,6 +33,7 @@ async fn downloads_file_from_a_rex_terminal() {
             block: &block,
             source: &source,
             destination: Path::new(&destination),
+            byte_limit: None,
             reference: &reference,
         },
         cancel,
