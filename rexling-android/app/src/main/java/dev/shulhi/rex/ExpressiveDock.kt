@@ -279,7 +279,7 @@ internal val DockActionHeight = 52.dp
 
 @Composable internal fun ExpressiveDock(tabTitle: String, session: String, tabs: Int, menuOpen: Boolean,
     anotherTabWorking: Boolean, onTabs: ()->Unit, onSessions: ()->Unit, onPrevious: (()->Unit)?,
-    onKeyboard: ()->Unit, wide: Boolean=false, haze: HazeState?=null, onLatest: (() -> Unit)?=null, onCompose: (() -> Unit)?=null,onRestoreSidebar: (() -> Unit)?=null,floatingButton: (@Composable (Modifier)->Unit)?=null,contextProgram: ProgramIdentity?=null, panes: @Composable ()->Unit) {
+    onKeyboard: ()->Unit, wide: Boolean=false, haze: HazeState?=null, onLatest: (() -> Unit)?=null, onCompose: (() -> Unit)?=null,onRestoreSidebar: (() -> Unit)?=null,floatingButton: (@Composable (Modifier)->Unit)?=null,contextProgram: ProgramIdentity?=null, filesFocused: Boolean=false, onDownload: (() -> Unit)?=null, panes: @Composable ()->Unit) {
     val colors=MaterialTheme.colorScheme
     Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(start=DockHorizontalInset,end=DockHorizontalInset,bottom=8.dp),
         verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
@@ -319,7 +319,8 @@ internal val DockActionHeight = 52.dp
                 DockActionWidth+10.dp+if(onLatest!=null) 50.dp else 0.dp))
             if(onLatest!=null) ExpressiveIcon(ChromeIcon.CHEVRONS_DOWN,"Scroll to latest",onLatest,Modifier.size(48.dp,52.dp),
                 fill=colors.surfaceContainer,shape=if(floatingButton==null) RoundedCornerShape(26.dp,7.dp,7.dp,26.dp) else RoundedCornerShape(7.dp))
-            DockPrimaryAction(ChromeIcon.KEYBOARD,"Show keyboard",onKeyboard,Modifier.dockMorph(DockPart.Keyboard),
+            if(filesFocused && onDownload!=null) DockPrimaryAction(ChromeIcon.DOWN,"Download file",onDownload)
+            else if(!filesFocused) DockPrimaryAction(ChromeIcon.KEYBOARD,"Show keyboard",onKeyboard,Modifier.dockMorph(DockPart.Keyboard),
                 gesture=if(onCompose!=null) Modifier.upwardFlick("keyboard","Compose",onCompose) else Modifier,
                 joined=onLatest!=null || floatingButton!=null)
         }

@@ -212,7 +212,15 @@ internal fun carouselPages(count: Int,index: Int,neighborSide: Int,slideTarget: 
                     .clip(shape).background(Color(palette.background))
                     .paneScrim(backdrop) {(abs(pageOffset+drag)/stride).coerceIn(0f,1f)*.48f}
                     .then(if(center || retiring || outgoing!=null) Modifier else Modifier.clickable(role=Role.Button){latestSelect(block.id)})) {
-                    CarouselPageFrame(block.id,preferredFrame,previewFrame,imeHandoff) {frame->
+                    val files = LocalFilesWorkspace.current
+                    if (files != null && block.id in files.browsers) {
+                        Box(Modifier.fillMaxSize().draggable(rememberDraggableState { delta ->
+                            if (!settling) { dragging = true; settledSwipeOffset = 0f; drag += delta }
+                        }, Orientation.Horizontal, enabled = center && blocks.size > 1,
+                            onDragStopped = { velocity -> if (!settling) finish(drag, velocity) })) {
+                            FilesPane(files, block.id, center, with(density) { scrollbackHeaderPx.toDp() }, chromeClearance) { if (!center) latestSelect(block.id) }
+                        }
+                    } else CarouselPageFrame(block.id,preferredFrame,previewFrame,imeHandoff) {frame->
                         Box(Modifier.fillMaxSize()) {
                             if(frame!=null) AndroidView(
                                 factory={TerminalView(it)},modifier=Modifier.fillMaxSize().terminalImeViewport(imeInsets,navigationInsets,keyboardChrome,

@@ -368,6 +368,12 @@ internal fun MultiPaneLayout(
                 }
                 // Keep the padding fixed while the outline animates so the PTY grid stays the same.
                 .padding(0.dp)) {
+                val files = LocalFilesWorkspace.current
+                if (files != null && pane.id in files.browsers) {
+                    val filesTop = (with(density) { statusGutter.toDp() } - y).coerceAtLeast(0.dp)
+                    FilesPane(files, pane.id, active, filesTop, if (touchesBottom) floatingControlsHeight + 8.dp else 8.dp) { if (!active) onFocus(pane.id, null) }
+                    return@Box
+                }
                 val live=active && pane.id==liveBlock
                 val paneFrame by remember(client,pane.id) {
                     derivedStateOf(referentialEqualityPolicy()) { client.paneFrames[pane.id] }

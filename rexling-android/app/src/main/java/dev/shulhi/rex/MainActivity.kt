@@ -554,6 +554,9 @@ private val settingsSections=SettingsCategory.entries.map {category->
     val activityBadges=remember(model.activitySources,activityServer,displayedSession,windows,visibleActivityBlocks) {
         ActivityBadgePolicy.route(model.activitySources,activityServer,displayedSession,windows,visibleActivityBlocks)
     }
+    val topRightPane = if (tiles.isNullOrEmpty()) chosen else tiles.minWithOrNull(
+        compareBy<PanePlacement> { it.y }.thenByDescending { it.x + it.width })?.id
+    val filesAtCorner = window?.fileBrowsers?.any { it.id == topRightPane } == true
     val showWorkspaceEye=!pinnedSidebar && activityBadges.outsideTab(activeWindowId)>0
     val tiledToolbarVisible=remember(displayedSession,window?.id) {mutableStateOf(false)}
     val tiledPaneMenu=remember(displayedSession,window?.id) {mutableStateOf<String?>(null)}
@@ -562,7 +565,7 @@ private val settingsSections=SettingsCategory.entries.map {category->
         ready && tiles!=null && chosen.isNotBlank() -> ({tiledPaneMenu.value=chosen})
         else -> null
     }
-    val showWorkspaceMenu=!showSinglePaneActions && !tiledToolbarVisible.value && !pinnedSidebar && !keyboardShown && !keyboardVisible && composer==null && keyboardPopupBackdrop.visiblePanels==0
+    val showWorkspaceMenu=!filesAtCorner && !showSinglePaneActions && !tiledToolbarVisible.value && !pinnedSidebar && !keyboardShown && !keyboardVisible && composer==null && keyboardPopupBackdrop.visiblePanels==0
     val topActionsClearance=if(wideSidebar && (showWorkspaceMenu || showWorkspaceEye)) 52.dp else 0.dp
     SideEffect {
         model.setVisibleActivityPanes(visibleActivityBlocks.takeIf {it.isNotEmpty()}?.let {
@@ -777,7 +780,11 @@ private val settingsSections=SettingsCategory.entries.map {category->
     val promptOverlay: (@Composable BoxScope.() -> Unit)?=if(composer!=null) ({
         PromptComposer(composer,terminalHaze,liquidOverlayBackdrop,::closeComposer)
     }) else null
+    val fileTargets = remember(model.activeServer.id, displayedSession, window?.id) { mutableStateMapOf<String,FileDownloadTarget>() }
+    val filesFocused = window?.fileBrowsers?.any { it.id == chosen } == true
     CompositionLocalProvider(
+        LocalFilesWorkspace provides window?.let { FilesWorkspace(model.activeServer, displayedSession, it.fileBrowsers.map { browser -> browser.id }.toSet(), model.downloads, fileTargets, fontSize.toFloat(),
+            topRightPane.takeIf { filesAtCorner && showWorkspaceEye }) { temporarilyHidden=false;model.showActivity(true) } },
         LocalWorkspaceNoticeObstacles provides noticeObstacles.takeIf {trackNoticeObstacles || (composer!=null)},
         LocalKeyboardPopupBackdrop provides keyboardPopupBackdrop,
         LocalWorkspaceLiquidBackdrop provides liquidOverlayBackdrop,
@@ -889,7 +896,8 @@ private val settingsSections=SettingsCategory.entries.map {category->
                         if(!hideTiledDock) ExpressiveDock(tabTitle,sessionLabel ?: displayedSession,windows.size,
                             expressiveTabs,windows.any { it.id!=activeWindowId && it.blocks.any { block->block.id in state.workingBlocks } },
                             onTabs={expressiveTabs=!expressiveTabs},onSessions=::openSessionsSidebar,
-                            onPrevious=switchWorkspace,onKeyboard=::toggleKeyboard,wide=unfoldedFullScreen,haze=dockHaze,onLatest=groupedLatest,onCompose=keyboardCompose,onRestoreSidebar=restoreSidebar,floatingButton=floatingButton,contextProgram=dockProgram.takeIf {floatingFocused},panes=paneIndicators)
+                            onPrevious=switchWorkspace,onKeyboard=::toggleKeyboard,wide=unfoldedFullScreen,haze=dockHaze,onLatest=groupedLatest,onCompose=keyboardCompose,onRestoreSidebar=restoreSidebar,floatingButton=floatingButton,contextProgram=dockProgram.takeIf {floatingFocused},filesFocused=filesFocused,
+                            onDownload=fileTargets[chosen]?.let { {model.downloads.offer(it)} },panes=paneIndicators)
                     } else {
                         if(!unfoldedFullScreen) {
                             TypingControls(::toggleKeyboard,keyboardShown || ready,haze=dockHaze,
@@ -1030,7 +1038,7 @@ private val settingsSections=SettingsCategory.entries.map {category->
                             Spacer(Modifier.align(Alignment.TopCenter).fillMaxWidth()
                                 .windowInsetsTopHeight(WindowInsets.statusBars)
                                 .background(MaterialTheme.colorScheme.background))
-                        } else if(floatingControls) {
+                        } else if(floatingControls && !(tiles==null && filesAtCorner)) {
                             val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 20.dp
                             val color = Color(LocalTerminalPalette.current.background)
                             Spacer(Modifier.align(Alignment.TopCenter).fillMaxWidth().height(top).surfaceEdgeFade(color, atTop = true))
@@ -1116,7 +1124,7 @@ private val settingsSections=SettingsCategory.entries.map {category->
             }
             }
             ExpressiveTopActions(
-                showEye=showWorkspaceEye,
+                showEye=showWorkspaceEye && !filesAtCorner,
                 showMenu=showWorkspaceMenu,onPaneControls=openPaneControls,
                 onActivity={temporarilyHidden=false;model.showActivity(true)},onMenu={pushDrawer(WorkspaceDrawer.ACTIONS)},
                 modifier=Modifier.align(Alignment.TopEnd)
@@ -1159,7 +1167,7 @@ private val settingsSections=SettingsCategory.entries.map {category->
                     sidebarOpen=false
                     temporarilyHidden=true
                 }) else null,
-                onKeyboard=if(hideTiledDock && panelShown && !keyboardShown && composer==null) ::toggleKeyboard else null,
+                onKeyboard=if(!filesFocused && hideTiledDock && panelShown && !keyboardShown && composer==null) ::toggleKeyboard else null,
                 onCompose=if(canCompose && composer==null) ::openPrompt else null,
                 floatingButton=floatingButton,
                 footerClearance=sharedKeyHeight,pinned=showPinnedPanel,onTogglePin=if(wideSidebar) ({
