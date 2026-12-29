@@ -93,7 +93,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
-internal enum class ChromeIcon { SIDEBAR, PIN, FILTER, SPLIT, SPLIT_RIGHT, SPLIT_BELOW, SINGLE_PANE_LAYOUT, FUNCTION_KEYS, MULTI_PANE_LAYOUT, SEARCH, ALL_HOSTS, ONLINE_HOSTS, CURRENT_HOST, CHEVRON, CHEVRONS_DOWN, SESSIONS, WINDOW_STACK, NEW_SESSION, SWITCH_SESSIONS, LAST_WORKSPACE, SCAN_QR, COPY, LINK, OPEN_EXTERNAL, MORE, ADD, ADD_CIRCLE, KEYBOARD, HIDE_KEYBOARD, LEFT, RIGHT, UP, DOWN, MOVE_TAB_UP, MOVE_TAB_DOWN, TAB, CLOSE, ESCAPE, CONTROL, CONTROL_LOCKED, ALT, SHIFT, POINTER, EYE, BACKSPACE, ARROWS, ENTER, SEND, SETTINGS, QUICK_ACTIONS, PASTE, IMAGE, FILE, SERVER, PORT_FORWARD, REFRESH, SUN, MOON, EDIT, COMPOSE, UNPLUG, DELETE, FLOAT, MINIMIZE, RESIZE, CHECK, DOUBLE_CHECK, PLAY, STOP, ZOOM, UNZOOM, MOVE }
+internal enum class ChromeIcon { SIDEBAR, PIN, FILTER, SPLIT, SPLIT_RIGHT, SPLIT_BELOW, SINGLE_PANE_LAYOUT, FUNCTION_KEYS, MULTI_PANE_LAYOUT, SEARCH, ALL_HOSTS, ONLINE_HOSTS, CURRENT_HOST, CHEVRON, CHEVRONS_DOWN, SESSIONS, WINDOW_STACK, NEW_SESSION, SWITCH_SESSIONS, LAST_WORKSPACE, SCAN_QR, COPY, LINK, OPEN_EXTERNAL, MORE, ADD, ADD_CIRCLE, KEYBOARD, HIDE_KEYBOARD, LEFT, RIGHT, UP, DOWN, MOVE_TAB_UP, MOVE_TAB_DOWN, TAB, CLOSE, ESCAPE, CONTROL, CONTROL_LOCKED, ALT, SHIFT, POINTER, EYE, BACKSPACE, ARROWS, ENTER, SEND, SETTINGS, QUICK_ACTIONS, PASTE, IMAGE, UPLOAD, DOWNLOAD, FILE, FOLDER, SERVER, PORT_FORWARD, REFRESH, SUN, MOON, EDIT, COMPOSE, UNPLUG, DELETE, FLOAT, MINIMIZE, RESIZE, CHECK, DOUBLE_CHECK, PLAY, STOP, ZOOM, UNZOOM, MOVE }
 
 @Composable internal fun ChromeSymbol(icon: ChromeIcon, modifier: Modifier = Modifier, color: Color = MaterialTheme.colorScheme.onSurface) {
     Canvas(modifier.size(19.dp)) {
@@ -289,6 +289,10 @@ internal enum class ChromeIcon { SIDEBAR, PIN, FILTER, SPLIT, SPLIT_RIGHT, SPLIT
             // Arrows out to opposite corners, and back in toward the middle.
             ChromeIcon.ZOOM -> {line(13f,11f,20f,4f);line(15f,4f,20f,4f);line(20f,4f,20f,9f);line(11f,13f,4f,20f);line(4f,15f,4f,20f);line(4f,20f,9f,20f)}
             ChromeIcon.UNZOOM -> {line(20f,4f,13f,11f);line(13f,6f,13f,11f);line(13f,11f,18f,11f);line(4f,20f,11f,13f);line(6f,13f,11f,13f);line(11f,13f,11f,18f)}
+            ChromeIcon.FOLDER -> {
+                line(3f,6f,9f,6f); line(9f,6f,12f,9f); line(12f,9f,21f,9f)
+                line(21f,9f,21f,19f); line(21f,19f,3f,19f); line(3f,19f,3f,6f)
+            }
             ChromeIcon.FILE -> {line(6f,3f,14f,3f);line(14f,3f,19f,8f);line(19f,8f,19f,21f);line(19f,21f,6f,21f);line(6f,21f,6f,3f);line(14f,3f,14f,8f);line(14f,8f,19f,8f)}
             ChromeIcon.IMAGE -> {box(3f,4f,18f,16f);drawCircle(color,1.4f*u,Offset(16f*u,8f*u));line(3f,17f,8f,12f);line(8f,12f,12f,16f);line(12f,16f,15f,13f);line(15f,13f,21f,18f)}
             ChromeIcon.SERVER -> {
@@ -343,6 +347,16 @@ internal enum class ChromeIcon { SIDEBAR, PIN, FILTER, SPLIT, SPLIT_RIGHT, SPLIT
             }
             ChromeIcon.LEFT -> arrow(-1f,0f)
             ChromeIcon.RIGHT -> arrow(1f,0f)
+            ChromeIcon.UPLOAD, ChromeIcon.DOWNLOAD -> {
+                val tip = if (icon == ChromeIcon.UPLOAD) 3.5f else 15f
+                val wing = if (icon == ChromeIcon.UPLOAD) 8f else 10.5f
+                line(12f,3.5f,12f,15f)
+                line(7.5f,wing,12f,tip)
+                line(12f,tip,16.5f,wing)
+                line(4f,15f,4f,20f)
+                line(4f,20f,20f,20f)
+                line(20f,20f,20f,15f)
+            }
             ChromeIcon.UP -> arrow(0f,-1f)
             ChromeIcon.DOWN -> arrow(0f,1f)
             ChromeIcon.MOVE_TAB_UP, ChromeIcon.MOVE_TAB_DOWN -> {

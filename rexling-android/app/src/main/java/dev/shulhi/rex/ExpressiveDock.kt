@@ -7,6 +7,8 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
@@ -199,16 +201,16 @@ private val LocalDockedFaceHeight=compositionLocalOf {30.dp}
 }
 
 @Composable internal fun ExpressiveTopActions(showEye: Boolean, showMenu: Boolean,
-    onActivity: () -> Unit, onMenu: () -> Unit, modifier: Modifier=Modifier,onPaneControls: (() -> Unit)?=null) {
+    onActivity: () -> Unit, onMenu: () -> Unit, modifier: Modifier=Modifier,onPaneControls: (() -> Unit)?=null,joinedStart: Boolean=false) {
     if(!showEye && !showMenu) return
     val colors=MaterialTheme.colorScheme
     Row(modifier,horizontalArrangement=Arrangement.spacedBy(2.dp)) {
         if(showEye) ExpressiveIcon(ChromeIcon.EYE,"Activity",onActivity,Modifier.size(44.dp),
             fill=colors.surfaceContainer,iconSize=22.dp,showDot=true,
-            shape=if(showMenu) RoundedCornerShape(22.dp,7.dp,7.dp,22.dp) else CircleShape)
+            shape=if(joinedStart) {if(showMenu) RoundedCornerShape(7.dp) else RoundedCornerShape(7.dp,22.dp,22.dp,7.dp)} else if(showMenu) RoundedCornerShape(22.dp,7.dp,7.dp,22.dp) else CircleShape)
         if(showMenu) ExpressiveIcon(ChromeIcon.MORE,"Terminal menu",onMenu,Modifier.size(44.dp),onHold=onPaneControls,
             fill=colors.surfaceContainer,iconSize=22.dp,
-            shape=if(showEye) RoundedCornerShape(7.dp,22.dp,22.dp,7.dp) else CircleShape)
+            shape=if(showEye || joinedStart) RoundedCornerShape(7.dp,22.dp,22.dp,7.dp) else CircleShape)
     }
 }
 
@@ -279,13 +281,16 @@ internal val DockActionHeight = 52.dp
 
 @Composable internal fun ExpressiveDock(tabTitle: String, session: String, tabs: Int, menuOpen: Boolean,
     anotherTabWorking: Boolean, onTabs: ()->Unit, onSessions: ()->Unit, onPrevious: (()->Unit)?,
-    onKeyboard: ()->Unit, wide: Boolean=false, haze: HazeState?=null, onLatest: (() -> Unit)?=null, onCompose: (() -> Unit)?=null,onRestoreSidebar: (() -> Unit)?=null,floatingButton: (@Composable (Modifier)->Unit)?=null,contextProgram: ProgramIdentity?=null, panes: @Composable ()->Unit) {
+    onKeyboard: ()->Unit, wide: Boolean=false, haze: HazeState?=null, onLatest: (() -> Unit)?=null, onCompose: (() -> Unit)?=null,onRestoreSidebar: (() -> Unit)?=null,floatingButton: (@Composable (Modifier)->Unit)?=null,contextProgram: ProgramIdentity?=null, filesFocused: Boolean=false, fileAction: (@Composable (Boolean)->Unit)?=null, panes: @Composable ()->Unit) {
     val colors=MaterialTheme.colorScheme
+    val fileAnchor=LocalFilesWorkspace.current?.dockLeft.takeIf {filesFocused}
+    DisposableEffect(fileAnchor) {onDispose {fileAnchor?.value=null}}
     Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(start=DockHorizontalInset,end=DockHorizontalInset,bottom=8.dp),
         verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
         if(onRestoreSidebar!=null) SidebarVisibilityButton(true,onRestoreSidebar,Modifier.size(56.dp,52.dp))
         Box(Modifier.weight(1f)) {
         BoxWithConstraints((if(wide) Modifier.widthIn(max=531.dp) else Modifier).dockMorph(DockPart.Title).fillMaxWidth().height(52.dp)
+            .then(if(fileAnchor==null) Modifier else Modifier.onGloballyPositioned {fileAnchor.value=it.positionInRoot().x})
             .dockSurface(colors,haze).padding(3.dp)) {
             val narrow = maxWidth < 260.dp
             val paneLimit=(maxWidth-96.dp).coerceAtLeast(0.dp)
@@ -319,7 +324,8 @@ internal val DockActionHeight = 52.dp
                 DockActionWidth+10.dp+if(onLatest!=null) 50.dp else 0.dp))
             if(onLatest!=null) ExpressiveIcon(ChromeIcon.CHEVRONS_DOWN,"Scroll to latest",onLatest,Modifier.size(48.dp,52.dp),
                 fill=colors.surfaceContainer,shape=if(floatingButton==null) RoundedCornerShape(26.dp,7.dp,7.dp,26.dp) else RoundedCornerShape(7.dp))
-            DockPrimaryAction(ChromeIcon.KEYBOARD,"Show keyboard",onKeyboard,Modifier.dockMorph(DockPart.Keyboard),
+            if(filesFocused) fileAction?.invoke(onLatest!=null || floatingButton!=null)
+            else if(!filesFocused) DockPrimaryAction(ChromeIcon.KEYBOARD,"Show keyboard",onKeyboard,Modifier.dockMorph(DockPart.Keyboard),
                 gesture=if(onCompose!=null) Modifier.upwardFlick("keyboard","Compose",onCompose) else Modifier,
                 joined=onLatest!=null || floatingButton!=null)
         }

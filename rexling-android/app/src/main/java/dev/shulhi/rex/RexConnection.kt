@@ -612,6 +612,19 @@ internal class RexConnection(private val application: Application, private val s
         val current = state.value
         if (current.connected && !current.creating && !navigationRequest.pending && current.selectedSession.isNotBlank() && current.windows.any {w->w.blocks.any {it.id==anchor}}) {activation.navigate();resizeJob?.cancel();cancelKeyRepeats();command("new_pane", "session" to current.selectedSession, "anchor" to anchor, "direction" to split.direction,"keepTiled" to keepTiled)}
     }
+    fun openFiles(window: WindowItem, anchor: String) {
+        val current = state.value
+        val existing = window.fileBrowsers.firstOrNull()
+        if (existing != null) { selectBlock(existing.id); return }
+        val source = window.blocks.firstOrNull { it.id == anchor } ?: return
+        if (!current.connected || current.creating || navigationRequest.pending) return
+        activation.navigate()
+        resizeJob?.cancel()
+        cancelKeyRepeats()
+        command("new_pane", "session" to current.selectedSession, "anchor" to anchor,
+            "files" to true, "host" to source.host,
+            "directory" to current.directories[anchor].orEmpty(), "keepTiled" to true)
+    }
     fun closePane(session: String,id: String) {
         val current=state.value
         if(current.connected && !current.creating && !navigationRequest.pending && session==current.selectedSession) {

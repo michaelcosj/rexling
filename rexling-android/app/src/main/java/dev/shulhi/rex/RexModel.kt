@@ -85,6 +85,7 @@ class RexModel @JvmOverloads constructor(application: Application, preferenceNam
     private val preferences=application.getSharedPreferences(preferenceName,0)
     private var serverSwitchSerial=0L
     internal val promptDrafts=mutableMapOf<PromptPane,PromptDraft>()
+    internal var pendingFolderUpload: FileDownloadTarget?=null
     internal var pendingImageTarget: ImageTarget?=null
     internal val images=ImageUploads(application,viewModelScope)
     internal val downloads=FileDownloads(application,viewModelScope)

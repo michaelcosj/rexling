@@ -11,6 +11,8 @@ object NativeBridge {
     @JvmStatic external fun uploadCreate(request: String): Long
     @JvmStatic external fun uploadPoll(handle: Long): String
     @JvmStatic external fun uploadDestroy(handle: Long)
+    @JvmStatic external fun browserFolder(endpoint: String, session: String, browser: String, path: String, prefix: String): String
+    @JvmStatic external fun browserDownloadSelection(endpoint: String, session: String, browser: String): String
     @JvmStatic external fun downloadCreate(request: String): Long
     @JvmStatic external fun downloadPoll(handle: Long): String
     @JvmStatic external fun downloadDestroy(handle: Long)

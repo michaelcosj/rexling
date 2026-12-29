@@ -35,6 +35,18 @@ class ManagePanesDrawerTest {
                 onClosePane={calls+="close-pane:${it.id}"},onClose={calls+="dismiss"})
         }}
     }
+    @Test fun browserIsASelectablePaneWithItsPositionMap() {
+        val files=BlockItem("files","Project files")
+        windows.value=listOf(WindowItem("w1","Project",listOf(BlockItem("a","Terminal"),files),
+            listOf(PanePlacement("a",0f,0f,.5f,1f),PanePlacement(files.id,.5f,0f,.5f,1f)),fileBrowsers=listOf(files)))
+        show(selectedBlock=files.id)
+        ui.onNodeWithText("Download selected file").assertDoesNotExist()
+        ui.onNodeWithContentDescription("File browser",useUnmergedTree=true).assertIsDisplayed()
+        ui.onNodeWithTag("Pane position: files",useUnmergedTree=true).assertIsDisplayed()
+        ui.onNodeWithText("Project files").assertIsSelected().performClick()
+        ui.runOnIdle { assertEquals(listOf("pane:files"),calls) }
+    }
+
     private fun checkExpressive(dark: Boolean) {
         show(dark=dark,expressive=true,selectedBlock="d")
         ui.onNodeWithText("Show map").assertDoesNotExist()

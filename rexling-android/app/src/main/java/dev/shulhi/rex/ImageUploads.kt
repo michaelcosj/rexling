@@ -10,7 +10,7 @@ import java.io.File
 import java.util.UUID
 
 internal data class ImageTarget(val server: String,val endpoint: String,val session: String,val block: String,
-    val navigation: Long,val serverSwitch: Long,val program: ProgramKind,val label: String)
+    val navigation: Long,val serverSwitch: Long,val program: ProgramKind,val label: String,val directory: String?=null)
 internal enum class ImagePhase { PREPARING, UPLOADING, FINISHING, SUCCESS, FAILED }
 internal data class ImageUploadStatus(val target: ImageTarget,val phase: ImagePhase,
     val progress: Float=0f,val error: String="",val retrySafe: Boolean=true)
@@ -113,7 +113,7 @@ internal class ImageUploads(private val context: Context,private val scope: Coro
             "uncertain"->{state=state?.copy(phase=ImagePhase.FAILED,error=result.error,retrySafe=false);return}
             "failed"->{state=state?.copy(phase=ImagePhase.FAILED,error=result.error);return}
             "canceled"->return
-            "unsupported"->{state=state?.copy(phase=ImagePhase.FAILED,error="Update the Rex server to enable file uploads (API revision 11 or newer).");return}
+            "unsupported"->{state=state?.copy(phase=ImagePhase.FAILED,error=if(current.target.directory!=null) "This Rex server does not support folder uploads." else "Update the Rex server to enable file uploads (API revision 11 or newer).");return}
             else->error("Unexpected upload state")
         }
     }

@@ -193,6 +193,48 @@ pub extern "system" fn Java_dev_shulhi_rex_NativeBridge_uploadPoll(mut env:JNIEn
 pub extern "system" fn Java_dev_shulhi_rex_NativeBridge_uploadDestroy(_env:JNIEnv,_class:JClass,handle:jlong) {uploads::destroy(handle as u64);}
 
 #[unsafe(no_mangle)]
+pub extern "system" fn Java_dev_shulhi_rex_NativeBridge_browserDownloadSelection(
+    mut env: JNIEnv, _class: JClass, endpoint: JString, session: JString, browser: JString,
+) -> jstring {
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| -> anyhow::Result<_> {
+        let url: String = env.get_string(&endpoint)?.into();
+        let session: String = env.get_string(&session)?.into();
+        let browser: String = env.get_string(&browser)?.into();
+        let endpoint = rex_core::transport::Endpoint::new(&url, std::time::Duration::from_secs(10))?;
+        let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
+        runtime.block_on(rex_core::download::selected_file(endpoint, &session, &browser))
+    }));
+    let reply = match result {
+        Ok(Ok((block, path))) => serde_json::json!({"block":block, "path":path}),
+        Ok(Err(error)) => serde_json::json!({"error":error.to_string()}),
+        Err(_) => serde_json::json!({"error":"Could not read the selected file."}),
+    };
+    string(&mut env, reply.to_string())
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_dev_shulhi_rex_NativeBridge_browserFolder(
+    mut env: JNIEnv, _class: JClass, endpoint: JString, session: JString, browser: JString, path: JString, prefix: JString,
+) -> jstring {
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| -> anyhow::Result<_> {
+        let url: String = env.get_string(&endpoint)?.into();
+        let session: String = env.get_string(&session)?.into();
+        let browser: String = env.get_string(&browser)?.into();
+        let path: String = env.get_string(&path)?.into();
+        let prefix: String = env.get_string(&prefix)?.into();
+        let endpoint = rex_core::transport::Endpoint::new(&url, std::time::Duration::from_secs(10))?;
+        let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
+        runtime.block_on(rex_core::download::browser_folder(endpoint, &session, &browser, &path, &prefix))
+    }));
+    let reply = match result {
+        Ok(Ok(listing)) => listing,
+        Ok(Err(error)) => serde_json::json!({"error":error.to_string()}),
+        Err(_) => serde_json::json!({"error":"Could not read this folder."}),
+    };
+    string(&mut env, reply.to_string())
+}
+
+#[unsafe(no_mangle)]
 pub extern "system" fn Java_dev_shulhi_rex_NativeBridge_downloadCreate(mut env:JNIEnv,_class:JClass,request:JString)->jlong {
     create_file_transfer(&mut env, request, true)
 }
