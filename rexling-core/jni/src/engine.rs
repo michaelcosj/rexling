@@ -687,6 +687,15 @@ impl Actor {
             let mirror_retry = self.mirror.retry_due().filter(|_| self.visible && active && self.control.is_some());
             let undo_expires = self.undo_close.as_ref().map(|close| close.expires);
             let background_disconnect_at = self.background_disconnect_at;
+            let maintenance_deadline = if self.monitoring {
+                let retry = self.retry.filter(|_| self.network_online && self.connect_task.is_none());
+                let refresh = (self.phase == "connected" && self.activity_task.is_none() &&
+                    (self.activity_full || !self.activity_pending.is_empty())).then_some(self.activity_refresh);
+                retry.into_iter().chain(refresh).min()
+            } else {
+                let deadline=if self.dirty && self.visible {render_at}else{maintenance_at};
+                Some(animation_at.filter(|_|self.visible).map_or(deadline,|image|image.min(deadline)))
+            };
             tokio::select! {
                 _ = async { if let Some(at) = background_disconnect_at { tokio::time::sleep_until(at).await; } else { pending::<()>().await; } } => {
                     self.lose_connections();
@@ -914,8 +923,10 @@ impl Actor {
                     self.program_task=None;
                     if let Ok(details)=result {self.apply_program_details(details);self.publish();}
                 },
-                _=async {if active {let deadline=if self.dirty && self.visible {render_at}else{maintenance_at};
-                    tokio::time::sleep_until(animation_at.filter(|_|self.visible).map_or(deadline,|image|image.min(deadline))).await;}else{pending::<()>().await;}}=>{
+                _=async {match maintenance_deadline.filter(|_| active) {
+                    Some(at)=>tokio::time::sleep_until(at).await,
+                    None=>pending::<()>().await,
+                }}=>{
                     let now=tokio::time::Instant::now();
                     render_at=now+Duration::from_millis(16);
                     maintenance_at=now+Duration::from_secs(1);

@@ -155,6 +155,12 @@ class RexModel @JvmOverloads constructor(application: Application, preferenceNam
     }
     internal var backgroundAlerts by mutableStateOf(preferences.getBoolean(BackgroundAlerts.ENABLED,false))
         private set
+    internal var needsYouAlertsOnly by mutableStateOf(preferences.getBoolean(BackgroundAlerts.NEEDS_YOU_ONLY,false))
+        private set
+    internal fun changeNeedsYouAlertsOnly(value: Boolean) {
+        needsYouAlertsOnly=value
+        preferences.edit {putBoolean(BackgroundAlerts.NEEDS_YOU_ONLY,value)}
+    }
     internal var notificationNotice by mutableStateOf("")
     private var pendingAlert: AlertDestination?=null
     private val alertsListener=SharedPreferences.OnSharedPreferenceChangeListener {_,key->if(key==BackgroundAlerts.ENABLED) {

@@ -18,6 +18,8 @@ object NativeBridge {
     @JvmStatic external fun forwardPoll(handle: Long): String
     @JvmStatic external fun forwardDestroy(handle: Long)
     @JvmStatic external fun networkCommand(request: String): String
+    @JvmStatic external fun alertPreview(request: String): String
+    @JvmStatic external fun alertReply(request: String): String
     @JvmStatic external fun probeServer(endpoint: String, builtIn: Boolean, key: String, tailnet: String): String
     @JvmStatic external fun destroy(handle: Long)
 }

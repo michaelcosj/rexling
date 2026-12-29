@@ -6,6 +6,7 @@ import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.sync.Mutex
@@ -169,7 +170,14 @@ internal object NetworkSettings {
         // Install configuration before any terminal or monitoring service can connect.
         interfaces()
         configure()
-        scope.launch {while(isActive) {runCatching {status.value=command("status")};delay(1500)}}
+        scope.launch {
+            BackgroundAlerts.foreground.collectLatest {visible ->
+                if (visible) while (isActive) {
+                    runCatching { status.value=command("status") }
+                    delay(1500)
+                }
+            }
+        }
         val manager=context.getSystemService(android.net.ConnectivityManager::class.java)
         runCatching {manager.registerDefaultNetworkCallback(object: android.net.ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: android.net.Network) {scope.launch {interfaces()}}

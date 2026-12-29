@@ -7,6 +7,8 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.Configuration
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
 import android.Manifest
 import android.animation.ValueAnimator
 import android.os.Build
@@ -1653,25 +1655,60 @@ internal fun android.view.View.hideWorkspaceIme() {
     val permission=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {granted->
         if(granted) {model.setBackgroundAlerts(true);denied=false} else denied=true
     }
+    val connected=model.servers.any {model.serverStatuses[it.id]?.maintained==true}
+    val enabled=model.backgroundAlerts
+    val change: (Boolean)->Unit={value->
+        if(!value) model.setBackgroundAlerts(false)
+        else if(Build.VERSION.SDK_INT>=33 && context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED) permission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        else if(BackgroundAlerts.allowed(context)) {model.setBackgroundAlerts(true);denied=false} else denied=true
+    }
     SettingsDrawer("Background alerts","Close background alerts",onClose,hazeState,scrollUnderHeader=true) {
-        Column(Modifier.fillMaxWidth().heightIn(max=600.dp).settingsVerticalScroll().padding(horizontal=16.dp).padding(top=8.dp,bottom=12.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
-            Text("Get notified when a task finishes, needs input, approval, sign-in, or fails while Rexling is in the background or your phone is locked.",style=PreferenceType.body)
-            Text("A quiet monitoring notification stays visible. Stop it there, or turn this off. Closing Rexling stops monitoring.",style=PreferenceType.body)
-            Text("Your phone may delay alerts while sleeping.",style=PreferenceType.detail,color=MaterialTheme.colorScheme.onSurfaceVariant)
-            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
-                Text("Notify about task updates",Modifier.weight(1f),style=PreferenceType.row)
-                Switch(checked=model.backgroundAlerts,onCheckedChange={enabled->
-                    if(!enabled) model.setBackgroundAlerts(false)
-                    else if(Build.VERSION.SDK_INT>=33 && context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED) permission.launch(Manifest.permission.POST_NOTIFICATIONS)
-                    else if(BackgroundAlerts.allowed(context)) {model.setBackgroundAlerts(true);denied=false} else denied=true
-                },enabled=model.servers.any {model.serverStatuses[it.id]?.maintained==true})
+        Column(Modifier.fillMaxWidth().settingsVerticalScroll().padding(horizontal=16.dp)
+            .padding(top=8.dp,bottom=16.dp),verticalArrangement=Arrangement.spacedBy(16.dp)) {
+            SettingsCard {
+                Row(Modifier.fillMaxWidth().toggleable(enabled,enabled=enabled || connected,role=Role.Switch,onValueChange=change)
+                    .padding(16.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+                    SettingsIcon(SettingsGlyph.ALERTS)
+                    Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(4.dp)) {
+                        Text("Notify about task updates",style=WorkspaceType.row)
+                        Text(if(!connected && !enabled) "Connect a host to enable alerts."
+                            else "Get alerts when a task finishes, fails or needs your input.",
+                            style=PreferenceType.detail,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Switch(checked=enabled,onCheckedChange=null,enabled=enabled || connected)
+                }
             }
-            if(model.servers.none {model.serverStatuses[it.id]?.maintained==true}) Text("Connect a server to enable alerts.",style=PreferenceType.detail)
-            if(denied || (model.backgroundAlerts && !BackgroundAlerts.allowed(context))) {
-                Text("Allow notifications in Android settings to receive alerts.",style=PreferenceType.detail)
-                TextButton(onClick={context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE,context.packageName))}) {Text("Notification settings")}
+            SettingsSection("Notification filter") {
+                Row(Modifier.fillMaxWidth().toggleable(model.needsYouAlertsOnly,role=Role.Switch,onValueChange=model::changeNeedsYouAlertsOnly)
+                    .padding(16.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+                    Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(4.dp)) {
+                        Text("Needs you only",style=WorkspaceType.row)
+                        Text("Only notify when a task is waiting for input, approval or sign-in.",style=PreferenceType.detail,
+                            color=MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Switch(checked=model.needsYouAlertsOnly,onCheckedChange=null)
+                }
+            }
+            if((denied || enabled) && !BackgroundAlerts.allowed(context)) {
+                SettingsSection("Notification permission") {
+                    SettingsRow("Android notification settings","Allow Rexling to send task alerts.",SettingsGlyph.ALERTS,onClick={
+                        context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE,context.packageName))
+                    })
+                }
+            }
+            SettingsSection("Background monitoring") {
+                Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(6.dp)) {
+                    Text("While Rexling is in the background",style=WorkspaceType.row)
+                    Text("Alerts also work when your phone is locked. Android may delay delivery while it sleeps.",
+                        style=PreferenceType.detail,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                SettingsDivider()
+                Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(6.dp)) {
+                    Text("Stop monitoring",style=WorkspaceType.row)
+                    Text("Tap Stop in the monitoring notification or close Rexling.",
+                        style=PreferenceType.detail,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
         }
-            TextButton(onClick=onClose,modifier=Modifier.align(Alignment.End)) {Text("Done")}
     }
 }
