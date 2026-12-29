@@ -39,6 +39,8 @@ or SSH.
 
 ### Install an APK
 
+**Before updating:** This version removes Classic UI and uses Material 3 Expressive for everyone. To keep Classic UI, stay on [Rexling 2026.12.24 (build 193)](https://github.com/shulhi/rexling/releases/tag/2026.12.24-build193-fe401bfb0f).
+
 Download an APK from [GitHub Releases](https://github.com/shulhi/rexling/releases),
 open it on your phone, and allow installation when Android asks. Open Rexling
 and enter your Rex server’s private HTTPS URL or `ssh://user@host`. On Android 17+, allow local
