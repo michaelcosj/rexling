@@ -334,7 +334,7 @@ internal val DockActionHeight = 52.dp
 
 @Composable internal fun TypingControls(onKeyboard: ()->Unit, ready: Boolean, onPaste: (() -> Unit)?, tabTitle: String="",
     program: ProgramIdentity=ProgramIdentity.Terminal, onTabs: ()->Unit={}, onSessions: (() -> Unit)?=null, onLatest: (() -> Unit)?=null, onCompose: (() -> Unit)?=null,onRestoreSidebar: (() -> Unit)?=null,onPrevious: (() -> Unit)?=null,floatingButton: (@Composable (Modifier)->Unit)?=null, haze: HazeState?=null, panes: (@Composable () -> Unit)? = null) {
-    Row(Modifier.fillMaxWidth().padding(horizontal=DockHorizontalInset).padding(bottom=8.dp),
+    Row(Modifier.fillMaxWidth().padding(horizontal=DockHorizontalInset).padding(bottom=6.dp),
         verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.End) {
         if(onRestoreSidebar!=null) SidebarVisibilityButton(true,onRestoreSidebar,Modifier.padding(end=4.dp).size(50.dp,44.dp),shape=CircleShape)
         Box(Modifier.weight(1f).padding(end=6.dp),contentAlignment=Alignment.CenterStart) {

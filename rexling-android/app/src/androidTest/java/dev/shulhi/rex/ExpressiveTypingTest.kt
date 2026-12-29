@@ -469,6 +469,37 @@ class ExpressiveTypingTest {
         }
     }
 
+    @OptIn(ExperimentalLayoutApi::class)
+    @Test fun openingLiftsTitleAndKeyboardButtonTogether() {
+        org.junit.Assume.assumeTrue(android.animation.ValueAnimator.areAnimatorsEnabled())
+        var typing by mutableStateOf(false)
+        val ime=MutableWindowInsets(WindowInsets(bottom=0))
+        ui.setContent {
+            DockMotionHost(true) {
+                ExpressiveKeyboardTransition(typing,ime=ime,target=WindowInsets(bottom=500)) { compact ->
+                    Row(Modifier.padding(top=30.dp)) {
+                        DockPart.entries.forEach {part->
+                            Box(Modifier.dockMorph(part).size(32.dp).testTag("$part-$compact"))
+                        }
+                    }
+                }
+            }
+        }
+        ui.mainClock.autoAdvance=false
+        ui.runOnIdle {typing=true}
+        ui.mainClock.advanceTimeBy(1000)
+        fun tops()=DockPart.entries.map {ui.onNodeWithTag("$it-true").fetchSemanticsNode().boundsInRoot.top}
+        val resting=tops()
+        ui.runOnIdle {ime.insets=WindowInsets(bottom=500)}
+        ui.mainClock.advanceTimeBy(80)
+        val lifted=tops()
+        val distance=resting.zip(lifted) {start,peak->start-peak}
+        org.junit.Assert.assertTrue("Opening travel: $distance",distance.first()>2f)
+        assertEquals(distance.first(),distance.last(),1f)
+        ui.mainClock.advanceTimeBy(400)
+        assertEquals(resting,tops())
+    }
+
     @Test fun closingKeepsCompactDockUntilBounceFinishes() {
         org.junit.Assume.assumeTrue(android.animation.ValueAnimator.areAnimatorsEnabled())
         var typing by mutableStateOf(true)

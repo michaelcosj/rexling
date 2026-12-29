@@ -3,6 +3,7 @@ package dev.shulhi.rex
 import com.kyant.backdrop.backdrops.layerBackdrop
 import dev.chrisbanes.haze.HazeState
 
+import kotlinx.coroutines.flow.first
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -54,6 +55,7 @@ import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -270,7 +272,7 @@ private data class TerminalCloseTarget(val session: String,val id: String,val la
 private data class TabRenameRequest(val target: TerminalRenameTarget,val save: (String)->Boolean)
 
 private enum class WorkspaceDrawer(val settingsCategory: SettingsCategory?=null) {
-    ACTIONS, QUICK_ACTIONS, PREFERENCES, ALERTS, NETWORK, SSH_KEYS,
+    ACTIONS, ACTION_SESSIONS, SWAP_PANE, PREFERENCES, ALERTS, NETWORK, SSH_KEYS,
     NEOVIM, KEYBOARD, CONTROL, FORWARDS, SERVERS, ADD_SERVER, SCAN_SERVER, PANES, ALL_PANES, NEW_SESSION,
     APPEARANCE(SettingsCategory.APPEARANCE), SETTINGS_LAYOUT(SettingsCategory.WORKSPACE),
     SETTINGS_KEYBOARD(SettingsCategory.KEYBOARD), SETTINGS_CONNECTIONS(SettingsCategory.CONNECTIONS),
@@ -449,10 +451,6 @@ private val settingsSections=SettingsCategory.entries.map {category->
     }) else null
     var expressiveTabs by rememberSaveable(displayedSession) {mutableStateOf(false)}
     var openComposer by remember(client) {mutableStateOf<String?>(null)}
-    fun openQuickActions() {
-        sidebarOpen=false
-        pushDrawer(WorkspaceDrawer.QUICK_ACTIONS)
-    }
     if(onSidebarNewSessionOpened!=null) {
         LaunchedEffect(Unit) {
             sidebarOpen=false
@@ -519,14 +517,29 @@ private val settingsSections=SettingsCategory.entries.map {category->
         if(model.insertDraft(draft,promptTarget)) closeComposer()
         else draft.error="Could not insert the prompt. Try again."
     }
+    var quickHeight by remember(model.activeServerId, displayedSession, chosen, drawer, sidebarOpen, panelShown) { mutableIntStateOf(0) }
+    val quickOpen=quickHeight>0
+    var restoringIme by remember(quickOpen) { mutableStateOf(false) }
     val extraKeys=remember(keyTarget,composer!=null) {mutableStateOf(false)}
-    LaunchedEffect(keyboardVisible) {if(!keyboardVisible) extraKeys.value=false}
+    LaunchedEffect(keyboardVisible) {if(!keyboardVisible && !quickOpen) extraKeys.value=false}
+    var requestedFunctionKeys by remember(keyTarget) { mutableStateOf<Boolean?>(null) }
+    LaunchedEffect(requestedFunctionKeys) {
+        val requested=requestedFunctionKeys ?: return@LaunchedEffect
+        kotlinx.coroutines.withTimeoutOrNull(2000) {
+            snapshotFlow { keyboardInsets.getBottom(keyboardDensity)>0 }.first {it}
+            extraKeys.value=requested
+        }
+        requestedFunctionKeys=null
+    }
     fun showKeyboard() {
         if(composer!=null) keyboard?.show() else if(!controlled) client.takeControl() else terminalView?.keyboard()
     }
     fun toggleKeyboard() {
         sidebarOpen=false
-        if(keyboardShown || keyboardVisible) workspaceView.hideWorkspaceIme() else showKeyboard()
+        if(quickOpen || keyboardShown || keyboardVisible) {
+            quickHeight=0
+            workspaceView.hideWorkspaceIme()
+        } else showKeyboard()
     }
     val linkServer=model.activeServer
     var routeChoice by remember(currentSessionKey,chosen,linkServer.endpoint) {mutableStateOf<ForwardLink?>(null)}
@@ -803,6 +816,44 @@ private val settingsSections=SettingsCategory.entries.map {category->
             })
         })
     }
+    fun paneLayoutActions(): List<TerminalDrawerAction> {
+        val tiled=window?.layout.orEmpty().filterNot {it.floating}.map {it.id}
+        return buildList {
+            if(ready && window!=null && chosenBlock!=null) {
+                val placement=window.layout.firstOrNull {it.id==chosen}
+                val tiledCount=window.tiledPanes().size
+                val zoomed=window.zoomed==chosen
+                if(!zoomed || tiles==null) {
+                    add(TerminalDrawerAction(PaneSplit.RIGHT.label,ChromeIcon.SPLIT_RIGHT) {
+                        client.createPane(PaneSplit.RIGHT,chosen,keepTiled=floatingOverlay.any {it.id==chosen})
+                    })
+                    add(TerminalDrawerAction(PaneSplit.BELOW.label,ChromeIcon.SPLIT_BELOW) {
+                        client.createPane(PaneSplit.BELOW,chosen,keepTiled=floatingOverlay.any {it.id==chosen})
+                    })
+                    if(placement?.floating==false && tiledCount>1 && (tiles==null || allowFloatingOverlay)) {
+                        add(TerminalDrawerAction("Float",ChromeIcon.FLOAT) {
+                            client.editTerminal(displayedSession,window.id,chosen,"float_pane",focus=tiles!=null)
+                        })
+                    }
+                    if(placement?.floating==true && tiledCount>0) {
+                        add(TerminalDrawerAction("Dock",ChromeIcon.FLOAT,opensDrawer=true) {
+                            closeDrawers()
+                            dockFloatingPane=chosen
+                        })
+                    }
+                }
+                if (!zoomed && chosen in tiled && tiled.size>1) {
+                    add(TerminalDrawerAction("Swap",ChromeIcon.SWITCH_SESSIONS,opensDrawer=tiled.size>2) {
+                        if (tiled.size==2) client.dropPane(displayedSession,window.id,chosen,tiled.first {it!=chosen},PaneDropPosition.CENTER,tiled)
+                        else pushDrawer(WorkspaceDrawer.SWAP_PANE)
+                    })
+                }
+                if(activeFloating!=null) {
+                    add(TerminalDrawerAction("Minimize floating pane",ChromeIcon.MINIMIZE) {minimizeFloating(chosen)})
+                }
+            }
+        }
+    }
     val uploadToFolder: (FileDownloadTarget)->Unit={ target ->
         model.pendingFolderUpload=target
         folderPicker.launch(arrayOf("*/*"))
@@ -825,7 +876,7 @@ private val settingsSections=SettingsCategory.entries.map {category->
     val groupedLatestPane = chosen.takeIf { floatingControls && (!hideTiledDock || keyboardShown || composer!=null) && ready && chosen==liveBlock && headerScrollback }
     val groupedLatest = if(groupedLatestPane!=null) client::scrollToBottom else null
     val dockHaze = if (floatingControls && model.glassEffects) remember { HazeState() } else null
-    val typing=keyboardShown || composer!=null
+    val typing=keyboardShown || composer!=null || quickOpen
     LaunchedEffect(client,typing) {client.typing(typing)}
     val sharedKeyHost=pinnedSidebar && panelShown && model.servers.isNotEmpty()
     var measuredKeyHeight by remember {mutableIntStateOf(0)}
@@ -884,26 +935,71 @@ private val settingsSections=SettingsCategory.entries.map {category->
         (floatingControlsHeight-navBelowPanes.toDp()).coerceAtLeast(0.dp)
     } else floatingControlsHeight
     val wideTypingInset=tiledControlsHeight.takeIf {wideTyping && floatingControls}
+    fun returnToKeyboard() {
+        restoringIme=true
+        showKeyboard()
+    }
+    LaunchedEffect(restoringIme) {
+        if(restoringIme) {
+            // A replacement IME can have a different height or decline to open.
+            kotlinx.coroutines.withTimeoutOrNull(800) {
+                snapshotFlow { keyboardInsets.getBottom(keyboardDensity) }.first { it>=quickHeight }
+            }
+            quickHeight=0
+        }
+    }
+    BackHandler(quickOpen) {toggleKeyboard()}
     val workspaceKeyRow: @Composable ()->Unit = {
         WorkspaceBottomBar(model,client,state,changingSession,
-        controlled,ready,keyboardVisible,keyTarget,extraKeys,
-        onPaste=::pasteClipboard,
-        onSettings=if(composer==null) ::openSettings else null,
-        onQuickActions={if(composer!=null) closeComposer() else openQuickActions()},
-        composer=composer,onSendPrompt=::sendPrompt,onCompose=null,
+            controlled,ready,keyboardVisible || quickOpen,keyTarget,extraKeys,
+            onPaste=::pasteClipboard,quickOpen=quickOpen,
+            onSettings=if(composer==null) ::openSettings else null,
+            onQuickActions={
+                    when {
+                        composer!=null -> closeComposer()
+                        quickOpen -> returnToKeyboard()
+                        else -> {
+                            quickHeight=keyboardInsets.getBottom(keyboardDensity).coerceAtLeast(with(keyboardDensity){200.dp.roundToPx()})
+                            workspaceView.hideWorkspaceIme()
+                        }
+                    }
+                },
+            composer=composer,onSendPrompt=::sendPrompt,onCompose=null,
 
-        onShowSidebar=if(wideKeyRow) restoreSidebar else null,
-        inlineTitle=if(wideKeyRow && (tabTitle.isNotBlank() || floatingButton!=null)) ({
-            DockedTabGroup(tabTitle,floatingButton) {
-                TypingTabTitle(tabTitle,dockProgram,{expressiveTabs=true},::openSessionsSidebar,docked=true,onPrevious=switchWorkspace,
-                panes=paneIndicators.takeIf {blocks.isNotEmpty()})
+            onShowSidebar=if(wideKeyRow) restoreSidebar else null,
+            inlineTitle=if(wideKeyRow && (tabTitle.isNotBlank() || floatingButton!=null)) ({
+                DockedTabGroup(tabTitle,floatingButton) {
+                    TypingTabTitle(tabTitle,dockProgram,{expressiveTabs=true},::openSessionsSidebar,docked=true,onPrevious=switchWorkspace,
+                    panes=paneIndicators.takeIf {blocks.isNotEmpty()})
+                }
+            }) else null,
+            inlineKeyboard=if(wideKeyRow) ({
+                // Hiding the local IME does not depend on the destination pane acknowledging focus.
+                TypingKeyboardButtons(::toggleKeyboard,
+                    quickOpen || keyboardShown || ready,if(controlled) ({pasteClipboard()}) else null,groupedLatest,keyboardCompose)
+            }) else null) {
+            if(quickOpen) {
+                val navigationBars=WindowInsets.navigationBars
+                val closePane=if(ready && chosenBlock!=null && (window?.visiblePanes()?.size ?: 0)>1) ({
+                    closeTarget=closePaneTarget(chosenBlock)
+                }) else null
+                QuickActionPanel(allowInput=controlled && chosen==liveBlock,canAttach=model.images.state==null,
+                    canCompose=canCompose,keysOpen=extraKeys.value,layout=paneLayoutActions().filter {it.icon!=ChromeIcon.MINIMIZE},
+                    onCompose=::openPrompt,onPaste={pasteClipboard();showKeyboard()},onPhoto=::chooseImage,onFile=::chooseFile,
+                    onKeys={requestedFunctionKeys=!extraKeys.value;showKeyboard()},onClosePane=closePane,
+                    onMenu={pushDrawer(WorkspaceDrawer.ACTIONS)},onDismiss={quickHeight=0},
+                    modifier=Modifier.clipToBounds().layout { measurable,constraints ->
+                        // Reveal the measured rows in step with imePadding on both legs of the handoff.
+                        val panel=measurable.measure(constraints.copy(minHeight=0))
+                        val nav=navigationBars.getBottom(this)
+                        val travel=(quickHeight-nav).coerceAtLeast(1)
+                        val overlap=(keyboardInsets.getBottom(this)-nav).coerceIn(0,travel)
+                        val height=(panel.height*(1f-overlap.toFloat()/travel)).roundToInt()
+                        layout(panel.width,height) {panel.placeRelative(0,0)}
+                    },onTerminalKey={client.keyForTarget(it,keyTarget)},
+                    onCloseTab=if(ready && window!=null) ({closeTarget=closeTabTarget(window)}) else null)
             }
-        }) else null,
-        inlineKeyboard=if(wideKeyRow) ({
-            // Hiding the local IME does not depend on the destination pane acknowledging focus.
-            TypingKeyboardButtons(::toggleKeyboard,
-                keyboardShown || ready,if(controlled) ({pasteClipboard()}) else null,groupedLatest,keyboardCompose)
-        }) else null)
+        }
     }
     DockMotionHost(true) {
     Box(Modifier.fillMaxSize().then(liquidSource)
@@ -928,7 +1024,7 @@ private val settingsSections=SettingsCategory.entries.map {category->
                             fileAction={joined->fileTargets[chosen]?.let {BrowserActionButton(it,model.downloads,uploadToFolder,joined)}},panes=paneIndicators)
                     } else {
                         if(!unfoldedFullScreen) {
-                            TypingControls(::toggleKeyboard,keyboardShown || ready,haze=dockHaze,
+                            TypingControls(::toggleKeyboard,quickOpen || keyboardShown || ready,haze=dockHaze,
                                 onPaste=if(controlled) ({pasteClipboard()}) else null, tabTitle=tabTitle,
                                 program=dockProgram,
                                 onTabs={expressiveTabs=true},onSessions=::openSessionsSidebar,onLatest=groupedLatest,onCompose=keyboardCompose,onRestoreSidebar=restoreSidebar,onPrevious=switchWorkspace,floatingButton=floatingButton,
@@ -1195,7 +1291,7 @@ private val settingsSections=SettingsCategory.entries.map {category->
                     sidebarOpen=false
                     temporarilyHidden=true
                 }) else null,
-                onKeyboard=if(!filesFocused && hideTiledDock && panelShown && !keyboardShown && composer==null) ::toggleKeyboard else null,
+                onKeyboard=if(!filesFocused && hideTiledDock && panelShown && !keyboardShown && !quickOpen && composer==null) ::toggleKeyboard else null,
                 onCompose=if(canCompose && composer==null) ::openPrompt else null,
                 floatingButton=floatingButton,
                 footerClearance=sharedKeyHeight,pinned=showPinnedPanel,onTogglePin=if(wideSidebar) ({
@@ -1320,119 +1416,71 @@ private val settingsSections=SettingsCategory.entries.map {category->
                         onDispose {client.watchProgramResume(state,false)}
                     }
                 }
-                val currentSession=model.sessionTargets.firstOrNull {it.key==currentSessionKey}
-                val canEditSession=ready && currentSession!=null &&
-                    model.renamingSessionKey.isBlank() && model.closingSessionKey.isBlank()
-                TerminalActionsDrawer(
-                    title=if(chosenBlock==null) "Terminal actions" else paneTitle,
-                    subtitle=listOfNotNull(sessionLabel,model.activeServer.label.takeIf {model.servers.isNotEmpty()}).joinToString(" · "),
-                    buttons=buildList {
-                        add(TerminalDrawerAction("Settings",ChromeIcon.SETTINGS,opensDrawer=true,run=::openSettings))
-                        add(TerminalDrawerAction("Port forwards",ChromeIcon.PORT_FORWARD,opensDrawer=true) {pushDrawer(WorkspaceDrawer.FORWARDS)})
-                        add(TerminalDrawerAction("Remote hosts",ChromeIcon.SERVER,opensDrawer=true,onlineHostCount=model.connectedCount) {
-                            pushDrawer(WorkspaceDrawer.SERVERS)
-                        })
-                        if(unfoldedFullScreen) {
-                            add(TerminalDrawerAction(if(multiplePanes) "Single pane" else "Multiple panes",
-                                if(multiplePanes) ChromeIcon.SINGLE_PANE_LAYOUT else ChromeIcon.MULTI_PANE_LAYOUT) {
-                                model.changePaneLayout(paneOrientation,!multiplePanes)
-                            })
-                        }
-                        add(TerminalDrawerAction(if(palette.dark) "Light theme" else "Dark theme",
-                            if(palette.dark) ChromeIcon.SUN else ChromeIcon.MOON) {
-                            model.changeAppearance(if(palette.dark) Appearance.LIGHT else Appearance.DARK)
-                        })
-                    },
-                    sessionActions=listOf(
-                        TerminalDrawerAction("New session",ChromeIcon.ADD,enabled=ready,opensDrawer=true) {
-                            pushDrawer(WorkspaceDrawer.NEW_SESSION)
-                        },
-                        TerminalDrawerAction("Rename session",ChromeIcon.EDIT,enabled=canEditSession) {
-                            model.clearSessionActionError()
-                            renameSessionTarget=currentSession
-                        },
-                        TerminalDrawerAction("Refresh sessions",ChromeIcon.REFRESH,enabled=state.connected) {client.refresh()},
-                        TerminalDrawerAction("Close session",ChromeIcon.CLOSE,enabled=canEditSession,destructive=true) {
-                            model.clearSessionActionError()
-                            closeSessionTarget=currentSession
-                        },
-                    ),
-                    showProgramResume=showProgramResume,
-                    programResume=state.programResume,
-                    onDismiss=::popDrawer,
-                    hazeState=workspaceHaze,
-                )
-            }
-            if(drawer==WorkspaceDrawer.FORWARDS) portForwardContent(::popDrawer)
-            if(drawer==WorkspaceDrawer.QUICK_ACTIONS) {
-                // A dialog can temporarily hide the IME and collapse the toolbar beneath it.
-                val functionKeysOpen=remember(keyTarget) {extraKeys.value}
-                val paneActions=buildList {
-                    add(TerminalDrawerAction("Function keys",ChromeIcon.FUNCTION_KEYS,enabled=controlled && ready && chosen==liveBlock,
-                        checked=functionKeysOpen) {
-                        extraKeys.value=!functionKeysOpen
-                        showKeyboard()
-                    })
+                val layoutActions=paneLayoutActions()
+                val paneCount=window?.visiblePanes()?.size ?: 0
+                val controlActions=buildList {
+                    if (paneCount>1) add(TerminalDrawerAction("Panes",ChromeIcon.SPLIT,opensDrawer=true) { pushDrawer(WorkspaceDrawer.PANES) })
                     if(ready && chosen.isNotBlank() && chosen==liveBlock && client.hasScreen) {
                         add(TerminalDrawerAction(if(controlled) "Release control" else "Take over",ChromeIcon.POINTER) {
                             if(controlled) client.releaseControl() else client.takeControl()
                         })
                     }
                     if(ready && window!=null && chosenBlock!=null) {
-                        val placement=window.layout.firstOrNull {it.id==chosen}
-                        val tiledCount=window.tiledPanes().size
                         val zoomed=window.zoomed==chosen
-                        if(!zoomed || tiles==null) {
-                            add(TerminalDrawerAction(PaneSplit.RIGHT.label,ChromeIcon.SPLIT_RIGHT) {
-                                client.createPane(PaneSplit.RIGHT,chosen,keepTiled=floatingOverlay.any {it.id==chosen})
-                            })
-                            add(TerminalDrawerAction(PaneSplit.BELOW.label,ChromeIcon.SPLIT_BELOW) {
-                                client.createPane(PaneSplit.BELOW,chosen,keepTiled=floatingOverlay.any {it.id==chosen})
-                            })
-                            if(placement?.floating==false && tiledCount>1 && (tiles==null || allowFloatingOverlay)) {
-                                add(TerminalDrawerAction("Float pane",ChromeIcon.FLOAT) {
-                                    client.editTerminal(displayedSession,window.id,chosen,"float_pane",focus=tiles!=null)
-                                })
-                            }
-                            if(placement?.floating==true && tiledCount>0) {
-                                add(TerminalDrawerAction("Dock pane",ChromeIcon.FLOAT,opensDrawer=true) {
-                                    closeDrawers()
-                                    dockFloatingPane=chosen
-                                })
-                            }
-                        }
-                        if(zoomed || (tiles!=null && tiledCount>1)) {
+                        if(zoomed || (tiles!=null && window.tiledPanes().size>1)) {
                             add(TerminalDrawerAction(if(zoomed) "Restore pane layout" else "Zoom pane",
                                 if(zoomed) ChromeIcon.UNZOOM else ChromeIcon.ZOOM) {client.zoom(chosen,!zoomed)})
                         }
-                        val moveTargets=window.paneMoveTargets(chosen)
-                        if(moveTargets.isNotEmpty()) {
-                            val tiled=window.layout.filterNot {it.floating}.map {it.id}
-                            for((direction,target) in moveTargets) {
-                                add(TerminalDrawerAction(direction.label,direction.icon) {
-                                    client.dropPane(displayedSession,window.id,chosen,target,PaneDropPosition.CENTER,tiled)
-                                })
+                    }
+                    if(unfoldedFullScreen) add(TerminalDrawerAction(if(multiplePanes) "Single pane" else "Multiple panes", ChromeIcon.MULTI_PANE_LAYOUT) {
+                        model.changePaneLayout(paneOrientation,!multiplePanes)
+                    })
+                }
+                WorkspaceActionSheet(::popDrawer) {
+                    ContextMenuHeader(sessionLabel ?: "Sessions",
+                        listOfNotNull(model.activeServer.label, if(showProgramResume) resumeDetail(state.programResume) else paneTitle).joinToString(" · "),
+                        {pushDrawer(WorkspaceDrawer.ACTION_SESSIONS)},palette.dark,
+                        {model.changeAppearance(if(palette.dark) Appearance.LIGHT else Appearance.DARK)},::openSettings)
+                    layoutActions.chunked(4).forEach {TerminalActionButtons(it,::closeDrawers)}
+                    Column(verticalArrangement=Arrangement.spacedBy(2.dp)) {
+                        ContextMenuRow(listOf(
+                            TerminalDrawerAction("Port forwards",ChromeIcon.PORT_FORWARD,opensDrawer=true){pushDrawer(WorkspaceDrawer.FORWARDS)},
+                            TerminalDrawerAction("Remote hosts",ChromeIcon.SERVER,opensDrawer=true,onlineHostCount=model.connectedCount){pushDrawer(WorkspaceDrawer.SERVERS)}),::closeDrawers,last=controlActions.isEmpty())
+                        controlActions.forEachIndexed {index,action->
+                            ContextMenuRow(listOf(action),::closeDrawers,first=false,last=index==controlActions.lastIndex) {
+                                if(action.icon==ChromeIcon.SPLIT && window!=null) PanePositionMap(window.layout,chosen,Modifier.size(32.dp,22.dp))
                             }
                         }
-                        if(activeFloating!=null) {
-                            add(TerminalDrawerAction("Minimize floating pane",ChromeIcon.MINIMIZE) {minimizeFloating(chosen)})
-                        }
-                        add(TerminalDrawerAction("Pane list",ChromeIcon.SPLIT,opensDrawer=true) {
-                            pushDrawer(WorkspaceDrawer.PANES)
-                        })
                     }
-                    if(ready && chosenBlock!=null) {
-                        add(TerminalDrawerAction("Close pane",ChromeIcon.CLOSE,destructive=true) {
-                            closeTarget=closePaneTarget(chosenBlock)
-                        })
+                    if(ready && window!=null) ContextMenuRow(buildList {
+                        if(paneCount>1 && chosenBlock!=null) add(TerminalDrawerAction("Close pane",ChromeIcon.CLOSE){closeTarget=closePaneTarget(chosenBlock)})
+                        add(TerminalDrawerAction("Close tab",ChromeIcon.CLOSE){closeTarget=closeTabTarget(window)})
+                    },::closeDrawers,centered=true)
+                }
+            }
+            if(drawer==WorkspaceDrawer.ACTION_SESSIONS) {
+                WorkspaceActionSheet(::popDrawer) {
+                    SessionMenu(model.sessionTargets,currentSessionKey,onBack=::popDrawer,
+                        onSelect={closeDrawers();model.selectSessionTarget(it.key)},
+                        canCreate=ready,onNew={pushDrawer(WorkspaceDrawer.NEW_SESSION)},
+                        canEdit=ready && model.renamingSessionKey.isBlank() && model.closingSessionKey.isBlank(),
+                        onRename={closeDrawers();model.clearSessionActionError();renameSessionTarget=it},
+                        onCloseSession={closeDrawers();model.clearSessionActionError();closeSessionTarget=it})
+                }
+            }
+            if(drawer==WorkspaceDrawer.SWAP_PANE) {
+                val tiled=window?.layout.orEmpty().filterNot {it.floating}
+                WorkspaceActionSheet(::popDrawer) {
+                    SwapMenu(paneTitle,tiled,chosen,ready && window?.zoomed.isNullOrBlank(),{id->
+                        val block=window?.blocks?.firstOrNull {it.id==id}
+                        (state.programs[id] ?: ProgramIdentity.Terminal).paneTitle(block?.label.orEmpty(),state.titles[id].orEmpty())
+                    },model.activeServer.label,::popDrawer) {target->
+                        if(window!=null) client.dropPane(displayedSession,window.id,chosen,target,PaneDropPosition.CENTER,tiled.map {it.id})
+                        closeDrawers()
                     }
                 }
-                val canPaste=controlled && chosen==liveBlock
-                QuickActionsDrawer(canPaste,canPaste && model.images.state==null,workspaceHaze,
-                    onPaste={pasteClipboard()},onPhoto=::chooseImage,onFile=::chooseFile,
-                    canCompose=canCompose,onCompose=::openPrompt,
-                    onClose=::popDrawer,onRunAction=::closeDrawers,paneActions=paneActions)
             }
+            if(drawer==WorkspaceDrawer.FORWARDS) portForwardContent(::popDrawer)
             if(drawer==WorkspaceDrawer.SERVERS) ServersSheet(model,requestLocalNetwork,hazeState=workspaceHaze){popDrawer()}
             if(drawer==WorkspaceDrawer.ADD_SERVER || drawer==WorkspaceDrawer.SCAN_SERVER)
                 ServerEditor(null,onClose=::popDrawer,requestLocalNetwork=requestLocalNetwork,scanOnOpen=drawer==WorkspaceDrawer.SCAN_SERVER,hazeState=workspaceHaze,
@@ -1541,9 +1589,10 @@ internal fun android.view.View.hideWorkspaceIme() {
 @Composable private fun WorkspaceBottomBar(
     model: RexModel,client: RexConnection,state: AppState,changingSession: Boolean,
     controlled: Boolean,ready: Boolean,keyboardVisible: Boolean,keyTarget: String,extraKeys: androidx.compose.runtime.MutableState<Boolean>,
-    onPaste: ()->Boolean,onQuickActions: ()->Unit,onSettings: (() -> Unit)?,
+    onPaste: ()->Boolean,quickOpen: Boolean,onQuickActions: ()->Unit,onSettings: (() -> Unit)?,
     composer: PromptDraft?,onSendPrompt: ()->Unit,onCompose: (() -> Unit)?,
     onShowSidebar: (() -> Unit)?,inlineTitle: (@Composable ()->Unit)?,inlineKeyboard: (@Composable RowScope.()->Unit)?,
+    panel: @Composable ()->Unit,
 ) {
     val context=LocalContext.current
     val navigation=WindowInsets.navigationBars.only(WindowInsetsSides.Bottom)
@@ -1553,26 +1602,24 @@ internal fun android.view.View.hideWorkspaceIme() {
         model.enterSubmits,
         state.programs[state.selectedBlock].takeUnless { state.selectedBlock in state.cachedPrograms },
     )
-    Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface)
-        .then(if(toolbarCoversNavigation) Modifier else Modifier.windowInsetsPadding(navigation))) {
-
-        Box(Modifier.fillMaxWidth()) {
-            val workspaceColors = MaterialTheme.colorScheme
-            KeyboardToolbarTheme(model.toolbarSystemColors,coverNavigation=toolbarCoversNavigation) {
-                KeyboardBar(controlled,ready,client.controlState,client.altModifier,client.shiftModifier,keyboardVisible,
-                    client::changeControl,client::toggleAlt,client::toggleShift,client::pressShift,client::releaseShift,
-                    {key->if(composer==null) client.keyForTarget(key,keyTarget)
-                        else if(key=="esc") onQuickActions() else composer.move(key)},
-                    readable=state.connected,onControlShortcut={client.controlShortcut(it,keyTarget)},
-                    inputKey=if(composer==null) keyTarget else "compose:$keyTarget",
-                    arrowJoystickEnabled=model.arrowJoystickEnabled,
-                    onPaste={if(composer!=null) composer.pasteClipboard(context) else onPaste()},
-                    onPrompt=if(composer==null && client.hasSemanticPrompts && !changingSession) client::scrollPrompt else null,
-                    toolbarKeys=model.toolbarKeys,controlItems=model.controlItems,showTopDivider=false,onKeyboard=null,
-                    enterAction=enterAction,onEnter={if(composer==null) client.toolbarEnter(it,keyTarget) else onSendPrompt()},
-                    extraKeys=extraKeys,composer=composer,onQuickActions=onQuickActions,onCompose=onCompose,onSettings=onSettings,
-                    onShowSidebar=onShowSidebar,inlineTitle=inlineTitle,dockColors=workspaceColors,inlineKeyboard=inlineKeyboard)
-            }
+    val workspaceColors=MaterialTheme.colorScheme
+    KeyboardToolbarTheme(model.toolbarSystemColors,coverNavigation=toolbarCoversNavigation || quickOpen,
+        replacingKeyboard=quickOpen) {
+        Column(Modifier.fillMaxWidth().then(if(toolbarCoversNavigation || quickOpen) Modifier else Modifier.windowInsetsPadding(navigation))) {
+            KeyboardBar(controlled,ready,client.controlState,client.altModifier,client.shiftModifier,keyboardVisible,
+                client::changeControl,client::toggleAlt,client::toggleShift,client::pressShift,client::releaseShift,
+                {key->if(composer==null) client.keyForTarget(key,keyTarget)
+                    else if(key=="esc") onQuickActions() else composer.move(key)},
+                readable=state.connected,onControlShortcut={client.controlShortcut(it,keyTarget)},
+                inputKey=if(composer==null) keyTarget else "compose:$keyTarget",
+                arrowJoystickEnabled=model.arrowJoystickEnabled,
+                onPaste={if(composer!=null) composer.pasteClipboard(context) else onPaste()},
+                onPrompt=if(composer==null && client.hasSemanticPrompts && !changingSession) client::scrollPrompt else null,
+                toolbarKeys=model.toolbarKeys,controlItems=model.controlItems,showTopDivider=false,onKeyboard=null,
+                enterAction=enterAction,onEnter={if(composer==null) client.toolbarEnter(it,keyTarget) else onSendPrompt()},
+                extraKeys=extraKeys,composer=composer,quickOpen=quickOpen,onQuickActions=onQuickActions,onCompose=onCompose,onSettings=onSettings,
+                onShowSidebar=onShowSidebar,inlineTitle=inlineTitle,dockColors=workspaceColors,inlineKeyboard=inlineKeyboard)
+            panel()
         }
     }
 }
@@ -1588,6 +1635,7 @@ internal fun android.view.View.hideWorkspaceIme() {
 @Composable internal fun KeyboardToolbarTheme(
     enabled: Boolean,
     coverNavigation: Boolean=false,
+    replacingKeyboard: Boolean=false,
     ime: WindowInsets=WindowInsets.ime,
     source: WindowInsets=WindowInsets.imeAnimationSource,
     target: WindowInsets=WindowInsets.imeAnimationTarget,
@@ -1598,7 +1646,7 @@ internal fun android.view.View.hideWorkspaceIme() {
     val appDark=LocalTerminalPalette.current.dark
     if(!enabled || Build.VERSION.SDK_INT<Build.VERSION_CODES.S) {
         if(coverNavigation) AppGestureBarContrast(!appDark)
-        Box(navigationPadding) {content()}
+        Box(Modifier.background(MaterialTheme.colorScheme.surface).then(navigationPadding)) {content()}
         return
     }
     val context=LocalContext.current
@@ -1610,7 +1658,7 @@ internal fun android.view.View.hideWorkspaceIme() {
     val appColors=MaterialTheme.colorScheme
     val density=LocalDensity.current
     // Keep the fade in step with the keyboard's movement.
-    val blend by remember(ime,source,target,navigation,density) {
+    val imeBlend by remember(ime,source,target,navigation,density) {
         derivedStateOf {
             val nav=navigation.getBottom(density)
             val current=(ime.getBottom(density)-nav).coerceAtLeast(0)
@@ -1623,6 +1671,7 @@ internal fun android.view.View.hideWorkspaceIme() {
             }
         }
     }
+    val blend=if(replacingKeyboard) 1f else imeBlend
     val toolbarColors=when(blend) {
         0f -> appColors
         1f -> systemColors
@@ -1645,7 +1694,7 @@ internal fun android.view.View.hideWorkspaceIme() {
     }
     // Gboard shades the top few pixels of the app behind its window. Offset that dimming only
     // along the shared edge when the toolbar is set to match the keyboard.
-    val edge=if(gboard) Modifier.drawWithCache {
+    val edge=if(gboard && !replacingKeyboard) Modifier.drawWithCache {
         val height=minOf(size.height,6.dp.toPx())
         val start=size.height-height
         fun lifted(shadow: Float): Color {

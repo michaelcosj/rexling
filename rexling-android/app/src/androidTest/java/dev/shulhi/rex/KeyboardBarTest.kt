@@ -352,6 +352,42 @@ class KeyboardBarTest {
         assertEquals(appSurface,toolbarColor())
     }
 
+    @Test fun quickPanelKeepsKeyboardColorAfterImeHides() {
+        assumeTrue(Build.VERSION.SDK_INT>=Build.VERSION_CODES.S)
+        val context=InstrumentationRegistry.getInstrumentation().targetContext
+        var open by mutableStateOf(false)
+        ui.setContent {
+            Box(Modifier.fillMaxSize(),contentAlignment=Alignment.BottomCenter) {
+                val config=Configuration(LocalConfiguration.current).apply {
+                    uiMode=(uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or Configuration.UI_MODE_NIGHT_NO
+                }
+                CompositionLocalProvider(LocalConfiguration provides config) {
+                    KeyboardToolbarTheme(true,replacingKeyboard=open,ime=WindowInsets(bottom=if(open) 0 else 320),
+                        source=WindowInsets(bottom=320),target=WindowInsets(bottom=if(open) 0 else 320),navigation=WindowInsets(bottom=0)) {
+                        Column(Modifier.testTag("Keyboard surface")) {
+                            KeyboardBar(true,true,ControlKeyState.OFF,false,false,true,{},{},{},{},{},{},
+                                quickOpen=open,onQuickActions={open=!open},onKeyboard=null,showTopDivider=false)
+                            if(open) QuickActionPanel(true,true,true,false,listOf(
+                                TerminalDrawerAction("Split right",ChromeIcon.SPLIT_RIGHT){},
+                                TerminalDrawerAction("Split below",ChromeIcon.SPLIT_BELOW){},
+                                TerminalDrawerAction("Float",ChromeIcon.FLOAT){},
+                                TerminalDrawerAction("Swap",ChromeIcon.SWITCH_SESSIONS){}
+                            ),{},{},{},{},{},{},{},{})
+                        }
+                    }
+                }
+            }
+        }
+        val toggle=ui.onNodeWithContentDescription("Quick actions")
+        toggle.assertIsNotSelected().performClick().assertIsSelected()
+        val pixels=ui.onNodeWithTag("Keyboard surface").captureToImage().toPixelMap()
+        val background=dynamicLightColorScheme(context).surfaceContainer
+        for(y in 0 until pixels.height) assertEquals(background,pixels[0,y])
+        captureExpressiveScreen("quick-panel-keyboard")
+        toggle.performClick().assertIsNotSelected()
+        ui.onNodeWithText("F1–F12").assertDoesNotExist()
+    }
+
     @Test fun keyboardPopupFollowsAppThemeWhenTheToolbarMatchesALightKeyboard() {
         assumeTrue(Build.VERSION.SDK_INT>=Build.VERSION_CODES.S)
         var dark by mutableStateOf(false)

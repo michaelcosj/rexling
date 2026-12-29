@@ -25,24 +25,24 @@ class KeyboardToolbarTest {
         var keyboardVisible by mutableStateOf(false)
         var open by mutableStateOf(false)
         var photos=0
-        var releases=0
+        var menus=0
         ui.setContent {RexTheme(false,ThemeCatalog.defaults[1]) {
             KeyboardBar(true,true,ControlKeyState.OFF,false,false,keyboardVisible,{},{},{},{},{},{},
                 onQuickActions={open=true},onKeyboard=null)
-            if(open) QuickActionsDrawer(true,true,null,{},{photos++},{},{},{open=false},
-                paneActions=listOf(TerminalDrawerAction("Release control",ChromeIcon.POINTER) {releases++}))
+            if(open) QuickActionPanel(true,true,true,false,emptyList(),{},{},{photos++},{},{},null,{menus++},{open=false})
         }}
         ui.onNodeWithContentDescription("Quick actions").assertDoesNotExist()
         ui.onNodeWithContentDescription("Escape").assertIsDisplayed()
         ui.runOnIdle {keyboardVisible=true}
         ui.onNodeWithContentDescription("Escape").assertIsDisplayed()
         ui.onNodeWithContentDescription("Quick actions").assertIsDisplayed().performClick()
-        ui.onNodeWithText("Choose photo").assertIsDisplayed().performClick()
-        ui.onNodeWithText("Choose photo").assertDoesNotExist()
+        ui.onNodeWithContentDescription("Photo").assertIsDisplayed().performClick()
+        ui.onNodeWithContentDescription("Photo").assertDoesNotExist()
         ui.runOnIdle {assertEquals(1,photos)}
         ui.onNodeWithContentDescription("Quick actions").performClick()
-        ui.onNodeWithText("Release control").performScrollTo().performClick()
-        ui.runOnIdle {assertEquals(1,releases)}
+        ui.onNodeWithText("Release control").assertDoesNotExist()
+        ui.onNodeWithContentDescription("Menu").performClick()
+        ui.runOnIdle {assertEquals(1,menus)}
     }
     @Test fun quickActionSwitchReflectsFunctionPanelState() {
         var expanded by mutableStateOf(false)
@@ -59,17 +59,60 @@ class KeyboardToolbarTest {
         val calls=mutableListOf<String>()
         ui.setContent {
             RexTheme(true,ThemeCatalog.defaults[0]) {
-                QuickActionsDrawer(true,true,null,{calls+="paste"},{calls+="photo"},{calls+="file"},
-                    {calls+="compose"},{})
+                QuickActionPanel(true,true,true,false,
+                    listOf(TerminalDrawerAction("Split right",ChromeIcon.SPLIT_RIGHT){calls+="split"},
+                        TerminalDrawerAction("Split below",ChromeIcon.SPLIT_BELOW){},TerminalDrawerAction("Float",ChromeIcon.FLOAT){},
+                        TerminalDrawerAction("Swap",ChromeIcon.SWITCH_SESSIONS){}),
+                    {calls+="compose"},{calls+="paste"},{calls+="photo"},{calls+="file"},
+                    {calls+="keys"},{calls+="close"},{calls+="menu"},{})
             }
         }
-        val shortcuts=listOf(ui.onNode(hasText("Paste",substring=true) and hasClickAction()),
-            ui.onNodeWithText("Choose photo"),ui.onNodeWithText("Attach file"),ui.onNodeWithText("Compose"))
-        val bounds=shortcuts.map {it.assertIsDisplayed().getUnclippedBoundsInRoot()}
-        bounds.zipWithNext().forEach {(left,right)->assertTrue(right.left-left.right in 1.dp..3.dp)}
-        shortcuts.drop(1).forEach {it.performClick()}
-        ui.runOnIdle {assertEquals(listOf("photo","file","compose"),calls)}
+        val compose=ui.onNodeWithText("Compose")
+        val photo=ui.onNodeWithContentDescription("Photo")
+        val split=ui.onNodeWithContentDescription("Split right")
+        val keys=ui.onNodeWithText("F1–F12")
+        val top=photo.getUnclippedBoundsInRoot()
+        val primary=compose.getUnclippedBoundsInRoot()
+        assertTrue(primary.right-primary.left>top.right-top.left)
+        assertTrue(top.bottom<split.getUnclippedBoundsInRoot().top)
+        assertTrue(split.getUnclippedBoundsInRoot().bottom<keys.getUnclippedBoundsInRoot().top)
+        listOf(photo,ui.onNodeWithContentDescription("File"),compose,split,keys,ui.onNodeWithText("Close pane"),
+            ui.onNodeWithContentDescription("Menu")).forEach {it.performClick()}
+        ui.runOnIdle {assertEquals(listOf("photo","file","compose","split","keys","close","menu"),calls)}
         captureExpressiveScreen("quick-action-group")
+    }
+
+    @Test fun widePanelSendsFunctionKeysAndGroupsTabActions() {
+        val calls=mutableListOf<String>()
+        ui.setContent {
+            val px=androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.width
+            CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(px/800f)) {
+                Box(Modifier.fillMaxSize().navigationBarsPadding(),contentAlignment=androidx.compose.ui.Alignment.BottomCenter) {
+                    KeyboardToolbarTheme(true,replacingKeyboard=true) {
+                        QuickActionPanel(true,true,true,false,listOf(
+                            TerminalDrawerAction("Split right",ChromeIcon.SPLIT_RIGHT){}, TerminalDrawerAction("Split below",ChromeIcon.SPLIT_BELOW){},
+                            TerminalDrawerAction("Float",ChromeIcon.FLOAT){},TerminalDrawerAction("Swap",ChromeIcon.SWITCH_SESSIONS){}
+                        ),{},{},{},{},{},{},{},{calls+="dismiss"},onTerminalKey={calls+=it},onCloseTab={calls+="close tab"})
+                    }
+                }
+            }
+        }
+        val keys=(1..12).map {ui.onNodeWithText("F$it").assertIsDisplayed()}
+        val first=keys.first().fetchSemanticsNode().boundsInRoot
+        val last=keys.last().fetchSemanticsNode().boundsInRoot
+        val compose=ui.onNodeWithText("Compose").fetchSemanticsNode().boundsInRoot
+        val split=ui.onNodeWithContentDescription("Split right").fetchSemanticsNode().boundsInRoot
+        assertEquals(first.top,last.top,1f)
+        val navigation=listOf("home","end","pgup","pgdn","ins","del").map {ui.onNodeWithText(it).assertIsDisplayed()}
+        val home=navigation.first().fetchSemanticsNode().boundsInRoot
+        assertTrue(home.top>=first.bottom && compose.top>=home.bottom && compose.right<=split.left)
+        ui.onNodeWithText("F1–F12").assertDoesNotExist()
+        captureExpressiveScreen("quick-panel-wide")
+        keys.first().performClick()
+        keys.last().performClick()
+        navigation.forEach {it.performClick()}
+        ui.onNodeWithText("Close tab").performClick()
+        ui.runOnIdle {assertEquals(listOf("f1","f12","home","end","pageup","pagedown","insert","delete","dismiss","close tab"),calls)}
     }
 
     @Test fun composeKeepsDraftAndUsesTheToolbarForInsertion() {
@@ -89,8 +132,8 @@ class KeyboardToolbarTest {
                         onQuickActions = { if (composing) composing = false else open = true },
                         onCompose = { composing = true })
                 }
-                if (open) QuickActionsDrawer(true, true, null, {}, {}, {},
-                    onCompose = { composing = true }, onClose = { open = false })
+                if (open) QuickActionPanel(true,true,true,false,emptyList(),onPaste={},onPhoto={},onFile={},onKeys={},onClosePane=null,onMenu={},
+                    onCompose = { composing = true }, onDismiss = { open = false })
             }
         }
         val text = "Review this\n  Indent it."
@@ -129,8 +172,8 @@ class KeyboardToolbarTest {
         ui.onNodeWithText(text).assertIsDisplayed()
         ui.onNodeWithContentDescription("Add to prompt").performClick()
         ui.onNodeWithTag("Prompt actions").assertIsDisplayed()
-        ui.onNodeWithText("Choose photo").assertIsDisplayed()
-        ui.onNodeWithText("Attach file").assertIsDisplayed()
+        ui.onNodeWithContentDescription("Photo").assertIsDisplayed()
+        ui.onNodeWithText("File").assertIsDisplayed()
         ui.onNodeWithText("Paste").assertIsDisplayed()
         ui.onNodeWithContentDescription("Add to prompt").performClick()
         ui.runOnIdle { draft.attachment = TestImageProvider.uri }

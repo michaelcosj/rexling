@@ -9,6 +9,7 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.imeAnimationTarget
 import androidx.compose.foundation.layout.imeAnimationSource
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.runtime.snapshotFlow
@@ -101,7 +102,9 @@ internal fun Modifier.dockMorph(part: DockPart): Modifier {
 /** Both control rows float above the terminal. Only Android's IME insets resize the viewport. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun ExpressiveKeyboardTransition(typing: Boolean, bounceOnClose: Boolean=true, content: @Composable (Boolean) -> Unit) {
+internal fun ExpressiveKeyboardTransition(typing: Boolean, bounceOnClose: Boolean=true,
+    ime: WindowInsets=WindowInsets.ime, target: WindowInsets=WindowInsets.imeAnimationTarget,
+    content: @Composable (Boolean) -> Unit) {
     if (!ValueAnimator.areAnimatorsEnabled()) {
         content(typing)
         return
@@ -110,14 +113,16 @@ internal fun ExpressiveKeyboardTransition(typing: Boolean, bounceOnClose: Boolea
     val bounce = remember { Animatable(0f) }
     val drop = remember { Animatable(0f) }
     val density = LocalDensity.current
-    val ime = WindowInsets.ime
     val source = WindowInsets.imeAnimationSource
     val navigation = WindowInsets.navigationBars
     fun clearance(insets: WindowInsets) =
         (insets.getBottom(density) - navigation.getBottom(density)).coerceAtLeast(0).toFloat()
     val fallingHeight = remember { Animatable(0f) }
     var compact by remember { mutableStateOf(typing) }
+    var previousTyping by remember { mutableStateOf(typing) }
     LaunchedEffect(typing, bounceOnClose) {
+        val opening = typing && !previousTyping
+        previousTyping = typing
         bounce.snapTo(0f)
         if (typing || !bounceOnClose) {
             drop.snapTo(0f)
@@ -138,6 +143,20 @@ internal fun ExpressiveKeyboardTransition(typing: Boolean, bounceOnClose: Boolea
             })
         }
         compact = typing
+        if (opening) {
+            // Insets push both dock parts up. Add one shared overshoot near the top
+            // of the IME travel, without changing the toolbar or terminal height.
+            snapshotFlow {
+                val destination = clearance(target)
+                destination > 0f && clearance(ime) >= destination * .82f
+            }.first { it }
+            bounce.animateTo(0f, keyframes {
+                durationMillis = 290
+                0f at 0 using LinearOutSlowInEasing
+                .8f at 78 using FastOutLinearInEasing
+                -.13f at 190 using LinearOutSlowInEasing
+            })
+        }
     }
     AnimatedContent(
         targetState = typing || (compact && bounceOnClose),
@@ -158,6 +177,6 @@ internal fun ExpressiveKeyboardTransition(typing: Boolean, bounceOnClose: Boolea
             }
         CompositionLocalProvider(LocalDockVisibility provides this, LocalDockLag provides { if(showKeys && !typing) (fallingHeight.value - clearance(ime)).coerceAtLeast(0f) else 0f },
             LocalToolbarDrop provides { if(showKeys && !typing) drop.value else 0f },
-            LocalDockBounce provides { if(showKeys && !typing) bounce.value else 0f }) { Box(input) { content(showKeys) } }
+            LocalDockBounce provides { if(showKeys) bounce.value else 0f }) { Box(input) { content(showKeys) } }
     }
 }

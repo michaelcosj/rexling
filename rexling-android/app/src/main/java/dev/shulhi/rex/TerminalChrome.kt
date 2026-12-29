@@ -240,13 +240,10 @@ internal enum class ChromeIcon { SIDEBAR, PIN, FILTER, SPLIT, SPLIT_RIGHT, SPLIT
                     quadraticTo(1.5f*u,(9.5f+offset)*u,3.5f*u,(8f+offset)*u)
                     close()
                 }
-                val tint = color.copy(alpha=color.alpha*.12f)
                 val stroke = Stroke(width,join=StrokeJoin.Round)
                 val lower = layer(5f)
                 val upper = layer(0f)
-                drawPath(lower,tint)
-                drawPath(lower,color.copy(alpha=color.alpha*.72f),style=stroke)
-                drawPath(upper,tint)
+                drawPath(lower,color,style=stroke)
                 drawPath(upper,color,style=stroke)
             }
             ChromeIcon.PASTE -> {box(6f,5f,14f,16f);box(9f,3f,6f,4f,1f);line(10f,12f,16f,12f);line(10f,16f,15f,16f)}
@@ -472,7 +469,7 @@ private fun toolbarKeysJoin(left: ToolbarKey?,right: ToolbarKey?): Boolean =
     enterAction: ToolbarEnterAction=ToolbarEnterAction.ENTER,onEnter: (ToolbarEnterAction)->Unit={onKey("enter")},onQuickActions: (() -> Unit)?=null,onKeyboard: (() ->Unit)?,
     composer: PromptDraft?=null,onCompose: (() -> Unit)?=null,
     onSettings: (() -> Unit)?=null,onShowSidebar: (() -> Unit)?=null,inlineTitle: (@Composable ()->Unit)?=null,dockColors: androidx.compose.material3.ColorScheme=MaterialTheme.colorScheme,inlineKeyboard: (@Composable RowScope.()->Unit)?=null,
-    extraKeys: androidx.compose.runtime.MutableState<Boolean> = remember(composer) {mutableStateOf(false)}) {
+    quickOpen: Boolean=false,extraKeys: androidx.compose.runtime.MutableState<Boolean> = remember(composer) {mutableStateOf(false)}) {
     val configuredKeys=if(composer==null) ToolbarLayout.normalize(toolbarKeys)
         else (toolbarKeys+listOf(ToolbarKey.ARROWS,ToolbarKey.ENTER)).distinct()
     val terminalKeys=controlled && composer==null
@@ -532,7 +529,7 @@ private fun toolbarKeysJoin(left: ToolbarKey?,right: ToolbarKey?): Boolean =
                         ToolbarKey.SHIFT->ShiftDockKey(terminalKeys,shift,keySize,onShift,onShiftPress,onShiftRelease,readable=readable)
                         ToolbarKey.ARROWS->ArrowJoystickDockKey(controlled,keySize,onKey,readable,inputKey,keyboardVisible,arrowJoystickEnabled,onPrompt)
                         ToolbarKey.QUICK_ACTIONS->DockKey(if(composer!=null) "Save draft" else item.label,
-                            enabled && onQuickActions!=null,active=false,
+                            enabled && onQuickActions!=null,active=quickOpen,
                             modifier=keySize.then(if(enabled && terminalKeys && onCompose!=null)
                                 Modifier.upwardFlick(inputKey,"Compose",onCompose) else Modifier),
                             icon=item.icon,readable=readable,onHold=onSettings,onHoldLabel="Open settings") {onQuickActions?.invoke()}
@@ -570,7 +567,8 @@ private fun toolbarKeysJoin(left: ToolbarKey?,right: ToolbarKey?): Boolean =
     }
     Column(Modifier.fillMaxWidth()) {
 
-        val rowModifier=Modifier.fillMaxWidth().height(44.dp).padding(horizontal=KeyRowHorizontalInset,vertical=3.dp)
+        val rowModifier=Modifier.fillMaxWidth().padding(top=2.dp).height(44.dp)
+            .padding(horizontal=KeyRowHorizontalInset,vertical=3.dp)
         Row(rowModifier,horizontalArrangement=Arrangement.spacedBy(4.dp),verticalAlignment=Alignment.CenterVertically) {
             if(onShowSidebar!=null) {
                 ExpressiveIcon(ChromeIcon.SIDEBAR,"Show sidebar",onShowSidebar,Modifier.width(48.dp).fillMaxHeight(),
@@ -595,7 +593,7 @@ private fun toolbarKeysJoin(left: ToolbarKey?,right: ToolbarKey?): Boolean =
             }
 
         }
-        if(expanded && composer==null) {
+        if(expanded && composer==null && !quickOpen) {
             val escape=if(ToolbarKey.ESCAPE in toolbar) emptyList() else listOf("Escape" to "esc")
             val extra=listOf(escape+(1..6).map {"F$it" to "f$it"},(7..12).map {"F$it" to "f$it"},
                 listOf("Home" to "home","PgUp" to "pageup","PgDn" to "pagedown","End" to "end","Ins" to "insert","Del" to "delete","Backspace" to "backspace"))

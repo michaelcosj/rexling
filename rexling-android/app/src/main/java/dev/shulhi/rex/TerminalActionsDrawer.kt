@@ -54,23 +54,10 @@ internal data class TerminalDrawerAction(
     val run: () -> Unit,
 )
 
-@Composable internal fun TerminalActionsDrawer(
-    title: String,
-    subtitle: String,
-    buttons: List<TerminalDrawerAction>,
-    sessionActions: List<TerminalDrawerAction>,
-    onDismiss: () -> Unit,
-    hazeState: HazeState? = null,
-    showProgramResume: Boolean = false,
-    programResume: ProgramResumeStatus? = null,
-) {
-    ExpressiveSettingsSheet(title,buttons,sessionActions,showProgramResume,programResume,onDismiss)
-
-}
-
 @Composable internal fun TerminalActionButtons(
     actions: List<TerminalDrawerAction>,
     onRunAction: () -> Unit,
+    compact: Boolean = false,
 ) {
     val colors = MaterialTheme.colorScheme
     val buttonColor = colors.surfaceVariant
@@ -82,7 +69,7 @@ internal data class TerminalDrawerAction(
             val tint = if (action.enabled) colors.onSurface else colors.onSurface.copy(alpha = .38f)
             Column(
                 Modifier.weight(1f).fillMaxHeight().heightIn(min = 48.dp)
-                    .clip(shape).background(buttonColor)
+                    .clip(shape).background(if(action.checked==true) colors.primaryContainer else buttonColor)
                     .clickable(enabled = action.enabled, role = Role.Button) {
                         if (!action.opensDrawer) onRunAction()
                         action.run()
@@ -92,7 +79,7 @@ internal data class TerminalDrawerAction(
                             stateDescription = if (count == 1) "1 online host" else "$count online hosts"
                         }
                     }
-                    .padding(horizontal = 4.dp, vertical = 8.dp),
+                    .padding(horizontal = if(compact) 1.dp else 4.dp, vertical = 8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
             ) {
@@ -115,7 +102,8 @@ internal data class TerminalDrawerAction(
                         }
                     }
                 }
-                Text(action.label, Modifier.fillMaxWidth(), style = SettingsType.detail, color = tint, textAlign = TextAlign.Center)
+                Text(action.label, Modifier.fillMaxWidth(), style = if(compact) SettingsType.detail.copy(fontSize=12.sp) else SettingsType.detail,
+                    color = tint, textAlign = TextAlign.Center)
             }
         }
     }
@@ -136,8 +124,7 @@ internal data class TerminalDrawerAction(
     }
 }
 
-@Composable internal fun ProgramResumeRow(status: ProgramResumeStatus?) {
-    val colors = MaterialTheme.colorScheme
+internal fun resumeDetail(status: ProgramResumeStatus?): String {
     val text = when (status?.state) {
         "ready" -> "Ready to resume"
         "blocked" -> "Can’t resume"
@@ -157,20 +144,7 @@ internal data class TerminalDrawerAction(
         "config_incomplete" -> "Rex couldn’t load its configuration"
         else -> "Rex didn’t trust the resume command"
     } else null
-    val detail = listOfNotNull(status?.program?.takeIf { it.isNotBlank() }, text, reason).joinToString(" · ")
-    Row(
-        Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 16.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        val ready = status?.state == "ready"
-        ChromeSymbol(if (ready) ChromeIcon.CHECK else ChromeIcon.REFRESH, Modifier.size(20.dp),
-            if (ready) colors.primary else colors.onSurfaceVariant)
-        Column(Modifier.weight(1f)) {
-            Text("Program resume", style = WorkspaceType.menu)
-            Text(detail, style = SettingsType.detail, color = colors.onSurfaceVariant)
-        }
-    }
+    return listOfNotNull(status?.program?.takeIf { it.isNotBlank() }, text, reason).joinToString(" · ")
 }
 
 @Composable private fun TerminalDrawerRow(action: TerminalDrawerAction, modifier: Modifier=Modifier, onClick: () -> Unit) {
