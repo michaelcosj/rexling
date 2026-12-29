@@ -16,6 +16,31 @@ use std::{
 use tokio::sync::oneshot;
 use tokio_tungstenite::tungstenite::{Message, protocol::frame::coding::CloseCode};
 
+/// Resolve the browser selection once, before showing the Android save picker.
+/// Only a shell on the browser's host can safely interpret its absolute path.
+pub async fn selected_file(endpoint: Endpoint, session: &str, browser: &str) -> Result<(String, String)> {
+    let mut control = Control::connect_file_browser(endpoint).await?;
+    let result = async {
+        let attached = control.attach(session).await?;
+        let windows = attached["view"]["windows"].as_array().context("Session is unavailable")?;
+        let all_blocks = || windows.iter().flat_map(|w| w["layers"].as_array().into_iter().flatten())
+            .flat_map(|l| l["blocks"].as_array().into_iter().flatten());
+        let host = all_blocks().find(|b| b["block_id"] == browser && b["flavor"] == "com.superlogical.fs.browser")
+            .and_then(|b| b["host_id"].as_str()).context("The file browser is no longer available.")?;
+        let shell = all_blocks().find(|b| b["host_id"] == host && b["flavor"] == "com.superlogical.terminal.shell")
+            .and_then(|b| b["block_id"].as_str()).context("Open a terminal on this host in this session to download files.")?;
+        let selected = control.call("com.superlogical.fs.selected",
+            json!({"session_id":session,"block_id":browser,"args":{}})).await?;
+        let items = selected["items"].as_array().map(Vec::as_slice).unwrap_or_default();
+        let [item] = items else { bail!("Select one file in the Rex file browser.") };
+        anyhow::ensure!(item["kind"] == "file", "Select a regular file to download.");
+        let path = item["path"].as_str().filter(|s| !s.is_empty()).context("The selected file has no path.")?;
+        Ok((shell.to_owned(), path.to_owned()))
+    }.await;
+    let _ = tokio::time::timeout(Duration::from_secs(2), control.close()).await;
+    result
+}
+
 pub struct Request<'a> {
     pub endpoint: Endpoint,
     pub session: &'a str,

@@ -1418,7 +1418,11 @@ impl Actor {
                 }
             }
             // Rex draws a zoomed block over its whole window; layouts keep their normal sizes.
-            windows.push(json!({"id":window["window_id"],"label":window["label"],"blocks":blocks,"layout":layout,"splits":splits,
+            let browsers: Vec<_> = window["layers"].as_array().into_iter().flatten()
+                .flat_map(|layer| layer["blocks"].as_array().into_iter().flatten())
+                .filter(|block| block["flavor"] == "com.superlogical.fs.browser")
+                .filter_map(|block| Some(json!({"id":block["block_id"].as_str()?, "label":block["label"]}))).collect();
+            windows.push(json!({"browsers":browsers,"id":window["window_id"],"label":window["label"],"blocks":blocks,"layout":layout,"splits":splits,
                 "zoomed":window["zoomed_block_id"].as_str().unwrap_or(""),"focused":window["focused_block_id"]}));
         }
         let next = json!(windows);

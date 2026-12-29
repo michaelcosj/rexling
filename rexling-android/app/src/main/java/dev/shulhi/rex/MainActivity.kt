@@ -1414,6 +1414,13 @@ private val settingsSections=SettingsCategory.entries.map {category->
                     onRenamePane={tab,id,label->client.editTerminal(displayedSession,tab,id,"rename_pane",label=label)},
                     onFloatPane={tab,id->client.editTerminal(displayedSession,tab,id,"float_pane")},
                     onDockPane={tab,id,anchor,split->client.editTerminal(displayedSession,tab,id,"dock_pane",anchor=anchor,split=split)},
+                    onDownloadSelected={browser->
+                        closeDrawers()
+                        val server=model.activeServer
+                        withUploadNetwork({model.downloads.offerBrowserSelection(server,displayedSession,browser.id)}) {
+                            model.downloads.notice="Allow local network access to download from this server."
+                        }
+                    },
                     working=state.workingBlocks,sessionLabel=sessionLabel.orEmpty(),error=state.error,hazeState=workspaceHaze,onAllPanes={pushDrawer(WorkspaceDrawer.ALL_PANES)})
             }
             if(drawer==WorkspaceDrawer.ALL_PANES) {
