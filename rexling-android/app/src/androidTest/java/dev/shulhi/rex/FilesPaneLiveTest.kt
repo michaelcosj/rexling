@@ -3,6 +3,7 @@ package dev.shulhi.rex
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -65,6 +66,93 @@ class FilesPaneLiveTest {
         org.junit.Assert.assertTrue("Last line $last must clear dock at $dockTop",last.height>0f && last.bottom <= dockTop)
     }
 
+    private fun checkSearchField(stacked: Boolean, name: String) {
+        val toggle=ui.onNodeWithContentDescription("Find a file")
+        toggle.performClick()
+        val field=ui.onNode(hasSetTextAction()).getUnclippedBoundsInRoot()
+        val button=ui.onNodeWithContentDescription("View files").getUnclippedBoundsInRoot()
+        org.junit.Assert.assertEquals((button.bottom-button.top).value,(field.bottom-field.top).value,.6f)
+        val gap=if(stacked) button.top-field.bottom else button.left-field.right
+        org.junit.Assert.assertEquals(8f,gap.value,.6f)
+        captureExpressiveScreen(name)
+        toggle.performClick()
+    }
+
+    @Test fun filesInRightSplit() {
+        val args = InstrumentationRegistry.getArguments()
+        val endpoint = args.getString("filesEndpoint")
+        val session = args.getString("filesSession")
+        val browser = args.getString("filesBlock")
+        val terminal = args.getString("terminalBlock")
+        assumeNotNull(endpoint, session, browser, terminal)
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        var fraction by mutableFloatStateOf(.5f)
+        var lower by mutableStateOf(false)
+        ui.setContent {
+            RexTheme(false, ThemeCatalog.defaults[1]) {
+                val scope = rememberCoroutineScope()
+                val client = remember { RexConnection(context.applicationContext as android.app.Application, scope, "") }
+                DisposableEffect(client) { onDispose { client.close() } }
+                val workspace = remember { FilesWorkspace(ServerProfile("local","Test",endpoint!!),session!!,
+                    setOf(browser!!),FileDownloads(context,scope),mutableStateMapOf(),14f,browser,{},topMenuPane=browser) }
+                val chrome = if (lower) workspace.copy(eyePane=null,topMenuPane=null,actionsInPane=true) else workspace
+                CompositionLocalProvider(LocalFilesWorkspace provides chrome) {
+                    MultiPaneLayout(client, session!!, "tab", buildList {
+                        add(PanePlacement(terminal!!,0f,0f,fraction,1f))
+                        if (lower) add(PanePlacement("upper",fraction,0f,1f-fraction,.5f))
+                        add(PanePlacement(browser!!,fraction,if(lower) .5f else 0f,1f-fraction,if(lower) .5f else 1f))
+                    }, browser!!,terminal!!,false,
+                        emptyMap(),emptySet(),14f,onFocus={_,_->},onView={},onImage={_,_->false},onPaste={false},
+                        imeEnterSubmits=false,keyboardChrome={0},extendsUnderNavigation=false,
+                        hazeState=remember {dev.chrisbanes.haze.HazeState()},captureBackdrop=false)
+                }
+            }
+        }
+        ui.waitUntil(15000) {ui.onAllNodesWithText("README.md").fetchSemanticsNodes().isNotEmpty()}
+        ui.onNodeWithText("README.md").assertIsDisplayed()
+        ui.onNodeWithContentDescription("Terminal menu").assertIsDisplayed()
+        checkSearchField(true,"files-search-stacked")
+        captureExpressiveScreen("files-narrow-split")
+        ui.runOnIdle {fraction=.18f}
+        ui.onNodeWithText("Name").assertIsDisplayed()
+        ui.onNodeWithText("Modified").assertIsDisplayed()
+        captureExpressiveScreen("files-wide-split")
+        ui.runOnIdle {lower=true}
+        val filter=ui.onNodeWithContentDescription("View files").assertIsDisplayed().getUnclippedBoundsInRoot()
+        ui.onNodeWithContentDescription("Find a file").assertWidthIsEqualTo(36.dp).assertHeightIsEqualTo(36.dp)
+        val root=ui.onRoot().getUnclippedBoundsInRoot()
+        // The lower tile starts 3 dp below the split. Match its header’s horizontal inset.
+        org.junit.Assert.assertEquals((root.top+(root.bottom-root.top)/2+3.dp+8.dp).value,filter.top.value,1f)
+        val heading=ui.onNodeWithText("Modified")
+        val headingTop=heading.getUnclippedBoundsInRoot().top
+        org.junit.Assert.assertTrue(headingTop >= filter.bottom + 7.dp)
+        val entries=ui.onNode(hasScrollToIndexAction())
+        entries.performTouchInput { swipeUp() }
+        heading.assertIsDisplayed()
+        org.junit.Assert.assertEquals(headingTop.value,heading.getUnclippedBoundsInRoot().top.value,.1f)
+        captureExpressiveScreen("files-sticky-heading")
+        entries.performScrollToIndex(0)
+        checkSearchField(false,"files-search-inline")
+        captureExpressiveScreen("files-lower-right-split")
+        ui.onNodeWithContentDescription("Folder actions").assertWidthIsEqualTo(36.dp).assertHeightIsEqualTo(36.dp).performClick()
+        ui.onNodeWithText("Upload").assertIsDisplayed()
+        val labelLayouts=mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+        ui.onNodeWithText("Copy directory path",useUnmergedTree=true)
+            .performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult) {it(labelLayouts)}
+        org.junit.Assert.assertEquals(1,labelLayouts.single().lineCount)
+        org.junit.Assert.assertFalse(labelLayouts.single().hasVisualOverflow)
+        captureExpressiveScreen("compact-transfer-actions")
+        ui.onNodeWithText("Upload").performClick()
+        ui.onNodeWithContentDescription("View files").performClick()
+        ui.onNodeWithText("Show hidden files").performClick().assertIsSelected()
+        captureExpressiveScreen("compact-file-filter")
+        InstrumentationRegistry.getInstrumentation().uiAutomation.performGlobalAction(
+            android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK)
+        ui.waitUntil { ui.onAllNodesWithText("Show hidden files").fetchSemanticsNodes().isEmpty() }
+        ui.onNodeWithText("README.md").performClick()
+        ui.waitUntil(15000) {ui.onAllNodesWithText("Rexling preview test").fetchSemanticsNodes().isNotEmpty()}
+    }
+
     @Test fun browseAndPreview() {
         val args = InstrumentationRegistry.getArguments()
         val endpoint = args.getString("filesEndpoint")
@@ -78,12 +166,12 @@ class FilesPaneLiveTest {
                 val scope = rememberCoroutineScope()
                 val downloads = remember { FileDownloads(context,scope) }
                 val workspace = remember { FilesWorkspace(ServerProfile("local","Test",endpoint!!),session!!,
-                    setOf(browser!!),downloads,mutableStateMapOf(),14f,null,{}) }
-                Column {
-                    Box(Modifier.weight(1f)) { FilesPane(workspace,browser!!,true,0.dp,8.dp) {} }
+                    setOf(browser!!),downloads,mutableStateMapOf(),14f,null,{},topMenuPane=browser,dockLeft=mutableStateOf(null),tabLeft=mutableStateOf(null)) }
+                CompositionLocalProvider(LocalFilesWorkspace provides workspace) { Column {
+                    Box(Modifier.weight(1f)) { FilesPane(workspace,browser!!,true,WindowInsets.statusBars.asPaddingValues().calculateTopPadding(),8.dp) {} }
                     ExpressiveDock("Files","Test",1,false,false,{},{},null,{},filesFocused=true,
                         fileAction={joined->workspace.targets[browser]?.let {BrowserActionButton(it,downloads,{},joined)}}) {}
-                }
+                } }
             }
         }
         fun waitText(text: String) {
@@ -92,6 +180,10 @@ class FilesPaneLiveTest {
         fun back() {InstrumentationRegistry.getInstrumentation().uiAutomation.performGlobalAction(
             android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK)}
         waitText("README.md")
+        checkSearchField(false,"files-search-full")
+        val squareStart=ui.onNodeWithContentDescription("Tabs, 1").getUnclippedBoundsInRoot().left + 10.dp + 4.dp
+        val rowStart=ui.onNodeWithText("README.md").getUnclippedBoundsInRoot().left
+        org.junit.Assert.assertEquals(squareStart.value,(rowStart+6.dp).value,.6f)
         ui.onNodeWithContentDescription("Show keyboard").assertDoesNotExist()
         ui.onNodeWithContentDescription("View files").performClick()
         ui.onNodeWithText("Show hidden files").assertIsNotSelected().performClick().assertIsSelected()
@@ -100,6 +192,13 @@ class FilesPaneLiveTest {
         ui.onNodeWithText("Show hidden files").assertDoesNotExist()
         captureExpressiveScreen("files-list-light")
         ui.runOnIdle {dark=true}
+        ui.waitForIdle()
+        fun buttonFill(label: String): androidx.compose.ui.graphics.Color {
+            val pixels=ui.onNodeWithContentDescription(label).captureToImage().toPixelMap()
+            return pixels[pixels.width/2,pixels.height*3/4]
+        }
+        org.junit.Assert.assertEquals(expressiveDark.surfaceContainer,buttonFill("Find a file"))
+        org.junit.Assert.assertEquals(buttonFill("Find a file"),buttonFill("Terminal menu"))
         captureExpressiveScreen("files-list-dark")
         ui.onNodeWithText("README.md").performClick()
         waitText("Rexling preview test")

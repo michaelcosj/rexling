@@ -98,7 +98,11 @@ class MultiPaneMoveTest {
             fun checkEdges(left:Color,right:Color) {
                 val pixels=ui.onNodeWithTag("Split").captureToImage().toPixelMap()
                 assertEquals(left,pixels[1,pixels.height/2])
-                assertEquals(right,pixels[pixels.width-2,pixels.height/2])
+                val gutter=with(ui.density) {4.dp.roundToPx()}
+                assertEquals(right,pixels[pixels.width-gutter-2,pixels.height/2])
+                // Fractional split origins and pane widths round independently.
+                for(x in pixels.width-gutter+1 until pixels.width)
+                    assertEquals(expressiveLight.background,pixels[x,pixels.height/2])
                 val bottom=pixels.height-with(ui.density) {44.dp.roundToPx()}-2
                 assertEquals(left,pixels[pixels.width/4,bottom])
                 assertEquals(expressiveLight.background,pixels[2,bottom])

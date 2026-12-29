@@ -305,7 +305,12 @@ internal fun MultiPaneLayout(
             val active=!retiring && pane.id==focused
             val radius=paneRadius
             val leftInset=if(!floating && x>0.5.dp) 3.dp else inset
-            val rightInset=if(!floating && x+width<maxWidth-0.5.dp) 3.dp else inset
+            val rightInset=when {
+                floating -> inset
+                x+width<maxWidth-0.5.dp -> 3.dp
+                showFocusOutline -> 4.dp
+                else -> inset
+            }
             val topInset=if(!floating && y>0.5.dp) 3.dp else inset
             val nearTopActions=x+width>maxWidth-108.dp
             val touchesBottom=y+height>=visibleHeight-0.5.dp
@@ -390,8 +395,9 @@ internal fun MultiPaneLayout(
                     else rememberPaneControlBackdrop(showScrollToLatest || toolbarVisible || (!retiring && pane.id in otherOwnedBlocks),
                         Color(palette.background))
                 if (files != null && pane.id in files.browsers) {
-                    val filesTop = (with(density) { statusGutter.toDp() } - y).coerceAtLeast(0.dp)
-                    FilesPane(files, pane.id, active, filesTop, if (touchesBottom) floatingControlsHeight + 8.dp else 8.dp) { if (!active) onFocus(pane.id, null) }
+                    val filesTop = (with(density) { statusGutter.toDp() } - y).coerceAtLeast(0.dp) +
+                        if (showFocusOutline) 8.dp else 0.dp
+                    FilesPane(files, pane.id, active, filesTop, if (touchesBottom) floatingControlsHeight + 8.dp else 8.dp, compactHeader=showFocusOutline) { if (!active) onFocus(pane.id, null) }
                 } else {
                 var paneView by remember {mutableStateOf<TerminalView?>(null)}
                 LaunchedEffect(toolbarVisible,paneView) {
@@ -525,7 +531,7 @@ internal fun MultiPaneLayout(
                     }
                     PaneCornerActions(
                         Modifier.align(Alignment.TopEnd).padding(top=toolbarInset).padding(6.dp),
-                        zoomed=isZoomed,paneWidth=width-inset*2,hazeState=paneHaze,backdrop=controlBackdrop,
+                        zoomed=isZoomed,paneWidth=width-leftInset-rightInset,hazeState=paneHaze,backdrop=controlBackdrop,
                         enabled=paneActionsEnabled && !moving,
                         onSplit=splitPane,onZoom=zoomPane,
                         onFloat=if(allowFloat && !floating) ({menuFor=null;onFloat(pane.id)}) else null,

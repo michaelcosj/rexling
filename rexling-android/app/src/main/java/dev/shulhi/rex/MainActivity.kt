@@ -805,6 +805,7 @@ private val settingsSections=SettingsCategory.entries.map {category->
         if (filesFocused) workspaceView.hideWorkspaceIme()
     }
     val filesDockLeft=remember {mutableStateOf<Float?>(null)}
+    val filesTabLeft=remember {mutableStateOf<Float?>(null)}
     val folderRefresh = remember {mutableStateMapOf<String,Int>()}
     val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         val target=model.pendingFolderUpload
@@ -863,7 +864,7 @@ private val settingsSections=SettingsCategory.entries.map {category->
             topRightPane.takeIf { filesAtCorner && showWorkspaceEye }, { temporarilyHidden=false;model.showActivity(true) },
             topMenuPane=topRightPane.takeIf {filesAtCorner && menuAvailable},onMenu={pushDrawer(WorkspaceDrawer.ACTIONS)},
             onPaneControls=openPaneControls,hideHeaderButtons=paneControlsVisible,actionsInPane=hideTiledDock || keyboardShown || keyboardVisible,
-            onUpload=uploadToFolder,refresh=folderRefresh,dockLeft=filesDockLeft) },
+            onUpload=uploadToFolder,refresh=folderRefresh,dockLeft=filesDockLeft,tabLeft=filesTabLeft) },
         LocalWorkspaceNoticeObstacles provides noticeObstacles.takeIf {trackNoticeObstacles || (composer!=null)},
         LocalKeyboardPopupBackdrop provides keyboardPopupBackdrop,
         LocalWorkspaceLiquidBackdrop provides liquidOverlayBackdrop,

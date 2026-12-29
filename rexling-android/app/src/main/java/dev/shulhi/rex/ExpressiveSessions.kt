@@ -43,6 +43,7 @@ import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -78,30 +79,33 @@ internal fun Modifier.sidebarSlideOffset(fraction: () -> Float) = layout { measu
 
 internal val ExpressiveSidebarMinWidth=224.dp
 
-@Composable private fun FilterCheckmark() {
+@Composable private fun FilterCheckmark(compact: Boolean=false) {
     val colors=MaterialTheme.colorScheme
-    Box(Modifier.size(26.dp).background(colors.surfaceVariant,CircleShape),contentAlignment=Alignment.Center) {
+    Box(Modifier.size(if(compact) 20.dp else 26.dp).background(colors.surfaceVariant,CircleShape),contentAlignment=Alignment.Center) {
         ChromeSymbol(ChromeIcon.CHECK,Modifier.size(16.dp),colors.onSurface)
     }
 }
 
-@Composable internal fun FilterPopup(expanded: Boolean,onDismiss: ()->Unit,
+private fun filterMenuRadius(compact: Boolean) = if(compact) 18.dp else 28.dp
+
+@Composable internal fun FilterPopup(expanded: Boolean,onDismiss: ()->Unit,compactWidth: Dp?=null,
     content: @Composable ColumnScope.()->Unit) {
     val colors=MaterialTheme.colorScheme
-    DropdownMenu(expanded,onDismiss,modifier=Modifier.width(252.dp),shape=RoundedCornerShape(28.dp),
+    DropdownMenu(expanded,onDismiss,modifier=Modifier.width(compactWidth ?: 252.dp),shape=RoundedCornerShape(filterMenuRadius(compactWidth!=null)),
         offset=DpOffset(0.dp,4.dp),
         containerColor=colors.surface,border=BorderStroke(1.dp,colors.outlineVariant)) {
-        Column(Modifier.padding(horizontal=6.dp),verticalArrangement=Arrangement.spacedBy(4.dp),content=content)
+        // DropdownMenu supplies 8 dp of vertical padding. Match it on both sides.
+        Column(Modifier.padding(horizontal=8.dp),verticalArrangement=Arrangement.spacedBy(4.dp),content=content)
     }
 }
 
-@Composable internal fun FilterOption(label: String,checked: Boolean,onClick: ()->Unit,icon: @Composable ()->Unit) {
-    Row(Modifier.fillMaxWidth().height(52.dp).clip(RoundedCornerShape(22.dp))
-        .selectable(selected=checked,role=Role.Checkbox,onClick=onClick).padding(horizontal=12.dp),
-        verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+@Composable internal fun FilterOption(label: String,checked: Boolean,onClick: ()->Unit,compact: Boolean=false,icon: @Composable ()->Unit) {
+    Row(Modifier.fillMaxWidth().heightIn(min=if(compact) 40.dp else 52.dp).clip(RoundedCornerShape(filterMenuRadius(compact)-8.dp))
+        .selectable(selected=checked,role=Role.Checkbox,onClick=onClick).padding(horizontal=if(compact) 8.dp else 12.dp),
+        verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(if(compact) 6.dp else 10.dp)) {
         icon()
-        Text(label,Modifier.weight(1f),color=MaterialTheme.colorScheme.onSurface,style=ExpressiveType.row)
-        if(checked) FilterCheckmark()
+        Text(label,Modifier.weight(1f),color=MaterialTheme.colorScheme.onSurface,style=if(compact) ExpressiveType.group else ExpressiveType.row)
+        if(checked) FilterCheckmark(compact)
     }
 }
 

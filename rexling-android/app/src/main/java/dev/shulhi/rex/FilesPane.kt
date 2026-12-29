@@ -2,6 +2,8 @@ package dev.shulhi.rex
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -13,6 +15,9 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -33,12 +38,12 @@ internal data class FilesWorkspace(val server: ServerProfile, val session: Strin
     val topMenuPane: String?=null, val onMenu: ()->Unit={}, val onPaneControls: (()->Unit)?=null,
     val hideHeaderButtons: Boolean=false, val actionsInPane: Boolean=false,
     val onUpload: (FileDownloadTarget)->Unit={}, val refresh: Map<String,Int> = emptyMap(),
-    val dockLeft: MutableState<Float?>?=null)
+    val dockLeft: MutableState<Float?>?=null, val tabLeft: MutableState<Float?>?=null)
 internal val LocalFilesWorkspace = compositionLocalOf<FilesWorkspace?> { null }
 private data class FileRow(val name: String, val file: Boolean, val bytes: Long?, val modified: java.time.Instant?)
 private data class Folder(val path: String, val shell: String, val entries: List<FileRow>, val truncated: Boolean)
 
-@Composable internal fun FilesPane(workspace: FilesWorkspace, id: String, focused: Boolean, topInset: Dp, bottomInset: Dp, activate: () -> Unit) {
+@Composable internal fun FilesPane(workspace: FilesWorkspace, id: String, focused: Boolean, topInset: Dp, bottomInset: Dp, compactHeader: Boolean = false, activate: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
     var destination by rememberSaveable(id) { mutableStateOf("") }
     var folder by remember(id) { mutableStateOf<Folder?>(null) }
@@ -98,8 +103,29 @@ private data class Folder(val path: String, val shell: String, val entries: List
         if (selected != null) selected = null else if (search) { search = false; query = "" }
         else navigate(path.substringBeforeLast('/').ifEmpty { "/" })
     }
-    val headerHeight = topInset + 44.dp
-    Box(Modifier.fillMaxSize().background(scheme.surface)) {
+    val density = LocalDensity.current
+    var paneLeft by remember { mutableFloatStateOf(0f) }
+    BoxWithConstraints(Modifier.fillMaxSize().background(scheme.surface)
+        .onGloballyPositioned { paneLeft = it.positionInRoot().x }) {
+        val contentStart = workspace.tabLeft?.value?.let { with(density) { (it-paneLeft).toDp() } }
+            ?.takeIf { it >= 0.dp && it < maxWidth/2 } ?: DockHorizontalInset
+        val headerStart = if (compactHeader) 8.dp else contentStart
+        val listStart = if (compactHeader) 6.dp else (contentStart-6.dp).coerceAtLeast(0.dp)
+        val compact = maxWidth < 360.dp
+        val stackedMetadata = maxWidth < 258.dp
+        val showEye = workspace.eyePane == id
+        val showMenu = workspace.topMenuPane == id
+        val folderButtons = target == null && !workspace.hideHeaderButtons
+        val buttonSize = if (compactHeader) 36.dp else 44.dp
+        val compactMenuWidth = if (compactHeader) (maxWidth-16.dp).coerceIn(1.dp,200.dp) else null
+        val iconSize = buttonSize / 2
+        val buttonCount = (if (folderButtons) 2 else 0) + (if (showEye) 1 else 0) + (if (showMenu) 1 else 0)
+        val buttonWidth = buttonSize * buttonCount + 2.dp * (buttonCount - 1).coerceAtLeast(0)
+        val searching = search && target == null
+        val inputGap = if (searching && buttonCount > 0) 8.dp else 0.dp
+        val pathHeight = if (searching) buttonSize else 28.dp
+        val stackedHeader = maxWidth - headerStart - 8.dp - buttonWidth - inputGap < 104.dp && buttonCount > 0
+        val headerHeight = topInset + buttonSize + if (stackedHeader) pathHeight + inputGap else 0.dp
         if(target!=null) {
             FilePreview(target,workspace.downloads,workspace.textSize,Modifier.fillMaxSize().padding(top=headerHeight),bottomInset,
                 onClose={selected=null})
@@ -114,33 +140,37 @@ private data class Folder(val path: String, val shell: String, val entries: List
             val showSize=remember(rows) {rows.any {it.bytes!=null}}
             val showModified=remember(rows) {rows.any {it.modified!=null}}
             val context=androidx.compose.ui.platform.LocalContext.current
-            val dateFormat=remember(context.resources.configuration) {
+            val dateFormat=remember(context.resources.configuration,compact) {
                 java.text.SimpleDateFormat(
                     android.text.format.DateFormat.getBestDateTimePattern(
                         context.resources.configuration.locales[0],
-                        if(android.text.format.DateFormat.is24HourFormat(context)) "MMMdHm" else "MMMdhm"
+                        if(compact) "MMMd" else if(android.text.format.DateFormat.is24HourFormat(context)) "MMMdHm" else "MMMdhm"
                     ),context.resources.configuration.locales[0])
             }
-            LazyColumn(modifier=Modifier.fillMaxSize().padding(bottom=bottomInset),state=listState,contentPadding=PaddingValues(start=10.dp,end=10.dp,top=headerHeight+4.dp,bottom=24.dp)) {
-                if(folder?.truncated==true) item {Text("Too many files. Type the start of a name to narrow the list.",Modifier.padding(12.dp),fontSize=15.sp)}
-                if(rows.isEmpty() && folder?.truncated!=true) item {Text(if(query.isEmpty()) "This folder is empty." else "Nothing matches.",Modifier.padding(12.dp),fontSize=15.sp)}
-                if(showSize || showModified) item {
-                    FileColumns(Modifier.heightIn(min=32.dp),"Size".takeIf {showSize},"Modified".takeIf {showModified}) {
-                        Spacer(Modifier.width(20.dp))
+            val hasColumnHeader = !stackedMetadata && (showSize || showModified)
+            Column(Modifier.fillMaxSize().padding(start=listStart,end=6.dp,
+                top=headerHeight + if(hasColumnHeader) 8.dp else 2.dp,bottom=bottomInset)) {
+                if(hasColumnHeader) {
+                    FileColumns(Modifier.heightIn(min=26.dp),compact,stackedMetadata,"Size".takeIf {showSize},"Modified".takeIf {showModified}) {
+                        Spacer(Modifier.width(16.dp))
                         Text("Name",style=ExpressiveType.detail,color=scheme.secondary)
                     }
                 }
-                items(rows,key={it.name}) { row ->
-                    val size=row.bytes?.let {android.text.format.Formatter.formatShortFileSize(context,it)}
-                    val modified=row.modified?.let {dateFormat.format(java.util.Date.from(it))}
-                    FileColumns(Modifier.clip(RoundedCornerShape(22.dp)).clickable {
-                        activate()
-                        if(row.file) { selected=row.name;input?.hide() } else navigate(path.trimEnd('/')+"/"+row.name)
-                    }.heightIn(min=46.dp),size.orEmpty().takeIf {showSize},modified.orEmpty().takeIf {showModified}) {
-                        ChromeSymbol(if(row.file) ChromeIcon.FILE else ChromeIcon.FOLDER,Modifier.size(20.dp),
-                            if(row.file) scheme.secondary else scheme.onSurface)
-                        Text(row.name,fontSize=15.sp,lineHeight=20.sp,fontWeight=FontWeight.Medium,
-                            maxLines=1,overflow=TextOverflow.MiddleEllipsis,color=scheme.onSurface)
+                LazyColumn(modifier=Modifier.fillMaxSize(),state=listState,contentPadding=PaddingValues(bottom=16.dp)) {
+                    if(folder?.truncated==true) item {Text("Too many files. Type the start of a name to narrow the list.",Modifier.padding(12.dp),fontSize=15.sp)}
+                    if(rows.isEmpty() && folder?.truncated!=true) item {Text(if(query.isEmpty()) "This folder is empty." else "Nothing matches.",Modifier.padding(12.dp),fontSize=15.sp)}
+                    items(rows,key={it.name}) { row ->
+                        val size=row.bytes?.let {android.text.format.Formatter.formatShortFileSize(context,it)}
+                        val modified=row.modified?.let {dateFormat.format(java.util.Date.from(it))}
+                        FileColumns(Modifier.clip(RoundedCornerShape(22.dp)).clickable {
+                            activate()
+                            if(row.file) { selected=row.name;input?.hide() } else navigate(path.trimEnd('/')+"/"+row.name)
+                        }.heightIn(min=38.dp),compact,stackedMetadata,size.orEmpty().takeIf {showSize},modified.orEmpty().takeIf {showModified}) {
+                            ChromeSymbol(if(row.file) ChromeIcon.FILE else ChromeIcon.FOLDER,Modifier.size(16.dp),
+                                if(row.file) scheme.secondary else scheme.onSurface)
+                            Text(row.name,fontSize=14.sp,lineHeight=18.sp,fontWeight=FontWeight.Medium,
+                                maxLines=1,overflow=TextOverflow.MiddleEllipsis,color=scheme.onSurface)
+                        }
                     }
                 }
             }
@@ -151,58 +181,72 @@ private data class Folder(val path: String, val shell: String, val entries: List
         }
         Column(Modifier.align(Alignment.TopCenter)) {
             Spacer(Modifier.fillMaxWidth().height(topInset).background(scheme.surface))
-        Row(Modifier.fillMaxWidth().background(scheme.surface).padding(start=14.dp,end=12.dp).heightIn(min=44.dp),verticalAlignment=Alignment.CenterVertically) {
-            if (search && target==null) BasicTextField(query,{query=it},Modifier.weight(1f).clip(RoundedCornerShape(22.dp))
-                .background(scheme.surfaceVariant).padding(12.dp),singleLine=true,
-                textStyle=LocalTextStyle.current.copy(color=scheme.onSurface,fontSize=17.sp),
-                decorationBox={field -> Box { if(query.isEmpty()) Text("Find a file",color=scheme.secondary); field() }})
-            else Row(Modifier.weight(1f),verticalAlignment=Alignment.CenterVertically) {
-                val parts=(target?.path ?: path).split('/').filter { it.isNotEmpty() }
-                if(parts.isEmpty()) Text("/",color=scheme.secondary)
-                for (index in (parts.size-3).coerceAtLeast(0) until parts.size) {
-                    val last=index==parts.lastIndex
-                    Text(parts[index]+if(last) "" else " / ",Modifier.weight(1f,fill=false).clickable {
-                        if(target==null || !last) navigate("/"+parts.take(index+1).joinToString("/"))
-                    },fontSize=17.sp,lineHeight=24.sp,fontWeight=if(last) FontWeight(550) else FontWeight(450),
-                        color=if(last) scheme.onSurface else scheme.secondary,maxLines=1,overflow=if(last) TextOverflow.MiddleEllipsis else TextOverflow.Ellipsis)
-                }
-            }
-            val showEye = workspace.eyePane == id
-            val showMenu = workspace.topMenuPane == id
-            val folderButtons = target==null && !workspace.hideHeaderButtons
-            if (folderButtons) {
-                ExpressiveIcon(ChromeIcon.FILTER,"View files",{menu=true},Modifier.size(46.dp,44.dp),
-                    fill=if(hidden) scheme.primary else scheme.surfaceVariant,
-                    ink=if(hidden) scheme.onPrimary else scheme.onSurface,
-                    shape=RoundedCornerShape(22.dp,7.dp,7.dp,22.dp),iconSize=22.dp)
-                Spacer(Modifier.width(2.dp))
-                ExpressiveIcon(ChromeIcon.SEARCH,"Find a file",{search=!search;query="";selected=null},Modifier.size(46.dp,44.dp),scheme.surfaceVariant,
-                    shape=if(showEye || showMenu) RoundedCornerShape(7.dp) else RoundedCornerShape(7.dp,22.dp,22.dp,7.dp),iconSize=22.dp)
-            }
-            if(folderButtons && (showEye || showMenu)) Spacer(Modifier.width(2.dp))
-            ExpressiveTopActions(showEye,showMenu,workspace.openActivity,workspace.onMenu,
-                onPaneControls=workspace.onPaneControls,joinedStart=folderButtons)
-            if(folderButtons) Box(Modifier.width(0.dp).height(44.dp)) {
-                FilterPopup(menu,{menu=false}) {
-                    FilterOption("Show hidden files",hidden,onClick={hidden=!hidden}) {
-                        ChromeSymbol(ChromeIcon.EYE,Modifier.size(21.dp),scheme.onSurface)
+            val pathContent: @Composable () -> Unit = {
+                if (searching) BasicTextField(query,{query=it},Modifier.fillMaxWidth().height(buttonSize).clip(RoundedCornerShape(50))
+                    .background(scheme.surfaceVariant),singleLine=true,
+                    textStyle=LocalTextStyle.current.copy(color=scheme.onSurface,fontSize=15.sp),
+                    decorationBox={field -> Box(Modifier.fillMaxSize().padding(horizontal=12.dp),contentAlignment=Alignment.CenterStart) {
+                        if(query.isEmpty()) Text("Find a file",fontSize=15.sp,maxLines=1,color=scheme.secondary)
+                        field()
+                    }})
+                else Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+                    val parts=(target?.path ?: path).split('/').filter { it.isNotEmpty() }
+                    if(parts.isEmpty()) Text("/",color=scheme.secondary)
+                    for (index in (parts.size-(if(compact) 2 else 3)).coerceAtLeast(0) until parts.size) {
+                        val last=index==parts.lastIndex
+                        Text(parts[index]+if(last) "" else " / ",Modifier.weight(1f,fill=false).clickable {
+                            if(target==null || !last) navigate("/"+parts.take(index+1).joinToString("/"))
+                        },fontSize=15.sp,lineHeight=20.sp,fontWeight=if(last) FontWeight(550) else FontWeight(450),
+                            color=if(last) scheme.onSurface else scheme.secondary,maxLines=1,overflow=if(last) TextOverflow.MiddleEllipsis else TextOverflow.Ellipsis)
                     }
                 }
             }
-        }
+            Column(Modifier.fillMaxWidth().background(scheme.surface).padding(start=headerStart,end=8.dp)) {
+                if(stackedHeader) {
+                    Box(Modifier.fillMaxWidth().height(pathHeight),contentAlignment=Alignment.CenterStart) { pathContent() }
+                    Spacer(Modifier.height(inputGap))
+                }
+                Row(Modifier.fillMaxWidth().height(buttonSize).then(if (buttonWidth > this@BoxWithConstraints.maxWidth - headerStart - 8.dp) Modifier.horizontalScroll(rememberScrollState()) else Modifier),verticalAlignment=Alignment.CenterVertically,
+                    horizontalArrangement=Arrangement.End) {
+                    if(!stackedHeader) {
+                        Box(Modifier.weight(1f)) { pathContent() }
+                        Spacer(Modifier.width(inputGap))
+                    }
+                    if (folderButtons) {
+                        ExpressiveIcon(ChromeIcon.FILTER,"View files",{menu=true},Modifier.size(buttonSize),
+                            fill=if(hidden) scheme.primary else scheme.surfaceContainer,
+                            ink=if(hidden) scheme.onPrimary else scheme.onSurface,
+                            shape=RoundedCornerShape(22.dp,7.dp,7.dp,22.dp),iconSize=iconSize)
+                        Spacer(Modifier.width(2.dp))
+                        ExpressiveIcon(ChromeIcon.SEARCH,"Find a file",{search=!search;query="";selected=null},Modifier.size(buttonSize),scheme.surfaceContainer,
+                            shape=if(showEye || showMenu) RoundedCornerShape(7.dp) else RoundedCornerShape(7.dp,22.dp,22.dp,7.dp),iconSize=iconSize)
+                    }
+                    if(folderButtons && (showEye || showMenu)) Spacer(Modifier.width(2.dp))
+                    ExpressiveTopActions(showEye,showMenu,workspace.openActivity,workspace.onMenu,
+                        onPaneControls=workspace.onPaneControls,joinedStart=folderButtons,buttonSize=buttonSize)
+                    if(folderButtons) Box(Modifier.width(0.dp).height(buttonSize)) {
+                        FilterPopup(menu,{menu=false},compactWidth=compactMenuWidth) {
+                            FilterOption("Show hidden files",hidden,onClick={hidden=!hidden},compact=compactHeader) {
+                                ChromeSymbol(ChromeIcon.EYE,Modifier.size(if(compactHeader) 18.dp else 21.dp),scheme.onSurface)
+                            }
+                        }
+                    }
+                }
+            }
             Spacer(Modifier.fillMaxWidth().height(6.dp).background(
                 Brush.verticalGradient(listOf(scheme.surface, scheme.surface.copy(alpha=0f)))))
         }
         if(workspace.actionsInPane && focused && location!=null) {
             Box(Modifier.align(Alignment.BottomEnd).padding(end=DockHorizontalInset,bottom=bottomInset)) {
-                BrowserActionButton(location,workspace.downloads,workspace.onUpload)
+                BrowserActionButton(location,workspace.downloads,workspace.onUpload,compactMenuWidth=compactMenuWidth)
             }
         }
     }
 }
 
 @Composable internal fun BrowserActionButton(location: BrowserLocation, downloads: FileDownloads,
-    onUpload: (FileDownloadTarget)->Unit, joined: Boolean=false) {
+    onUpload: (FileDownloadTarget)->Unit, joined: Boolean=false, compactMenuWidth: Dp?=null) {
+    val compact=compactMenuWidth!=null
     val directory=location.directory
     val transferIcon=if(directory) ChromeIcon.UPLOAD else ChromeIcon.DOWNLOAD
     val target=location.target
@@ -210,15 +254,20 @@ private data class Folder(val path: String, val shell: String, val entries: List
     val clipboard=androidx.compose.ui.platform.LocalClipboardManager.current
     Box {
         DockPrimaryAction(transferIcon,
-            if(directory) "Folder actions" else "File actions",{expanded=true},joined=joined)
+            if(directory) "Folder actions" else "File actions",{expanded=true},joined=joined,
+            modifier=if(compact) Modifier.size(36.dp) else Modifier,
+            iconSize=if(compact) 18.dp else 24.dp,shapeOverride=if(compact) RoundedCornerShape(12.dp) else null)
         if(expanded) Popup(AboveTriggerEnd,onDismissRequest={expanded=false},properties=PopupProperties(focusable=true)) {
-            KeyboardPopupPanel(Modifier.padding(bottom=4.dp).width(200.dp),RoundedCornerShape(18.dp)) {
-                Column(Modifier.padding(vertical=4.dp)) {
-                    TerminalMenuItem(if(directory) "Upload" else "Download",transferIcon) {
+            val radius=if(compact) 14.dp else 18.dp
+            val inset=4.dp
+            KeyboardPopupPanel(Modifier.padding(bottom=4.dp).widthIn(min=compactMenuWidth?.coerceAtMost(172.dp) ?: 200.dp)
+                .width(IntrinsicSize.Max),RoundedCornerShape(radius)) {
+                Column(Modifier.padding(inset).clip(RoundedCornerShape(radius-inset))) {
+                    TerminalMenuItem(if(directory) "Upload" else "Download",transferIcon,compact=compact) {
                         expanded=false
                         if(directory) onUpload(target) else downloads.offer(target)
                     }
-                    TerminalMenuItem(if(directory) "Copy directory path" else "Copy file path",ChromeIcon.COPY) {
+                    TerminalMenuItem(if(directory) "Copy directory path" else "Copy file path",ChromeIcon.COPY,compact=compact) {
                         clipboard.setText(androidx.compose.ui.text.AnnotatedString(target.path))
                         expanded=false
                     }
@@ -228,20 +277,28 @@ private data class Folder(val path: String, val shell: String, val entries: List
     }
 }
 
-@Composable private fun FileColumns(modifier: Modifier,size: String?,modified: String?,name: @Composable RowScope.()->Unit) {
+@Composable private fun FileColumns(modifier: Modifier,compact: Boolean,stacked: Boolean,size: String?,modified: String?,name: @Composable RowScope.()->Unit) {
     val muted=MaterialTheme.colorScheme.secondary
-    val detail=ExpressiveType.detail.copy(fontFeatureSettings="tnum")
-    Row(modifier.fillMaxWidth().padding(horizontal=8.dp),verticalAlignment=Alignment.CenterVertically) {
+    val detail=ExpressiveType.detail.copy(fontSize=12.sp,lineHeight=15.sp,fontFeatureSettings="tnum")
+    if(stacked) {
+        Column(modifier.fillMaxWidth().padding(horizontal=6.dp,vertical=3.dp),verticalArrangement=Arrangement.Center) {
+            Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp),content=name)
+            val metadata=listOfNotNull(size?.takeIf { it.isNotBlank() },modified?.takeIf { it.isNotBlank() }).joinToString(" · ")
+            if(metadata.isNotEmpty()) Text(metadata,Modifier.padding(start=22.dp),style=detail,color=muted,maxLines=1,overflow=TextOverflow.Ellipsis)
+        }
+        return
+    }
+    Row(modifier.fillMaxWidth().padding(horizontal=6.dp),verticalAlignment=Alignment.CenterVertically) {
         Row(Modifier.weight(1f),verticalAlignment=Alignment.CenterVertically,
-            horizontalArrangement=Arrangement.spacedBy(8.dp),content=name)
+            horizontalArrangement=Arrangement.spacedBy(6.dp),content=name)
         if(size!=null) {
             Spacer(Modifier.width(8.dp))
-            Text(size,Modifier.width(52.dp),style=detail,color=muted,
+            Text(size,Modifier.width(46.dp),style=detail,color=muted,
                 textAlign=androidx.compose.ui.text.style.TextAlign.End,maxLines=1,overflow=TextOverflow.Ellipsis)
         }
         if(modified!=null) {
-            Spacer(Modifier.width(16.dp))
-            Text(modified,Modifier.width(104.dp),style=detail,color=muted,maxLines=2,overflow=TextOverflow.Ellipsis)
+            Spacer(Modifier.width(8.dp))
+            Text(modified,Modifier.width(if(compact) 54.dp else 90.dp),style=detail,color=muted,maxLines=2,overflow=TextOverflow.Ellipsis)
         }
     }
 }

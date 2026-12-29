@@ -1,5 +1,7 @@
 package dev.shulhi.rex
 
+import kotlin.math.roundToInt
+
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.ui.draw.drawBehind
@@ -201,15 +203,15 @@ private val LocalDockedFaceHeight=compositionLocalOf {30.dp}
 }
 
 @Composable internal fun ExpressiveTopActions(showEye: Boolean, showMenu: Boolean,
-    onActivity: () -> Unit, onMenu: () -> Unit, modifier: Modifier=Modifier,onPaneControls: (() -> Unit)?=null,joinedStart: Boolean=false) {
+    onActivity: () -> Unit, onMenu: () -> Unit, modifier: Modifier=Modifier,onPaneControls: (() -> Unit)?=null,joinedStart: Boolean=false,buttonSize: Dp=44.dp) {
     if(!showEye && !showMenu) return
     val colors=MaterialTheme.colorScheme
     Row(modifier,horizontalArrangement=Arrangement.spacedBy(2.dp)) {
-        if(showEye) ExpressiveIcon(ChromeIcon.EYE,"Activity",onActivity,Modifier.size(44.dp),
-            fill=colors.surfaceContainer,iconSize=22.dp,showDot=true,
+        if(showEye) ExpressiveIcon(ChromeIcon.EYE,"Activity",onActivity,Modifier.size(buttonSize),
+            fill=colors.surfaceContainer,iconSize=buttonSize/2,showDot=true,
             shape=if(joinedStart) {if(showMenu) RoundedCornerShape(7.dp) else RoundedCornerShape(7.dp,22.dp,22.dp,7.dp)} else if(showMenu) RoundedCornerShape(22.dp,7.dp,7.dp,22.dp) else CircleShape)
-        if(showMenu) ExpressiveIcon(ChromeIcon.MORE,"Terminal menu",onMenu,Modifier.size(44.dp),onHold=onPaneControls,
-            fill=colors.surfaceContainer,iconSize=22.dp,
+        if(showMenu) ExpressiveIcon(ChromeIcon.MORE,"Terminal menu",onMenu,Modifier.size(buttonSize),onHold=onPaneControls,
+            fill=colors.surfaceContainer,iconSize=buttonSize/2,
             shape=if(showEye || joinedStart) RoundedCornerShape(7.dp,22.dp,22.dp,7.dp) else CircleShape)
     }
 }
@@ -255,14 +257,18 @@ internal val DockActionHeight = 52.dp
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable private fun DockTabCounter(tabs: Int, working: Boolean) {
+@Composable private fun DockTabCounter(tabs: Int, working: Boolean, tabLeft: MutableState<Float?>?) {
     val colors=MaterialTheme.colorScheme
     val motionEnabled=android.animation.ValueAnimator.areAnimatorsEnabled()
     val transition by animateFloatAsState(if(working) 1f else 0f,
         MaterialTheme.motionScheme.fastEffectsSpec(),label="Tab count outline")
     val fraction=if(motionEnabled) transition.coerceIn(0f,1f) else if(working) 1f else 0f
     val ink=colors.secondary
-    Box(Modifier.size(30.dp),contentAlignment=Alignment.Center) {
+    val squareWidth=with(androidx.compose.ui.platform.LocalDensity.current) {22.dp.roundToPx()}
+    DisposableEffect(tabLeft) { onDispose { tabLeft?.value=null } }
+    Box(Modifier.size(30.dp).then(if(tabLeft==null) Modifier else Modifier.onGloballyPositioned {
+        tabLeft.value=it.positionInRoot().x+((it.size.width-squareWidth)/2f).roundToInt()
+    }),contentAlignment=Alignment.Center) {
         if(fraction<1f) Spacer(Modifier.size((22+4*fraction).dp)
             .border(1.5.dp,ink.copy(alpha=.72f*(1f-fraction)),RoundedCornerShape((4+9*fraction).dp)))
         if(fraction>0f) {
@@ -305,7 +311,7 @@ internal val DockActionHeight = 52.dp
                     }.padding(horizontal=if(narrow) 5.dp else 10.dp),
                     verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(if(narrow) 4.dp else 8.dp)) {
                     if(contextProgram!=null) ProgramIcon(contextProgram,Modifier.size(24.dp),colors.onSurface,background=colors.dockFill)
-                    else DockTabCounter(tabs,anotherTabWorking)
+                    else DockTabCounter(tabs,anotherTabWorking,LocalFilesWorkspace.current?.tabLeft.takeIf { filesFocused })
                     Column(verticalArrangement = Arrangement.Center) {
                         Text(tabTitle, color = colors.onSurface, style = ExpressiveType.group,
                             maxLines = 1, overflow = TextOverflow.Ellipsis)
