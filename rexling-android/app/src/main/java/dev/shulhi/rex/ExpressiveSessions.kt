@@ -156,7 +156,7 @@ private val SidebarGroupEnd=RoundedCornerShape(7.dp,22.dp,22.dp,7.dp)
         val showBack=!pinned || searching
         val filterActive=if(activity) filters.activityFilters.isNotEmpty() else hostLabel!=null
         val groupWidth=46.dp*2+gap+(if(showPin) 44.dp+gap else 0.dp)+(if(showFilter) 46.dp+gap else 0.dp)
-        val titlePadding=20.dp+(if(showBack) 44.dp else 0.dp)
+        val titlePadding=20.dp+(if(showBack) 48.dp else 0.dp)
         val density=LocalDensity.current
         val measure=rememberTextMeasurer()
         val textWidth=with(density) {measure.measure(title,style=ExpressiveType.header,maxLines=1).size.width.toDp()}
@@ -172,7 +172,7 @@ private val SidebarGroupEnd=RoundedCornerShape(7.dp,22.dp,22.dp,7.dp)
         Box(Modifier.fillMaxWidth().height(48.dp+groupY)) {
         Row(Modifier.width(labelWidth).height(androidx.compose.ui.unit.lerp(48.dp,titleHeight,fraction)),
             verticalAlignment=Alignment.CenterVertically) {
-            if(!pinned || searching) ExpressiveIcon(ChromeIcon.LEFT,"Back",{back()},Modifier.size(44.dp),shape=CircleShape)
+            if(showBack) NavigationBackButton({back()})
             if(searching) {
                 val focus=remember {FocusRequester()}
                 BasicTextField(query,{query=it},Modifier.weight(1f).padding(horizontal=10.dp).focusRequester(focus)

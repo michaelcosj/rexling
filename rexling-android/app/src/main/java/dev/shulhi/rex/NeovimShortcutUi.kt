@@ -139,8 +139,8 @@ import kotlin.math.roundToInt
         val pager=rememberPagerState(initialPage=repeatBase+initialPage,pageCount={if(pages>1) Int.MAX_VALUE else 1})
         SpeechBubble(provider,Modifier.width(width).semantics {contentDescription="Neovim shortcut menu";stateDescription=if(group.isEmpty()) "Shortcuts" else "Group $group"},surface=glass) {
         Column(Modifier.padding(5.dp),verticalArrangement=Arrangement.spacedBy(2.dp)) {
-            if(hasGroups) Row(Modifier.fillMaxWidth().height(28.dp),verticalAlignment=Alignment.CenterVertically) {
-                if(group.isNotEmpty()) ChromeButton(ChromeIcon.LEFT,"Back to all shortcuts",modifier=Modifier.size(28.dp)) {group=""}
+            if(hasGroups) Row(Modifier.fillMaxWidth().height(if(group.isNotEmpty()) 48.dp else 28.dp),verticalAlignment=Alignment.CenterVertically) {
+                if(group.isNotEmpty()) NavigationBackButton({group=""},"Back to all shortcuts")
                 Text(group.ifEmpty {"Shortcuts"},Modifier.weight(1f).padding(horizontal=8.dp),style=SettingsType.section,
                     maxLines=1,overflow=TextOverflow.Ellipsis,color=MaterialTheme.colorScheme.onSurfaceVariant)
             }

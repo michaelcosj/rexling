@@ -372,6 +372,16 @@ internal enum class SettingsCategory(val title: String,val summary: String,val g
     }
 }
 
+@Composable internal fun NavigationBackButton(onBack: ()->Unit,description: String="Back",enabled: Boolean=true) {
+    FilledTonalIconButton(onClick=onBack,enabled=enabled,shape=CircleShape,
+        colors=IconButtonDefaults.filledTonalIconButtonColors(containerColor=MaterialTheme.colorScheme.surfaceVariant,
+            contentColor=MaterialTheme.colorScheme.onSurface),
+        modifier=Modifier.size(48.dp).semantics {contentDescription=description}) {
+        ChromeSymbol(if(androidx.compose.ui.platform.LocalLayoutDirection.current==androidx.compose.ui.unit.LayoutDirection.Rtl)
+            ChromeIcon.RIGHT else ChromeIcon.LEFT,Modifier.size(24.dp),LocalContentColor.current)
+    }
+}
+
 @Composable private fun SettingsSurfaceHeader(
     title: String,onBack: (() -> Unit)?,backDescription: String,subtitle: String?,
     dismissEnabled: Boolean,headerActions: @Composable RowScope.()->Unit,
@@ -379,16 +389,7 @@ internal enum class SettingsCategory(val title: String,val summary: String,val g
 ) {
     Row(modifier.fillMaxWidth().heightIn(min=48.dp).padding(start=16.dp,end=4.dp),verticalAlignment=Alignment.CenterVertically) {
         if(onBack!=null) {
-            FilledTonalIconButton(
-                onClick=onBack,enabled=dismissEnabled,shape=CircleShape,
-                colors=IconButtonDefaults.filledTonalIconButtonColors(
-                    containerColor=MaterialTheme.colorScheme.surfaceVariant,
-                    contentColor=MaterialTheme.colorScheme.onSurface,
-                ),
-                modifier=Modifier.size(48.dp).semantics {contentDescription=backDescription},
-            ) {
-                ChromeSymbol(ChromeIcon.LEFT,Modifier.size(24.dp),LocalContentColor.current)
-            }
+            NavigationBackButton(onBack,backDescription,dismissEnabled)
             Spacer(Modifier.width(12.dp))
         }
         Column(Modifier.weight(1f)) {

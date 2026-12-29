@@ -93,7 +93,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
-internal enum class ChromeIcon { SIDEBAR, PIN, FILTER, SPLIT, SPLIT_RIGHT, SPLIT_BELOW, SINGLE_PANE_LAYOUT, FUNCTION_KEYS, MULTI_PANE_LAYOUT, SEARCH, ALL_HOSTS, ONLINE_HOSTS, CURRENT_HOST, CHEVRON, CHEVRONS_DOWN, SESSIONS, WINDOW_STACK, NEW_SESSION, SWITCH_SESSIONS, LAST_WORKSPACE, SCAN_QR, COPY, LINK, OPEN_EXTERNAL, MORE, ADD, ADD_CIRCLE, KEYBOARD, HIDE_KEYBOARD, LEFT, RIGHT, UP, DOWN, MOVE_TAB_UP, MOVE_TAB_DOWN, TAB, CLOSE, ESCAPE, CONTROL, CONTROL_LOCKED, ALT, SHIFT, POINTER, EYE, BACKSPACE, ARROWS, ENTER, SEND, SETTINGS, QUICK_ACTIONS, PASTE, IMAGE, UPLOAD, DOWNLOAD, FILE, FOLDER, SERVER, PORT_FORWARD, REFRESH, SUN, MOON, EDIT, COMPOSE, UNPLUG, DELETE, FLOAT, MINIMIZE, RESIZE, CHECK, DOUBLE_CHECK, PLAY, STOP, ZOOM, UNZOOM, MOVE }
+internal enum class ChromeIcon { SIDEBAR, PIN, FILTER, SPLIT, SPLIT_RIGHT, SPLIT_BELOW, SINGLE_PANE_LAYOUT, FUNCTION_KEYS, MULTI_PANE_LAYOUT, SEARCH, ALL_HOSTS, ONLINE_HOSTS, CURRENT_HOST, CHEVRON_FORWARD, CHEVRON, CHEVRONS_DOWN, SESSIONS, WINDOW_STACK, NEW_SESSION, SWITCH_SESSIONS, LAST_WORKSPACE, SCAN_QR, COPY, LINK, OPEN_EXTERNAL, MORE, ADD, ADD_CIRCLE, KEYBOARD, HIDE_KEYBOARD, LEFT, RIGHT, UP, DOWN, MOVE_TAB_UP, MOVE_TAB_DOWN, TAB, CLOSE, ESCAPE, CONTROL, CONTROL_LOCKED, ALT, SHIFT, POINTER, EYE, BACKSPACE, ARROWS, ENTER, SEND, SETTINGS, QUICK_ACTIONS, PASTE, IMAGE, UPLOAD, DOWNLOAD, FILE, FOLDER, SERVER, PORT_FORWARD, REFRESH, SUN, MOON, EDIT, COMPOSE, UNPLUG, DELETE, FLOAT, MINIMIZE, RESIZE, CHECK, DOUBLE_CHECK, PLAY, STOP, ZOOM, UNZOOM, MOVE }
 
 @Composable internal fun ChromeSymbol(icon: ChromeIcon, modifier: Modifier = Modifier, color: Color = MaterialTheme.colorScheme.onSurface) {
     Canvas(modifier.size(19.dp)) {
@@ -148,6 +148,13 @@ internal enum class ChromeIcon { SIDEBAR, PIN, FILTER, SPLIT, SPLIT_RIGHT, SPLIT
             ChromeIcon.CURRENT_HOST -> {
                 drawCircle(color,8f*u,Offset(12f*u,12f*u),style=Stroke(width))
                 drawCircle(color,3f*u,Offset(12f*u,12f*u))
+            }
+            ChromeIcon.CHEVRON_FORWARD -> {
+                val rtl=layoutDirection==androidx.compose.ui.unit.LayoutDirection.Rtl
+                val start=if(rtl) 15f else 9f
+                val tip=24f-start
+                drawPath(Path().apply {moveTo(start*u,5.5f*u);lineTo(tip*u,12f*u);lineTo(start*u,18.5f*u)},color,
+                    style=Stroke(2f*u,cap=StrokeCap.Round,join=StrokeJoin.Round))
             }
             ChromeIcon.CHEVRON -> {line(7f,10f,12f,15f);line(12f,15f,17f,10f)}
             ChromeIcon.CHEVRONS_DOWN -> {

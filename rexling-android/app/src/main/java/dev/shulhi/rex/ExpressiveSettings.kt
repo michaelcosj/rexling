@@ -11,7 +11,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
@@ -43,11 +42,11 @@ internal fun settingsGroupShape(index: Int,lastIndex: Int): RoundedCornerShape {
 }
 
 @Composable internal fun ContextMenuHeader(title: String,detail: String,onSessions: ()->Unit,dark: Boolean,onTheme: ()->Unit,onSettings: ()->Unit) {
-    Row(verticalAlignment=Alignment.CenterVertically) {
+    Row(Modifier.padding(bottom=4.dp),verticalAlignment=Alignment.CenterVertically) {
         Column(Modifier.weight(1f).clickable(onClick=onSessions).padding(8.dp)) {
-            Row(verticalAlignment=Alignment.CenterVertically) {
-                Text(title,Modifier.weight(1f,fill=false),style=ExpressiveType.settings,maxLines=1,overflow=TextOverflow.Ellipsis)
-                ChromeSymbol(ChromeIcon.CHEVRON,Modifier.size(14.dp).rotate(-90f))
+            Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp)) {
+                Text(title,Modifier.weight(1f,fill=false),style=ExpressiveType.selected,maxLines=1,overflow=TextOverflow.Ellipsis)
+                ChromeSymbol(ChromeIcon.CHEVRON_FORWARD,Modifier.size(18.dp),MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Text(detail,style=SettingsType.detail,color=MaterialTheme.colorScheme.onSurfaceVariant,maxLines=1,overflow=TextOverflow.Ellipsis)
         }
@@ -80,7 +79,8 @@ internal fun settingsGroupShape(index: Int,lastIndex: Int): RoundedCornerShape {
 @Composable internal fun SessionMenu(targets: List<SessionTarget>,current: String,onBack: ()->Unit,onSelect: (SessionTarget)->Unit,
     canCreate: Boolean,onNew: ()->Unit,canEdit: Boolean,onRename: (SessionTarget)->Unit,onCloseSession: (SessionTarget)->Unit) {
     Row(verticalAlignment=Alignment.CenterVertically) {
-        IconButton(onClick=onBack,modifier=Modifier.semantics {contentDescription="Back"}) {ChromeSymbol(ChromeIcon.LEFT,Modifier.size(20.dp))}
+        NavigationBackButton(onBack)
+        Spacer(Modifier.width(12.dp))
         Text("Sessions",Modifier.weight(1f),style=ExpressiveType.settings)
         Button(onClick=onNew,enabled=canCreate) {Text("New session",style=WorkspaceType.menu)}
     }

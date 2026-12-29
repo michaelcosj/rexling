@@ -144,6 +144,7 @@ class ExpressiveSidebarTest {
         ui.onNode(hasText("Laptop") and isSelectable()).performClick()
         ui.onNodeWithText("All sessions").performClick()
         row.swipeForSwitcherActions()
+        captureExpressiveScreen("sidebar-swiped-$dark")
         row.assertIsDisplayed().performTouchInput {click()}
         ui.runOnIdle {assertEquals("",action)}
         row.swipeForSwitcherActions()

@@ -1,5 +1,7 @@
 package dev.shulhi.rex
 
+import androidx.compose.foundation.shape.CircleShape
+
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -96,8 +98,8 @@ internal fun reorderRowActions(ids: List<String>,id: String,onMove: ((String,Str
     val bg=if(active) colors.surfaceVariant else colors.surface
     var menu by remember {mutableStateOf(false)}
     Box {
-    SwitcherSwipeRow(revealed,onReveal,actions,enabled,shape=RoundedCornerShape(22.dp),actionHeight=44.dp,transparentAtRest=true) {
-        Row(Modifier.fillMaxWidth().height(if(subtitle==null) 52.dp else 60.dp).clip(RoundedCornerShape(22.dp)).background(bg).then(if(enabled) Modifier else Modifier.graphicsLayer {alpha=disabledAlpha})
+    SwitcherSwipeRow(revealed,onReveal,actions,enabled,shape=CircleShape,actionHeight=44.dp,transparentAtRest=true) {
+        Row(Modifier.fillMaxWidth().height(if(subtitle==null) 52.dp else 60.dp).background(bg).then(if(enabled) Modifier else Modifier.graphicsLayer {alpha=disabledAlpha})
             .combinedClickable(enabled=enabled,role=Role.Button,onClick={if(revealed) onReveal(false) else onOpen()},
                 onLongClick=if(options.isEmpty()) null else ({menu=true}))
             .semantics {selected=active;customActions=options+actions.filter {it.enabled}.map {action->

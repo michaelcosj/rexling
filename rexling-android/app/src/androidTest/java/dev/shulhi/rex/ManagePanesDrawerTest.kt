@@ -57,6 +57,7 @@ class ManagePanesDrawerTest {
         captureExpressiveScreen("panes-$dark")
         lastPane.swipeForSwitcherActions()
         action("Rename pane").assertIsDisplayed()
+        captureExpressiveScreen("panes-revealed-$dark")
         ui.onNodeWithTag("Pane position: d",useUnmergedTree=true).assertIsDisplayed().performTouchInput {click()}
         ui.runOnIdle {assertTrue(calls.isEmpty())}
     }

@@ -34,8 +34,6 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.flow.drop
 import kotlin.math.roundToInt
 
-private val SidebarSwipedRowShape=RoundedCornerShape(12.dp)
-
 internal data class SwitcherRowAction(
     val label: String,
     val icon: ChromeIcon,
@@ -54,14 +52,13 @@ internal data class SwitcherRowAction(
     actionHeight: Dp = 40.dp,
     transparentAtRest: Boolean = false,
     clipAtRest: Boolean = true,
-    sidebarActions: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val state = remember { AnchoredDraggableState(false) }
     val notify by rememberUpdatedState(onReveal)
     val canSwipe = enabled && actions.any { it.enabled }
     val (regular, destructive) = actions.partition { !it.destructive }
-    val islandGap = if(regular.isNotEmpty() && destructive.isNotEmpty()) 2.dp else if (regular.isNotEmpty() && destructive.isNotEmpty()) 6.dp else 0.dp
+    val islandGap = if (regular.isNotEmpty() && destructive.isNotEmpty()) 2.dp else 0.dp
     val colors = MaterialTheme.colorScheme
     val actionWidth = 44.dp
     val threshold = with(LocalDensity.current) { 36.dp.toPx() }
@@ -82,7 +79,7 @@ internal data class SwitcherRowAction(
     }
     Box(modifier.fillMaxWidth().then(swipeClip)
         .drawBehind {
-            if (!transparentAtRest || (!sidebarActions && (state.offset.takeUnless { it.isNaN() } ?: 0f) != 0f)) {
+            if (!transparentAtRest) {
                 drawRect(colors.surfaceVariant.copy(alpha = .35f))
             }
         }.anchoredDraggable(
@@ -97,6 +94,10 @@ internal data class SwitcherRowAction(
                         false at 0f
                         if (actions.isNotEmpty() && size.width > 0) true at -size.width.toFloat()
                     })
+                }.offset {
+                    val width = -state.anchors.positionOf(true)
+                    val slide = if (width.isFinite() && state.offset.isFinite()) width + state.offset else 0f
+                    IntOffset(slide.roundToInt().coerceAtLeast(0), 0)
                 }.padding(horizontal = 6.dp),
                 horizontalArrangement = Arrangement.spacedBy(islandGap),
                 verticalAlignment = Alignment.CenterVertically,
@@ -106,14 +107,14 @@ internal data class SwitcherRowAction(
                     SwipeActionIsland(
                         regular, colors.surfaceVariant,
                         colors.onSurface,
-                        visible, enabled, onReveal, actionHeight, Modifier.weight(regular.size.toFloat()), sidebarActions,
+                        visible, enabled, onReveal, actionHeight, Modifier.weight(regular.size.toFloat()), firstIsland=true, lastIsland=destructive.isEmpty(),
                     )
                 }
                 if (destructive.isNotEmpty()) {
                     SwipeActionIsland(
                         destructive, colors.surfaceVariant,
                         colors.error,
-                        visible, enabled, onReveal, actionHeight, Modifier.weight(destructive.size.toFloat()), sidebarActions,
+                        visible, enabled, onReveal, actionHeight, Modifier.weight(destructive.size.toFloat()), firstIsland=regular.isEmpty(), lastIsland=true,
                     )
                 }
             }
@@ -124,10 +125,7 @@ internal data class SwitcherRowAction(
             val item=measurable.measure(constraints.copy(minWidth=0,maxWidth=remaining))
             layout(constraints.maxWidth,item.height) {item.placeRelative(0,0)}
         }
-        Box(front.then(if(sidebarActions) Modifier.graphicsLayer {
-                this.shape=SidebarSwipedRowShape
-                clip=!state.offset.isNaN() && state.offset!=0f
-            } else Modifier)
+        Box(front.clip(shape)
             .drawBehind {
                 if (!transparentAtRest || (state.offset.takeUnless { it.isNaN() } ?: 0f) != 0f) drawRect(colors.surface)
             }) {
@@ -145,13 +143,14 @@ internal data class SwitcherRowAction(
     onReveal: (Boolean) -> Unit,
     height: Dp,
     modifier: Modifier,
-    circleButtons: Boolean,
+    firstIsland: Boolean,
+    lastIsland: Boolean,
 ) {
     Row(modifier.height(height),horizontalArrangement=Arrangement.spacedBy(2.dp)) {
         actions.forEachIndexed {index,action->
-            val outer=20.dp
-            val start=if(index==0 && !action.destructive) outer else 6.dp
-            val end=if(index==actions.lastIndex && action.destructive) outer else 6.dp
+            val outer=height / 2
+            val start=if(index==0 && firstIsland) outer else 6.dp
+            val end=if(index==actions.lastIndex && lastIsland) outer else 6.dp
             Box(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(topStart=start,bottomStart=start,topEnd=end,bottomEnd=end))
                 .background(background).then(if(visible) Modifier.clickable(enabled && action.enabled,role=Role.Button) {
                     onReveal(false);action.run()
