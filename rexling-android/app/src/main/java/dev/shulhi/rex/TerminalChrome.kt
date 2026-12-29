@@ -493,8 +493,14 @@ private fun toolbarKeysJoin(left: ToolbarKey?,right: ToolbarKey?): Boolean =
         if(previouslyVisible && !keyboardVisible) {expanded=false;keyScroll.scrollTo(keyScroll.maxValue)}
         previouslyVisible=keyboardVisible
     }
-    LaunchedEffect(expanded,toolbar) {if(!expanded) keyScroll.scrollTo(keyScroll.maxValue)}
     val swipeFn=ToolbarKey.FUNCTION_KEYS !in toolbar
+    val revealMotion=MaterialTheme.motionScheme.fastSpatialSpec<Float>()
+    LaunchedEffect(expanded,toolbar) {
+        if(swipeFn) {
+            if(expanded) keyScroll.animateScrollTo(0,revealMotion)
+            else keyScroll.scrollTo(keyScroll.maxValue)
+        }
+    }
     val fnBeforeQuick=swipeFn && toolbar.firstOrNull()==ToolbarKey.QUICK_ACTIONS
     val revealedFn by remember(keyScroll) {derivedStateOf {keyScroll.value<keyScroll.maxValue}}
     val keys: @Composable RowScope.()->Unit={

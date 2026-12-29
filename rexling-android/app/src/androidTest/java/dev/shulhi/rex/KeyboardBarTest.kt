@@ -352,6 +352,19 @@ class KeyboardBarTest {
         assertEquals(appSurface,toolbarColor())
     }
 
+    @Test fun enablingExtraKeysRevealsTheSelectedFnShortcut() {
+        val extraKeys=mutableStateOf(false)
+        ui.setContent {
+            KeyboardBar(true,true,ControlKeyState.OFF,false,false,true,{},{},{},{},{},{},
+                onQuickActions={},onKeyboard=null,extraKeys=extraKeys)
+        }
+        ui.onNodeWithContentDescription("Show extra keys").assertIsNotDisplayed()
+        ui.runOnIdle {extraKeys.value=true}
+        ui.onNodeWithContentDescription("Hide extra keys").assertIsDisplayed().assertIsSelected().performTouchInput {click()}
+        ui.onNodeWithContentDescription("Function key F1").assertDoesNotExist()
+        ui.onNodeWithContentDescription("Show extra keys").assertIsNotDisplayed()
+    }
+
     @Test fun quickPanelKeepsKeyboardColorAfterImeHides() {
         assumeTrue(Build.VERSION.SDK_INT>=Build.VERSION_CODES.S)
         val context=InstrumentationRegistry.getInstrumentation().targetContext
