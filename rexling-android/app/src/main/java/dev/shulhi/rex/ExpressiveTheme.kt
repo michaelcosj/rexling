@@ -43,33 +43,24 @@ internal object ExpressiveType {
 
 internal val LocalMonochromeIcons = compositionLocalOf { false }
 internal val LocalExpressiveMonochrome = compositionLocalOf { false }
-internal val LocalMaterial3Expressive = compositionLocalOf { false }
+
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable internal fun RexMaterialTheme(dark: Boolean, theme: AppTheme, content: @Composable () -> Unit) {
     // Keep the open settings page and workspace alive when the user switches themes.
-    val currentContent by rememberUpdatedState(content)
-    val themedContent = remember { movableContentOf { currentContent() } }
-    val expressive = LocalMaterial3Expressive.current
     val monochrome = LocalExpressiveMonochrome.current
-    val colors = remember(dark, theme, expressive, monochrome) {
-        if (expressive && (monochrome || theme in ThemeCatalog.defaults)) {
+    val colors = remember(dark, theme, monochrome) {
+        if ((monochrome || theme in ThemeCatalog.defaults)) {
             if (dark) expressiveDark else expressiveLight
         } else rexColorScheme(dark, theme.ui)
     }
-    if (expressive) {
-        MaterialExpressiveTheme(colorScheme = colors, typography = ExpressiveType.typography, shapes = expressiveShapes, content = themedContent)
-    } else {
-        MaterialTheme(colorScheme = colors, typography = SettingsType.material, content = themedContent)
-    }
+    MaterialExpressiveTheme(colorScheme = colors, typography = ExpressiveType.typography, shapes = expressiveShapes, content = content)
 }
 
 @Composable internal fun RexAlertDialog(onDismissRequest: () -> Unit, title: @Composable () -> Unit,
     text: @Composable () -> Unit, confirmButton: @Composable () -> Unit, dismissButton: (@Composable () -> Unit)? = null) {
-    if (LocalMaterial3Expressive.current) {
-        androidx.compose.material3.AlertDialog(onDismissRequest, confirmButton, dismissButton=dismissButton,
-            shape=MaterialTheme.shapes.extraLarge, containerColor=MaterialTheme.colorScheme.surfaceContainerHigh,
-            title={ androidx.compose.material3.ProvideTextStyle(ExpressiveType.settings, title) },
-            text={ androidx.compose.material3.ProvideTextStyle(ExpressiveType.row, text) })
-    } else androidx.compose.material3.AlertDialog(onDismissRequest, confirmButton, title=title, text=text, dismissButton=dismissButton)
+    androidx.compose.material3.AlertDialog(onDismissRequest, confirmButton, dismissButton=dismissButton,
+        shape=MaterialTheme.shapes.extraLarge, containerColor=MaterialTheme.colorScheme.surfaceContainerHigh,
+        title={ androidx.compose.material3.ProvideTextStyle(ExpressiveType.settings, title) },
+        text={ androidx.compose.material3.ProvideTextStyle(ExpressiveType.row, text) })
 }

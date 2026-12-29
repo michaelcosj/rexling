@@ -45,15 +45,13 @@ import kotlin.math.roundToInt
 
 private enum class AppearancePage(val title: String) {
     OVERVIEW("Appearance"), LIGHT_THEME("Light theme"), DARK_THEME("Dark theme"),
-    GLASS("Overlay glass"), FONT("Terminal font"),
+    FONT("Terminal font"),
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable internal fun AppearanceSheet(appearance: Appearance,themes: List<AppTheme>,light: AppTheme,dark: AppTheme,
     onAppearance: (Appearance)->Unit,onTheme: (String)->Unit,hazeState: HazeState?=null,
     glassEffects: Boolean=true,onGlassEffects: (Boolean)->Unit={},
-    overlayGlassLevels: OverlayGlassLevels=OverlayGlassLevels(),
-    onOverlayGlassLevel: (OverlayGlassTheme,Int)->Unit={_,_->},
     fontSizes: Map<TabWidthClass,Float> = emptyMap(),onFontSize: (TabWidthClass,Float)->Unit={_,_->},
     typography: TerminalTypography=TerminalTypography(),onTypography: (TerminalTypography)->Unit={},
     terminalFonts: List<File> = emptyList(),onImportFont: ((Uri,(String?)->Unit)->Unit)?=null,
@@ -62,8 +60,7 @@ private enum class AppearancePage(val title: String) {
     monochrome: Boolean=false,onMonochrome: (Boolean)->Unit={},
     monochromeIcons: Boolean=false,onMonochromeIcons: (Boolean)->Unit={},
     onClose: ()->Unit) {
-    val expressive = LocalMaterial3Expressive.current
-    var page by rememberSaveable(expressive) {mutableStateOf(AppearancePage.OVERVIEW)}
+    var page by rememberSaveable(true) {mutableStateOf(AppearancePage.OVERVIEW)}
     var sizeProfile by rememberSaveable(currentWidth) {mutableStateOf(currentWidth)}
     val overviewScroll=rememberScrollState()
     SettingsDrawer(page.title,"Close appearance",onClose,hazeState,
@@ -90,12 +87,10 @@ private enum class AppearancePage(val title: String) {
                     AppearanceThemeRow(AppearancePage.LIGHT_THEME.title,light) {page=AppearancePage.LIGHT_THEME}
                     SettingsDivider()
                     AppearanceThemeRow(AppearancePage.DARK_THEME.title,dark) {page=AppearancePage.DARK_THEME}
-                    if(LocalMaterial3Expressive.current) {
-                        SettingsDivider()
-                        AppearanceSwitch("Monochrome","Use neutral colors for app controls in light and dark mode.",monochrome,onMonochrome)
-                        SettingsDivider()
-                        AppearanceSwitch("Monochrome icons","Use grayscale for program icons.",monochromeIcons,onMonochromeIcons)
-                    }
+                    SettingsDivider()
+                    AppearanceSwitch("Monochrome","Use neutral colors for app controls in light and dark mode.",monochrome,onMonochrome)
+                    SettingsDivider()
+                    AppearanceSwitch("Monochrome icons","Use grayscale for program icons.",monochromeIcons,onMonochromeIcons)
                 }
                 if(fontSizes.isNotEmpty()) {
                     val fontSize=fontSizes.getValue(sizeProfile)
@@ -112,24 +107,18 @@ private enum class AppearancePage(val title: String) {
                         }
                     }
                 }
-                SettingsSection(if (expressive) "Effects" else "Glass") {
+                SettingsSection("Effects") {
                     Row(Modifier.fillMaxWidth().toggleable(glassEffects,role=Role.Switch,onValueChange=onGlassEffects)
                         .padding(horizontal=16.dp,vertical=12.dp),verticalAlignment=Alignment.CenterVertically,
                         horizontalArrangement=Arrangement.spacedBy(12.dp)) {
                         Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)) {
-                            Text(if (expressive) "Backdrop blur" else "Glass effects",style=PreferenceType.row)
-                            Text(if (expressive) "Blur terminal content behind the dock and notices." else "Use refractive glass on drawers and floating controls.",style=PreferenceType.detail,
+                            Text("Backdrop blur",style=PreferenceType.row)
+                            Text("Blur terminal content behind the dock and notices.",style=PreferenceType.detail,
                                 color=MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         Switch(checked=glassEffects,onCheckedChange=null)
                     }
-                    if(glassEffects && !expressive) {
-                        SettingsDivider()
-                        val summary=if(overlayGlassLevels.light==overlayGlassLevels.dark)
-                            "${overlayGlassLevels.light}% in both modes"
-                        else "${overlayGlassLevels.light}% in light · ${overlayGlassLevels.dark}% in dark"
-                        SettingsRow("Overlay glass",summary,SettingsGlyph.APPEARANCE,{page=AppearancePage.GLASS})
-                    }
+
                 }
             }
             AppearancePage.LIGHT_THEME,AppearancePage.DARK_THEME -> {
@@ -141,10 +130,7 @@ private enum class AppearancePage(val title: String) {
             AppearancePage.FONT -> TerminalFontPicker(typography,terminalFonts,onImportFont,bodySize,
                 onSelect={font->onTypography(font);page=AppearancePage.OVERVIEW},
                 onImported={page=AppearancePage.OVERVIEW})
-            AppearancePage.GLASS -> Column(Modifier.fillMaxWidth().then(bodySize).settingsVerticalScroll()
-                .padding(horizontal=16.dp).padding(top=8.dp,bottom=16.dp)) {
-                OverlayGlassSettings(light,dark,overlayGlassLevels,onOverlayGlassLevel)
-            }
+
         }
     }
 }
@@ -170,7 +156,7 @@ private enum class AppearancePage(val title: String) {
             }
             Slider(value=fontSize,onValueChange={onFontSize((it/TerminalFontSizeStep).roundToInt()*TerminalFontSizeStep)},
                 valueRange=TerminalFontSizes,steps=((TerminalFontSizes.endInclusive-TerminalFontSizes.start)/TerminalFontSizeStep).toInt()-1,
-                modifier=Modifier.then(if(LocalMaterial3Expressive.current) Modifier.height(60.dp) else Modifier).semantics {contentDescription="Font size"})
+                modifier=Modifier.then(Modifier.height(60.dp)).semantics {contentDescription="Font size"})
         }
         HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant.copy(alpha=.5f))
         Row(Modifier.fillMaxWidth().testTag("App zoom settings").padding(horizontal=16.dp,vertical=4.dp),
@@ -331,72 +317,6 @@ private enum class AppearancePage(val title: String) {
                         color=if(active) colors.onPrimaryContainer else colors.onSurface)
                     if(active) ChromeSymbol(ChromeIcon.CHECK,Modifier.size(18.dp),colors.onPrimaryContainer)
                 }
-            }
-        }
-    }
-}
-
-@Composable private fun OverlayGlassSettings(
-    light: AppTheme,dark: AppTheme,levels: OverlayGlassLevels,onLevel: (OverlayGlassTheme,Int)->Unit,
-) {
-    var editing by rememberSaveable {mutableStateOf<OverlayGlassTheme?>(null)}
-    val appDark=LocalTerminalPalette.current.dark
-    val target=editing ?: if(appDark) OverlayGlassTheme.DARK else OverlayGlassTheme.LIGHT
-    val previewDark=when(target) {
-        OverlayGlassTheme.LIGHT -> false
-        OverlayGlassTheme.DARK -> true
-        OverlayGlassTheme.BOTH -> appDark
-    }
-    var draft by remember(target) {mutableStateOf<Int?>(null)}
-    val previewLevel=draft ?: levels.forAppearance(previewDark)
-    Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(16.dp)) {
-        SettingsSection("Apply to") {
-            Box(Modifier.fillMaxWidth().padding(horizontal=16.dp,vertical=8.dp)) {
-                PreferenceSegments(OverlayGlassTheme.entries,target,{it.label}) {editing=it}
-            }
-        }
-        Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
-            Text(if(previewDark) "Dark preview" else "Light preview",Modifier.padding(start=4.dp),
-                style=PreferenceType.section,color=MaterialTheme.colorScheme.primary)
-            RexThemeTransition(previewDark,if(previewDark) dark else light,LocalGlassEffects.current,previewLevel,
-                modifier=Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))) {displayedDark->
-                NoticeGlassPreview(if(displayedDark) "Dark" else "Light")
-            }
-        }
-        SettingsSection("Frost level") {
-            Column(Modifier.fillMaxWidth().padding(horizontal=16.dp,vertical=8.dp),
-                verticalArrangement=Arrangement.spacedBy(4.dp)) {
-                Slider(value=previewLevel.toFloat(),onValueChange={draft=it.roundToInt()},
-                    onValueChangeFinished={
-                        draft?.let {onLevel(target,it)}
-                        draft=null
-                    },valueRange=0f..100f,modifier=Modifier.fillMaxWidth().semantics {
-                        contentDescription="Glass frost level"
-                    })
-                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
-                    Text("Clear",style=PreferenceType.detail)
-                    Text("$previewLevel%",style=PreferenceType.detail,color=MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text("Frosted",style=PreferenceType.detail)
-                }
-                if(target==OverlayGlassTheme.BOTH && levels.light!=levels.dark && draft==null) {
-                    Text("Light ${levels.light}% · Dark ${levels.dark}%",style=PreferenceType.detail,
-                        color=MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
-        }
-    }
-}
-
-@Composable private fun NoticeGlassPreview(mode: String) {
-    val haze=remember {HazeState()}
-    TerminalSettingsPreview(LocalTerminalPalette.current,12f,
-        modifier=Modifier.clearAndSetSemantics {contentDescription="$mode overlay glass preview with a connection notice and pane switch caption"},
-        haze=haze) {
-        CompositionLocalProvider(LocalLaunchLoadingPosition provides null,LocalLaunchCursorVisible provides false) {
-            Column(Modifier.fillMaxWidth().padding(12.dp),horizontalAlignment=Alignment.CenterHorizontally,
-                verticalArrangement=Arrangement.spacedBy(12.dp)) {
-                ConnectionNotice(ConnectionFeedback(ConnectionNoticeKind.RECONNECTING),onRetry={},hazeState=haze)
-                PaneSwitchCaption(haze,ProgramIdentity(ProgramKind.GIT,"Git"),"Review changes","~/Dev/rexling")
             }
         }
     }

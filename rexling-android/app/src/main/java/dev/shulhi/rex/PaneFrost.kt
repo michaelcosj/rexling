@@ -61,10 +61,6 @@ internal val LocalThemeTransition=compositionLocalOf {false}
 internal val LocalWorkspaceLiquidBackdrop=compositionLocalOf<Backdrop?> {null}
 internal val LocalOverlayGlassLevel=compositionLocalOf {0}
 
-internal enum class OverlayGlassTheme(val label: String) {
-    LIGHT("Light mode"), DARK("Dark mode"), BOTH("Both"),
-}
-
 internal data class OverlayGlassLevels(
     val light: Int=100,
     val dark: Int=0,

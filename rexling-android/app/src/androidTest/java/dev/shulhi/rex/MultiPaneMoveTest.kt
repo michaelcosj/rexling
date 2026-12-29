@@ -55,16 +55,14 @@ class MultiPaneMoveTest {
         val toolbar=mutableStateOf(0.dp)
         try {
             ui.setContent {
-                androidx.compose.runtime.CompositionLocalProvider(LocalMaterial3Expressive provides true) {
-                    statusHeight=WindowInsets.statusBars.getTop(LocalDensity.current)
-                    Box(Modifier.width(380.dp).height(300.dp).testTag("Workspace")) {
-                        MultiPaneLayout(client,"session","tab",listOf(PanePlacement("base",0f,0f,1f,1f)),
-                            "base","base",false,emptyMap(),emptySet(),11f,onFocus={_,_->},onView={},
-                            onImage={_,_->false},onPaste={false},imeEnterSubmits=false,keyboardChrome={0},
-                            extendsUnderNavigation=false,hazeState=remember {HazeState()},captureBackdrop=false,
-                            floatingControlsHeight=toolbar.value,
-                            floatingPanes=listOf(PanePlacement("float",.25f,0f,.5f,1f,layer=1,floating=true)))
-                    }
+                statusHeight=WindowInsets.statusBars.getTop(LocalDensity.current)
+                Box(Modifier.width(380.dp).height(300.dp).testTag("Workspace")) {
+                    MultiPaneLayout(client,"session","tab",listOf(PanePlacement("base",0f,0f,1f,1f)),
+                        "base","base",false,emptyMap(),emptySet(),11f,onFocus={_,_->},onView={},
+                        onImage={_,_->false},onPaste={false},imeEnterSubmits=false,keyboardChrome={0},
+                        extendsUnderNavigation=false,hazeState=remember {HazeState()},captureBackdrop=false,
+                        floatingControlsHeight=toolbar.value,
+                        floatingPanes=listOf(PanePlacement("float",.25f,0f,.5f,1f,layer=1,floating=true)))
                 }
             }
             for(height in listOf(60.dp,96.dp,44.dp,0.dp)) {
@@ -88,14 +86,12 @@ class MultiPaneMoveTest {
         val panes=listOf(PanePlacement("left",0f,0f,.5f,1f),PanePlacement("right",.5f,0f,.5f,1f))
         try {
             ui.setContent {
-                androidx.compose.runtime.CompositionLocalProvider(LocalMaterial3Expressive provides true) {
-                    MaterialTheme(colorScheme=expressiveLight) {
-                        Box(Modifier.width(380.dp).height(300.dp).testTag("Split")) {
-                            MultiPaneLayout(client,"session","tab",panes,focused.value,focused.value,false,
-                                emptyMap(),emptySet(),11f,onFocus={_,_->},onView={},onImage={_,_->false},onPaste={false},
-                                imeEnterSubmits=false,keyboardChrome={0},extendsUnderNavigation=false,
-                                hazeState=remember {HazeState()},captureBackdrop=false,wideTypingInset=44.dp)
-                        }
+                MaterialTheme(colorScheme=expressiveLight) {
+                    Box(Modifier.width(380.dp).height(300.dp).testTag("Split")) {
+                        MultiPaneLayout(client,"session","tab",panes,focused.value,focused.value,false,
+                            emptyMap(),emptySet(),11f,onFocus={_,_->},onView={},onImage={_,_->false},onPaste={false},
+                            imeEnterSubmits=false,keyboardChrome={0},extendsUnderNavigation=false,
+                            hazeState=remember {HazeState()},captureBackdrop=false,wideTypingInset=44.dp)
                     }
                 }
             }
@@ -202,7 +198,7 @@ class MultiPaneMoveTest {
                 val (serverPanes,serverSplits)=if(singlePane.value) listOf(placements.first()) to emptyList()
                     else movedSplit(placements,splits,splits.first(),acknowledgedRatio.floatValue)
                 val sidebar: @androidx.compose.runtime.Composable ()->Unit={
-                    TerminalTabRail(emptyList(),"",true,{}, {emptyList()},{0},rail,TabRailStyle.ICONS) {}
+                    Box(Modifier.width(52.dp).fillMaxHeight().testTag("Tabs"))
                 }
                 Row(Modifier.width(380.dp).height(360.dp)) {
                     if(rail==TabBarPosition.LEFT) sidebar()
@@ -361,11 +357,9 @@ class MultiPaneMoveTest {
                         onFloatingBounds={_,next->adjustments+=next;savedBounds.value=next;true},
                         onSplit={id,split->actions+="split:$id:$split"},
                     )
-                    FloatingPaneDock(
-                        listOf(pane),pane.id.takeIf {it==selected},emptyMap(),emptyMap(),enabled=true,
-                        onOpen={minimized.value=false;focused.value=it},onMinimize={minimize()},
-                        modifier=Modifier.align(Alignment.BottomEnd),
-                    )
+                    ExpressiveFloatingPaneButton(listOf(pane),pane.id.takeIf {it==selected},emptyMap(),emptyMap(),
+                        emptyMap(),emptyMap(),true,{if(it==selected) minimize() else {minimized.value=false;focused.value=it}},
+                        {},Modifier.align(Alignment.BottomEnd))
                 }
             }}
             ui.onNodeWithTag("Floating terminal pane").assertDoesNotExist()
@@ -424,16 +418,14 @@ class MultiPaneMoveTest {
         ui.runOnUiThread {client=RexConnection(app,scope,"")}
         try {
             ui.setContent {
-                androidx.compose.runtime.CompositionLocalProvider(LocalMaterial3Expressive provides true) {
-                    val visible=remember {mutableStateOf(false)}
-                    Box(Modifier.width(380.dp).height(320.dp)) {
-                        MultiPaneLayout(client,"session","tab",listOf(PanePlacement("a",0f,0f,.5f,1f),
-                            PanePlacement("b",.5f,0f,.5f,1f)),"a","a",true,emptyMap(),emptySet(),11f,
-                            onFocus={_,_->},onView={},onImage={_,_->false},onPaste={false},imeEnterSubmits=false,
-                            keyboardChrome={0},extendsUnderNavigation=false,hazeState=remember {HazeState()},
-                            captureBackdrop=false,onPaneToolbarVisible={visible.value=it})
-                        ExpressiveTopActions(false,!visible.value,{},{},Modifier.align(Alignment.TopEnd))
-                    }
+                val visible=remember {mutableStateOf(false)}
+                Box(Modifier.width(380.dp).height(320.dp)) {
+                    MultiPaneLayout(client,"session","tab",listOf(PanePlacement("a",0f,0f,.5f,1f),
+                        PanePlacement("b",.5f,0f,.5f,1f)),"a","a",true,emptyMap(),emptySet(),11f,
+                        onFocus={_,_->},onView={},onImage={_,_->false},onPaste={false},imeEnterSubmits=false,
+                        keyboardChrome={0},extendsUnderNavigation=false,hazeState=remember {HazeState()},
+                        captureBackdrop=false,onPaneToolbarVisible={visible.value=it})
+                    ExpressiveTopActions(false,!visible.value,{},{},Modifier.align(Alignment.TopEnd))
                 }
             }
             val menu=ui.onNodeWithContentDescription("Terminal menu")

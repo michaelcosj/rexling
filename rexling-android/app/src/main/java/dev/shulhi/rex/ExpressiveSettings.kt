@@ -40,7 +40,7 @@ internal fun settingsGroupShape(index: Int,lastIndex: Int): RoundedCornerShape {
                     val rowCount = (buttons.size + columns - 1) / columns
                     val perRow = if (rowCount == 0) 1 else (buttons.size + rowCount - 1) / rowCount
                     Column(verticalArrangement=Arrangement.spacedBy(6.dp)) {
-                        buttons.chunked(perRow).forEach { TerminalActionButtons(it,onDismiss,expressive=true) }
+                        buttons.chunked(perRow).forEach { TerminalActionButtons(it,onDismiss) }
                     }
                 }
                 if(showResume) ProgramResumeRow(resume)

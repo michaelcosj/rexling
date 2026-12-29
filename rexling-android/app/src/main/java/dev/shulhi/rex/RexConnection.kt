@@ -10,6 +10,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -18,6 +19,7 @@ import androidx.core.content.edit
 
 private val focusDependentCommands=setOf("input","paste","click","wheel","scroll","scroll_prompt","resize","take")
 
+internal const val ALLOW_SESSION_SWITCHING="allow_session_switching"
 internal const val FOLLOW_REX_FOCUS="follow_rex_focus"
 
 internal class RexConnection(private val application: Application, private val scope: CoroutineScope, val savedEndpoint: String, private val preferences: SharedPreferences = application.getSharedPreferences("rex",0)) {
@@ -192,8 +194,9 @@ internal class RexConnection(private val application: Application, private val s
         private set
     var hasScreen by mutableStateOf(false)
         private set
-    var controlModifier by mutableStateOf(false)
+    var controlState by mutableStateOf(ControlKeyState.OFF)
         private set
+    val controlModifier: Boolean get()=controlState.active
     var altModifier by mutableStateOf(false)
         private set
     private var shiftState by mutableStateOf(ShiftKeyState())
@@ -238,7 +241,7 @@ internal class RexConnection(private val application: Application, private val s
     internal fun neovimShortcut(item: NeovimShortcut,target: String): Boolean {
         val current=state.value
         val input=NeovimShortcuts.input(current,item,target,keyTarget(),visible && foreground,navigationRequest.pending) ?: return false
-        resetModifiers()
+        resetTransientModifiers()
         if(!command("input","text" to input,"session" to current.selectedSession,"block" to current.selectedBlock,
                 "navigationId" to current.navigationId,"connectionEpoch" to current.connectionEpoch)) return false
         keyboardRequest=""
@@ -267,10 +270,11 @@ internal class RexConnection(private val application: Application, private val s
     private var resizeJob: Job? = null
     private var lastSize = 0 to 0
     private var backgroundConnectionUntil=0L
-    @Volatile private var foreground = true
+    private val foregroundState = MutableStateFlow(true)
+    private val foreground get() = foregroundState.value
     @Volatile private var closed = false
     @Volatile var visible = true
-        set(value) {if(field!=value){field=value;if(!value) {pendingTabOrder=null;pendingPaneOrder=null;cancelDisplay();resetModifiers();cancelKeyRepeats();resizeJob?.cancel()} else {activation.navigate();queueDisplay(state.value)};command("visibility","visible" to value);if(value) sendMirror()}}
+        set(value) {if(field!=value){field=value;if(!value) {pendingTabOrder=null;pendingPaneOrder=null;cancelDisplay();resetTransientModifiers();cancelKeyRepeats();resizeJob?.cancel()} else {activation.navigate();queueDisplay(state.value)};command("visibility","visible" to value);if(value) sendMirror()}}
     private var pollJob: Job? = null
 
     init {
@@ -283,7 +287,7 @@ internal class RexConnection(private val application: Application, private val s
                 val decoder=TerminalUpdates()
                 val packets = TerminalUpdateBuffer()
                 while (!closed) {
-                    if (!foreground) { delay(500); continue }
+                    if (!foreground) foregroundState.first { it }
                     val update=NativeBridge.awaitUpdate(handle,decoder.revision,250)
                     if(update<0) break
                     if(update>decoder.revision) {
@@ -323,7 +327,7 @@ internal class RexConnection(private val application: Application, private val s
                                 val old=state.value
                                 if(old.selectedSession!=next.selectedSession) presentation.flush()
                                 if(old.connectionEpoch!=next.connectionEpoch) {
-                                    activation.resume();cancelKeyRepeats();resetModifiers()
+                                    activation.resume();cancelKeyRepeats();resetTransientModifiers()
                                     navigationRequest=NavigationRequest();restoreWorkspace=true
                                 }
                                 val endedSession=next.staleSession.takeIf {it.isNotBlank() && it!=old.staleSession}
@@ -352,7 +356,7 @@ internal class RexConnection(private val application: Application, private val s
                                     workspace.selectSession(next.selectedSession)
                                 }
                                 if(old.controlled!=next.controlled || old.selectedBlock!=next.selectedBlock || old.phase!=next.phase) cancelKeyRepeats()
-                                if(!next.controlled || old.selectedBlock!=next.selectedBlock) resetModifiers()
+                                if(!next.controlled || old.selectedBlock!=next.selectedBlock) resetTransientModifiers()
                                 publishActivityState(next)
                                 if(old.phase=="paused" && next.connected) sendMirror()
                                 queueDisplay(next)
@@ -445,12 +449,16 @@ internal class RexConnection(private val application: Application, private val s
         command("mirror","session" to session,"window" to request.window,"panes" to org.json.JSONArray(request.panes.map {
             JSONObject().put("block",it.block).put("columns",it.columns).put("rows",it.rows)}))
     }
-    private fun resetModifiers() {controlModifier=false;altModifier=false;shiftState=ShiftKeyState()}
+    private fun resetTransientModifiers() {
+        controlState=controlState.consume()
+        altModifier=false
+        shiftState=ShiftKeyState()
+    }
     fun connect(server: String) {
         restoreWorkspace=true
         pendingTabOrder=null;pendingPaneOrder=null
         cancelDisplay();cancelKeyRepeats();resizeJob?.cancel();activation.navigate()
-        resetModifiers()
+        controlState=ControlKeyState.OFF;resetTransientModifiers()
         val value = server.trim()
         navigationRequest = NavigationRequest()
         keyboardRequest=""
@@ -459,7 +467,7 @@ internal class RexConnection(private val application: Application, private val s
         preferences.edit { putString("endpoint", value) }
         command("connect", "server" to value)
     }
-    fun disconnect() { pendingTabOrder=null;pendingPaneOrder=null;cancelDisplay();cancelKeyRepeats();resetModifiers(); navigationRequest = NavigationRequest(); command("disconnect") }
+    fun disconnect() { pendingTabOrder=null;pendingPaneOrder=null;cancelDisplay();cancelKeyRepeats();controlState=ControlKeyState.OFF;resetTransientModifiers(); navigationRequest = NavigationRequest(); command("disconnect") }
     fun preview() = command("preview")
     fun selectSession(id: String) = selectSession(id,createTab=false)
     private fun selectSession(id: String,createTab: Boolean) {
@@ -477,7 +485,7 @@ internal class RexConnection(private val application: Application, private val s
         }
         cancelDisplay();cancelKeyRepeats();resizeJob?.cancel();activation.navigate()
         navigationRequest = NavigationRequest(session = id, id = ++navigationSerial)
-        controlModifier = false; altModifier = false;shiftState=ShiftKeyState();keyboardRequest=""
+        resetTransientModifiers();keyboardRequest=""
         command("session", "id" to id, "navigationId" to navigationRequest.id,"createTab" to createTab)
     }
     fun selectBlock(id: String) = selectBlock(id,null)
@@ -488,7 +496,7 @@ internal class RexConnection(private val application: Application, private val s
         if (current.windows.none { window -> window.blocks.any { it.id == id } }) return
         cancelDisplay();cancelKeyRepeats();resizeJob?.cancel();activation.navigate()
         navigationRequest = NavigationRequest(block = id, id = ++navigationSerial)
-        controlModifier = false; altModifier = false;shiftState=ShiftKeyState()
+        resetTransientModifiers()
         keyboardRequest=if(showKeyboard) id else ""
         restoreWorkspace=false
         workspace.remember(current.selectedSession,current.windows,id)
@@ -503,7 +511,7 @@ internal class RexConnection(private val application: Application, private val s
         if(current.selectedSession.isNotBlank() && current.selectedSession!=session) {
             lastSessionId=current.selectedSession;preferences.edit {putString("last_session:${current.endpoint}",lastSessionId)}
         }
-        cancelDisplay();cancelKeyRepeats();resizeJob?.cancel();activation.navigate();resetModifiers();keyboardRequest=""
+        cancelDisplay();cancelKeyRepeats();resizeJob?.cancel();activation.navigate();resetTransientModifiers();keyboardRequest=""
         restoreWorkspace=false;workspace.request(session,block)
         navigationRequest=NavigationRequest(session=session,block=block,id=++navigationSerial)
         command("session","id" to session,"block" to block,"navigationId" to navigationRequest.id,"restoreMinimized" to true)
@@ -607,14 +615,14 @@ internal class RexConnection(private val application: Application, private val s
     fun closePane(session: String,id: String) {
         val current=state.value
         if(current.connected && !current.creating && !navigationRequest.pending && session==current.selectedSession) {
-            if(id==current.selectedBlock) {activation.navigate();resizeJob?.cancel();cancelKeyRepeats();controlModifier=false;altModifier=false;shiftState=ShiftKeyState();keyboardRequest=""}
+            if(id==current.selectedBlock) {activation.navigate();resizeJob?.cancel();cancelKeyRepeats();resetTransientModifiers();keyboardRequest=""}
             command("close_pane","session" to session,"id" to id)
         }
     }
     fun closeTab(session: String,id: String,blocks: List<String>) {
         val current=state.value
         if(current.connected && !current.creating && !navigationRequest.pending && session==current.selectedSession) {
-            if(current.selectedBlock in blocks) {activation.navigate();resizeJob?.cancel();cancelKeyRepeats();controlModifier=false;altModifier=false;shiftState=ShiftKeyState();keyboardRequest=""}
+            if(current.selectedBlock in blocks) {activation.navigate();resizeJob?.cancel();cancelKeyRepeats();resetTransientModifiers();keyboardRequest=""}
             command("close_tab","session" to session,"id" to id,"blocks" to org.json.JSONArray(blocks))
         }
     }
@@ -629,7 +637,7 @@ internal class RexConnection(private val application: Application, private val s
         if(!visible || !foreground || !current.connected || current.creating || navigationRequest.pending ||
             current.undoClose?.serial!=serial) return
         activation.navigate();resizeJob?.cancel();cancelKeyRepeats()
-        controlModifier=false;altModifier=false;shiftState=ShiftKeyState();keyboardRequest=""
+        resetTransientModifiers();keyboardRequest=""
         command("undo_close","serial" to serial,"session" to current.selectedSession,
             "connectionEpoch" to current.connectionEpoch,"navigationId" to current.navigationId)
     }
@@ -662,7 +670,7 @@ internal class RexConnection(private val application: Application, private val s
     }
     fun keyboardShown() {keyboardRequest=""}
     /** Rex focus moved by another client doesn't switch panes while the user types. */
-    fun setFollowRexFocus(enabled: Boolean) {command("follow_rex_focus","enabled" to enabled)}
+    fun setFollowRexFocus(enabled: Boolean) {command("follow_rex_focus","enabled" to enabled,"sessionSwitching" to preferences.getBoolean(ALLOW_SESSION_SWITCHING,false))}
     fun typing(typing: Boolean) {command("typing","typing" to typing)}
     fun click(col: Int,row: Int,cw: Int,ch: Int) {
         flushImeComposition()
@@ -693,25 +701,25 @@ internal class RexConnection(private val application: Application, private val s
             "navigationId" to current.navigationId,"connectionEpoch" to current.connectionEpoch,
             "lines" to lines,"shift" to shift,"col" to col,"row" to row,"cw" to cw,"ch" to ch)
     }
-    fun releaseControl() { activation.release();resizeJob?.cancel();cancelKeyRepeats();controlModifier = false; altModifier = false;shiftState=ShiftKeyState();keyboardRequest=""; if(state.value.selectedBlock.isNotBlank()) command("release") }
-    fun pause(keepAliveMinutes: Int=0) {
+    fun releaseControl() { activation.release();resizeJob?.cancel();cancelKeyRepeats();resetTransientModifiers();keyboardRequest=""; if(state.value.selectedBlock.isNotBlank()) command("release") }
+    fun pause(keepAliveMinutes: Int=0,alertHost: String="") {
         presentation.flush()
         pendingTabOrder=null;pendingPaneOrder=null
         cancelDisplay();cancelKeyRepeats()
         navigationRequest = NavigationRequest()
         if(foreground || keepAliveMinutes==0) backgroundConnectionUntil=android.os.SystemClock.elapsedRealtime()+keepAliveMinutes*60_000L
-        foreground = false; resizeJob?.cancel(); controlModifier = false; altModifier = false;shiftState=ShiftKeyState();keyboardRequest=""
+        foregroundState.value = false; resizeJob?.cancel(); resetTransientModifiers();keyboardRequest=""
         setState(state.value.copy(controlled = false, phase = if (state.value.connected) "paused" else state.value.phase))
-        command("pause","keepAliveSeconds" to (keepAliveMinutes*60))
+        command("pause","keepAliveSeconds" to (keepAliveMinutes*60),"alertHost" to alertHost)
     }
     fun resume() {
         policyInput=null
         val backgroundExpired=!foreground && android.os.SystemClock.elapsedRealtime()>=backgroundConnectionUntil
         if(!foreground) {activation.resume();restoreWorkspace=true}
-        foreground=true
+        foregroundState.value=true
         command("resume","backgroundExpired" to backgroundExpired)
     }
-    fun toggleControl() { controlModifier = !controlModifier }
+    fun changeControl(state: ControlKeyState) {controlState=state}
     fun toggleAlt() { altModifier = !altModifier }
     fun toggleShift() {shiftState=ShiftKeyState(latched=!shiftState.active)}
     fun pressShift() {shiftState=shiftState.press()}
@@ -719,24 +727,28 @@ internal class RexConnection(private val application: Application, private val s
     fun controlShortcut(keys: String,target: String=keyTarget()) {
         if(target!=keyTarget() || !visible || !state.value.controlled || state.value.creating || navigationRequest.pending) return
         val input=runCatching {ControlShortcutConfig.decode(keys)}.getOrNull() ?: return
-        resetModifiers();type(input)
+        resetTransientModifiers()
+        sendInput(input, encoded=true)
     }
     private fun flushImeComposition() {
         val view=boundView?.get() ?: return
-        val control=controlModifier;val alt=altModifier;val shift=shiftState
-        resetModifiers()
-        try {view.flushComposingText()} finally {controlModifier=control;altModifier=alt;shiftState=shift}
+        val control=controlState;val alt=altModifier;val shift=shiftState
+        controlState=ControlKeyState.OFF;resetTransientModifiers()
+        try {view.flushComposingText()} finally {controlState=control;altModifier=alt;shiftState=shift}
     }
     fun type(text: String) = sendInput(text)
 
-    private fun sendInput(text: String, submit: Boolean = false, preserveViewport: Boolean = false) {
+    private fun sendInput(
+        text: String, submit: Boolean = false, preserveViewport: Boolean = false, encoded: Boolean = false,
+    ) {
         if (!visible || !state.value.controlled || state.value.creating || navigationRequest.pending || text.isEmpty()) return
         if(!preserveViewport) boundView?.get()?.keyboardPan?.followCursor()
         flushImeComposition()
         val hideKeyboard = submit && !controlModifier && !altModifier && !shiftModifier &&
             preferences.getBoolean(HIDE_KEYBOARD_AFTER_SENDING, false)
-        val input = TerminalInput.modified(text, controlModifier, altModifier, shiftModifier)
-        controlModifier = false; altModifier = false;shiftState=shiftState.consume();keyboardRequest=""
+        val input = if(encoded) text else TerminalInput.modified(text, controlModifier, altModifier, shiftModifier)
+        controlState=controlState.consume()
+        altModifier = false;shiftState=shiftState.consume();keyboardRequest=""
         val sent = command("input", "text" to input,"session" to state.value.selectedSession,"block" to state.value.selectedBlock,
             "navigationId" to state.value.navigationId,"connectionEpoch" to state.value.connectionEpoch,"preserveViewport" to preserveViewport)
         if (sent && hideKeyboard) boundView?.get()?.hideKeyboard()

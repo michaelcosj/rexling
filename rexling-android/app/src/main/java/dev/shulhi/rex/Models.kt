@@ -203,6 +203,14 @@ object TerminalInput {
     }
 }
 
+internal enum class ControlKeyState {
+    OFF, NEXT, LOCKED;
+
+    val active: Boolean get()=this!=OFF
+    fun tap()=if(active) OFF else NEXT
+    fun consume()=if(this==NEXT) OFF else this
+}
+
 /** A short tap latches one Shift; holding keeps it active until release. */
 internal data class ShiftKeyState(val latched: Boolean=false,val held: Boolean=false,val used: Boolean=false) {
     val active: Boolean get()=latched || held

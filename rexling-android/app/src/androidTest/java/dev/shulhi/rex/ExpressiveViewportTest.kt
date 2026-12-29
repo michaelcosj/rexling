@@ -24,6 +24,8 @@ class ExpressiveViewportTest {
         val app = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as Application
         val preferences = "v2-viewport-test"
         app.getSharedPreferences(preferences, 0).edit().clear()
+            .putBoolean("experimental_classic_interface", true)
+            .putBoolean("material_default_notice_pending", true)
             .putString("endpoint", "ws://127.0.0.1:1").commit()
         lateinit var model: RexModel
         lateinit var terminal: TerminalView
@@ -33,15 +35,14 @@ class ExpressiveViewportTest {
         }
         try {
             ui.setContent {
-                CompositionLocalProvider(LocalMaterial3Expressive provides true) {
-                    RexTheme(dark, model.theme(dark)) {
-                        RexApp(model, { if (it != null) terminal = it }, {})
-                    }
+                RexTheme(dark, model.theme(dark)) {
+                    RexApp(model) {terminal=it}
                 }
             }
             ui.waitUntil(10000) { model.activeClient.state.value.phase == "preview" }
             ui.waitForIdle()
             ui.runOnIdle { assertTrue(terminal.height > terminal.resources.displayMetrics.heightPixels / 2) }
+            ui.onNodeWithText("Rexling has a new look").assertDoesNotExist()
             ui.onNodeWithContentDescription("Show keyboard").assertIsDisplayed()
             ui.waitForIdle()
             captureExpressiveScreen("viewport-$dark")
@@ -60,9 +61,7 @@ class ExpressiveViewportTest {
         lateinit var terminal:TerminalView
         ui.runOnUiThread {model=RexModel(app,"expressive-pinned-keys");model.previewServer(model.activeServerId)}
         try {
-            ui.setContent {CompositionLocalProvider(LocalMaterial3Expressive provides true) {
-                RexTheme(true,model.theme(true)) {RexApp(model,{if(it!=null) terminal=it},{})}
-            }}
+            ui.setContent {RexTheme(true,model.theme(true)) {RexApp(model) {terminal=it}}}
             val sidebar=ui.onNodeWithContentDescription("Resize sidebar").assertIsDisplayed()
             ui.onNodeWithContentDescription("Search").performClick()
             ui.waitUntil(10000) {ui.onAllNodes(androidx.compose.ui.test.hasContentDescription("Quick actions")).fetchSemanticsNodes().isNotEmpty()}
@@ -100,9 +99,7 @@ class ExpressiveViewportTest {
             ui.runOnUiThread {model=RexModel(app,preferences)}
             try {
                 ui.setContent {
-                    CompositionLocalProvider(LocalMaterial3Expressive provides model.material3Expressive) {
-                        RexTheme(dark,model.theme(dark)) {RexApp(model,{},{})}
-                    }
+                    RexTheme(dark,model.theme(dark)) {RexApp(model)}
                 }
                 ui.onNodeWithText("Loading fixture").assertIsDisplayed()
                 ui.onNodeWithContentDescription("Session strip",useUnmergedTree=true).assertDoesNotExist()

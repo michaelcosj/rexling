@@ -7,8 +7,7 @@ Access your terminal sessions from your phone or tablet, with touch controls
 for everyday shell work, Neovim, Codex and Claude.
 
 Rexling’s redesigned interface follows **Material 3 Expressive**, from the floating
-terminal dock to the grouped controls in the Sessions sidebar. This layout is
-the default. To switch back, turn on **Settings → Advanced → Experimental → Use classic UI**.
+terminal dock to the grouped controls in the Sessions sidebar.
 
 ### Fold cover display
 
@@ -39,6 +38,8 @@ Rex server. Connect through your phone’s Tailscale VPN, optional built-in Tail
 or SSH.
 
 ### Install an APK
+
+**Before updating:** This version removes Classic UI and uses Material 3 Expressive for everyone. To keep Classic UI, stay on [Rexling 2026.12.24 (build 193)](https://github.com/shulhi/rexling/releases/tag/2026.12.24-build193-fe401bfb0f).
 
 Download an APK from [GitHub Releases](https://github.com/shulhi/rexling/releases),
 open it on your phone, and allow installation when Android asks. Open Rexling
@@ -76,7 +77,7 @@ Studio to work on the app.
   to reopen a floating terminal.
 - **Automatic pane takeover** — opening a pane takes control and resizes its
   terminal to fit your screen, letting terminal applications reflow their text.
-- **Optional focus following** — enable **Settings → Workspace → Follow Rex’s focus** to follow the current tab. It is off by default. When another client or program focuses a pane, Rexling can show it without taking control. It stays put while you type.
+- **Optional focus following** — enable **Settings → Workspace → Follow Rex’s focus** to follow the current tab. It is off by default. When another client or program focuses a pane, Rexling can show it without taking control. It stays put while you type. To let a command addressed to this device open another session or tab, also enable **Allow session and tab switching**.
 - **Kitty graphics** — display terminal images through libghostty, including
   PNG/RGB/RGBA images, transparency and animation. Images restore with the
   terminal snapshot when reconnecting.

@@ -49,12 +49,12 @@ internal data class AppBuildInfo(val version: String,val number: Int,val type: S
             (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("Rexling build",text))
         },onOpen={url->
             runCatching {uri.openUri(url)}.onFailure {showRexMessage(context,"No browser available")}
-        },showHeader=false,updates={ AboutUpdates() })
+        },showHeader=false)
     }
 }
 
-@Composable internal fun AboutContent(info: AppBuildInfo,onClose: ()->Unit,onCopy: (String)->Unit,onOpen: (String)->Unit,showHeader: Boolean=true,updates: @Composable () -> Unit = {}) {
-    Column(Modifier.fillMaxWidth().heightIn(max=600.dp).settingsVerticalScroll().padding(horizontal=16.dp).padding(top=8.dp,bottom=12.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
+@Composable internal fun AboutContent(info: AppBuildInfo,onClose: ()->Unit,onCopy: (String)->Unit,onOpen: (String)->Unit,showHeader: Boolean=true) {
+    Column(Modifier.fillMaxWidth().settingsVerticalScroll().padding(horizontal=16.dp).padding(top=8.dp,bottom=12.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
         if(showHeader) Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
             Text("About",Modifier.weight(1f),style=PreferenceType.title)
             ChromeButton(ChromeIcon.CLOSE,"Close about",onClick=onClose)
@@ -72,8 +72,7 @@ internal data class AppBuildInfo(val version: String,val number: Int,val type: S
             BuildInfoRow("Build","${info.number} · ${info.type}")
             BuildInfoRow("Commit",info.commit)
         }
-        updates()
-        OutlinedButton(onClick={onCopy(info.description)}) {ChromeSymbol(ChromeIcon.COPY,Modifier.size(16.dp));Spacer(Modifier.width(8.dp));Text("Copy build info")}
+        AboutUpdates(onCopy={onCopy(info.description)})
         Column {
             TextButton(onClick={onOpen(AppBuildInfo.repository)}) {Text("Source code on GitHub")}
             TextButton(onClick={onOpen("${AppBuildInfo.repository}/blob/main/LICENSE")}) {Text("Apache License 2.0")}
@@ -92,7 +91,7 @@ internal data class AppBuildInfo(val version: String,val number: Int,val type: S
 }
 
 
-@Composable private fun AboutUpdates() {
+@Composable private fun AboutUpdates(onCopy: () -> Unit) {
     val context = LocalContext.current
     val uri = LocalUriHandler.current
     val scope = rememberCoroutineScope()
@@ -130,25 +129,38 @@ internal data class AppBuildInfo(val version: String,val number: Int,val type: S
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        OutlinedButton(enabled = !busy, onClick = {
-            busy = true
-            message = "Checking GitHub…"
-            update = null
-            apk = null
-            scope.launch {
-                try {
-                    update = RexlingUpdates.check(BuildConfig.VERSION_CODE)
-                    message = update?.let { "Rexling ${it.version}, build ${it.build}, is available." }
-                        ?: "Rexling is up to date."
-                } catch (error: CancellationException) {
-                    throw error
-                } catch (error: Exception) {
-                    message = error.message ?: "Couldn’t check for updates."
-                } finally {
-                    busy = false
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            val padding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+            Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                OutlinedButton(contentPadding = padding, enabled = !busy, onClick = {
+                    busy = true
+                    message = "Checking GitHub…"
+                    update = null
+                    apk = null
+                    scope.launch {
+                        try {
+                            update = RexlingUpdates.check(BuildConfig.VERSION_CODE)
+                            message = update?.let { "Rexling ${it.version}, build ${it.build}, is available." }
+                                ?: "Rexling is up to date."
+                        } catch (error: CancellationException) {
+                            throw error
+                        } catch (error: Exception) {
+                            message = error.message ?: "Couldn’t check for updates."
+                        } finally {
+                            busy = false
+                        }
+                    }
+                }) { Text("Check for updates") }
+            }
+            Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
+                OutlinedButton(onClick = onCopy, contentPadding = padding) {
+                    ChromeSymbol(ChromeIcon.COPY, Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Copy build info")
                 }
             }
-        }) { Text("Check for updates") }
+        }
 
         update?.let { release ->
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

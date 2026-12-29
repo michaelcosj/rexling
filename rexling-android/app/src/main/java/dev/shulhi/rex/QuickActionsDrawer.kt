@@ -54,7 +54,7 @@ import dev.chrisbanes.haze.HazeState
                 .padding(horizontal=16.dp).padding(bottom=12.dp),
             verticalArrangement=Arrangement.spacedBy(12.dp),
         ) {
-            TerminalActionButtons(clipboardActions,onRunAction,expressive=LocalMaterial3Expressive.current)
+            TerminalActionButtons(clipboardActions,onRunAction)
             if(paneActions.isNotEmpty()) TerminalActionRows(paneActions,onRunAction)
         }
     }

@@ -35,12 +35,10 @@ class ExpressiveSidebarTest {
         val loading=androidx.compose.runtime.mutableStateOf(true)
         ui.mainClock.autoAdvance=false
         ui.setContent {
-            CompositionLocalProvider(LocalMaterial3Expressive provides true) {
-                RexTheme(false,ThemeCatalog.defaults[1]) {
-                    ExpressiveSessions(listOf(localSession,remoteSession),listOf(local,remote),localSession.key,"editor",
-                        SessionTreeActions({},{_,_->},newTab={}),androidx.compose.runtime.remember {SidebarNavigationState()},
-                        false,0,emptyMap(),{},{},{},{},hostsLoadingTabs=if(loading.value) setOf(remote.id) else emptySet())
-                }
+            RexTheme(false,ThemeCatalog.defaults[1]) {
+                ExpressiveSessions(listOf(localSession,remoteSession),listOf(local,remote),localSession.key,"editor",
+                    SessionTreeActions({},{_,_->},newTab={}),androidx.compose.runtime.remember {SidebarNavigationState()},
+                    false,0,emptyMap(),{},{},{},{},hostsLoadingTabs=if(loading.value) setOf(remote.id) else emptySet())
             }
         }
         val wave=ui.onNodeWithContentDescription("Loading tabs for Build server",useUnmergedTree=true).assertIsDisplayed()
@@ -98,7 +96,7 @@ class ExpressiveSidebarTest {
         val session=SessionTarget(host,SessionItem("project","Development"),tabItems=listOf(tab))
         var action=""
         ui.setContent {
-            CompositionLocalProvider(LocalMaterial3Expressive provides true,LocalGlassEffects provides false) {
+            CompositionLocalProvider(LocalGlassEffects provides false) {
                 RexTheme(dark,ThemeCatalog.defaults[if(dark) 0 else 1]) {
                     ExpressiveSessions(listOf(session),listOf(host,second),session.key,window.id,
                         SessionTreeActions({},{_,_->action="open"},newSession={action=it.id},newTab={action=it.key},tabActions={listOf(
@@ -403,6 +401,31 @@ class ExpressiveSidebarTest {
         val brightest = (image.width/2 until image.width/2+18).maxOf {image[it,y].red}
         org.junit.Assert.assertTrue("White gaps between strokes must stay white",brightest > .99f)
         org.junit.Assert.assertTrue("Rows should disappear at the bottom edge",contrast(image.height-2)<.05f)
+    }
+
+    @Test fun sidebarRowsRevealFromTopToBottom() {
+        val progress=androidx.compose.runtime.mutableFloatStateOf(.5f)
+        ui.setContent {
+            RexTheme(false,ThemeCatalog.defaults[1]) {
+                CompositionLocalProvider(LocalSidebarReveal provides {progress.floatValue}) {
+                    SidebarList(Modifier.width(60.dp).height(90.dp).testTag("rows"),
+                        androidx.compose.foundation.layout.PaddingValues(0.dp)) {
+                        items(3) {
+                            Canvas(Modifier.width(60.dp).height(30.dp)) { drawRect(Color.Black) }
+                        }
+                    }
+                }
+            }
+        }
+        fun sample() = ui.onNodeWithTag("rows").captureToImage().toPixelMap()
+        val midway=sample()
+        val x=midway.width/2
+        org.junit.Assert.assertTrue(midway[x,midway.height/6].red < .05f)
+        org.junit.Assert.assertTrue(midway[x,midway.height/2].red in .25f.. .75f)
+        org.junit.Assert.assertTrue(midway[x,5*midway.height/6].red > .9f)
+        ui.runOnIdle { progress.floatValue=1f }
+        val open=sample()
+        org.junit.Assert.assertTrue(open[x,5*open.height/6].red < .05f)
     }
 
     @Test fun lightRows()=checkRows(false)

@@ -20,12 +20,10 @@ class ExpressiveTabsTest {
         var action=""
         var dismissed=false
         ui.setContent {
-            CompositionLocalProvider(LocalMaterial3Expressive provides true) {
-                RexTheme(dark,ThemeCatalog.defaults[if(dark) 0 else 1]) {
-                    ExpressiveTabs(windows,"Review",AppState(),{0},{action="open $it"},{action="new"},
-                        {},{dismissed=true},{action="rename "+it.id},{action="close "+it.id},
-                        onPrevious={assertTrue(dismissed);action="previous"})
-                }
+            RexTheme(dark,ThemeCatalog.defaults[if(dark) 0 else 1]) {
+                ExpressiveTabs(windows,"Review",AppState(),{0},{action="open $it"},{action="new"},
+                    {},{dismissed=true},{action="rename "+it.id},{action="close "+it.id},
+                    onPrevious={assertTrue(dismissed);action="previous"})
             }
         }
         val selected = ui.onNodeWithText("Review").assertIsSelected().getUnclippedBoundsInRoot()

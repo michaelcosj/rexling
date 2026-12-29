@@ -1,6 +1,7 @@
 // The state snapshot is one large json! call.
 #![recursion_limit = "256"]
 mod activity;
+mod host_events;
 mod progress;
 mod engine;
 mod updates;
@@ -126,7 +127,7 @@ pub extern "system" fn Java_dev_shulhi_rex_NativeBridge_awaitUpdate(
 ) -> jlong {
     std::panic::catch_unwind(|| {
         let notifier=sessions().lock().ok().and_then(|s|s.get(&(handle as u64)).map(|s|s.updates.clone()));
-        notifier.map_or(-1,|n|n.wait(after.max(0) as u64,timeout_ms.clamp(1,1000) as u64))
+        notifier.map_or(-1,|n|n.wait(after.max(0) as u64,timeout_ms.clamp(0,1000) as u64))
     }).unwrap_or(-1)
 }
 #[unsafe(no_mangle)]
@@ -272,4 +273,34 @@ pub extern "system" fn Java_dev_shulhi_rex_NativeBridge_probeServer(
         Err(_) => serde_json::json!({"error":"Connection check failed"}),
     };
     string(&mut env,response.to_string())
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_dev_shulhi_rex_NativeBridge_alertReply(
+    mut env: JNIEnv, _class: JClass, request: JString,
+) -> jstring {
+    let result=std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| -> anyhow::Result<()> {
+        let raw: String=env.get_string(&request)?.into();
+        let request=serde_json::from_str(&raw)?;
+        let runtime=tokio::runtime::Builder::new_current_thread().enable_all().build()?;
+        runtime.block_on(async {tokio::time::timeout(std::time::Duration::from_secs(15),activity::reply(&request)).await?})
+    }));
+    string(&mut env,match result {
+        Ok(Ok(()))=>String::new(),
+        Ok(Err(error))=>error.to_string(),
+        Err(_)=>"Reply could not be confirmed".into(),
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_dev_shulhi_rex_NativeBridge_alertPreview(
+    mut env: JNIEnv, _class: JClass, request: JString,
+) -> jstring {
+    let result=std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| -> anyhow::Result<String> {
+        let raw: String=env.get_string(&request)?.into();
+        let request=serde_json::from_str(&raw)?;
+        let runtime=tokio::runtime::Builder::new_current_thread().enable_all().build()?;
+        runtime.block_on(async {tokio::time::timeout(std::time::Duration::from_secs(4),activity::notification_preview(&request)).await?})
+    }));
+    string(&mut env,result.ok().and_then(Result::ok).unwrap_or_default())
 }

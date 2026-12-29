@@ -19,20 +19,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 
-/** Read-only map of the same server geometry shown in the pane drawer. */
-@Composable internal fun PaneSwitchMinimap(
-    layout: List<PanePlacement>,active: String,modifier: Modifier=Modifier,hazeState: HazeState?=null,
-    backdrop: Backdrop?=null,
-) {
-    val localHaze=remember {HazeState()}
-    val haze=hazeState ?: localHaze
-    val dark=MaterialTheme.colorScheme.surface.luminance()<.45f
-    PanePositionMap(layout,active,
-        modifier.paneControlGlass(haze,backdrop,RoundedCornerShape(5.dp))
-            .semantics {contentDescription="Pane switch layout";stateDescription=active},
-        highContrast=dark, showOutline=false)
-}
-
 /** Draws the window's geometry with one pane highlighted. */
 @Composable internal fun PanePositionMap(layout: List<PanePlacement>,active: String,modifier: Modifier=Modifier,highContrast: Boolean=false,showOutline: Boolean=true,ink: androidx.compose.ui.graphics.Color?=null,swipe: SwipeMap?=null) {
     val scheme=MaterialTheme.colorScheme
@@ -40,10 +26,9 @@ import androidx.compose.ui.unit.dp
     val tiledOpacity=if(highContrast) .34f else .16f
     val floatingOpacity=if(highContrast) .46f else .28f
     val outline=if(highContrast) scheme.onSurface.copy(alpha=.40f) else scheme.outlineVariant
-    val expressive=LocalMaterial3Expressive.current
     Canvas(modifier) {
-        val mapWidth=if(expressive) minOf(size.width,size.height*4f/3f) else size.width
-        val mapHeight=if(expressive) mapWidth*3f/4f else size.height
+        val mapWidth=minOf(size.width,size.height*4f/3f)
+        val mapHeight=mapWidth*3f/4f
         val left=(size.width-mapWidth)/2f
         val top=(size.height-mapHeight)/2f
         val inset=2.dp.toPx();val gap=1.dp.toPx()

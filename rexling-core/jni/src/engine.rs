@@ -463,6 +463,7 @@ struct Actor {
     focus_moved: Option<(String, String, u64)>,
     // The app has its keyboard or composer open.
     follow_enabled: bool,
+    allow_session_switching: bool,
     typing: bool,
     last_input: Option<(LastInput, tokio::time::Instant)>,
     awaiting_pane_selection: bool,
@@ -487,6 +488,10 @@ struct Actor {
     pane_catalog: Value,
     activity_open: bool,
     monitoring: bool,
+    monitor_host: String,
+    retained_events: Option<crate::host_events::Publisher>,
+    host_subscription: Option<crate::host_events::Subscription>,
+    shared_events: Option<tokio::sync::broadcast::Receiver<Value>>,
     activity_task: Option<ProgramTask>,
     activity_refresh: tokio::time::Instant,
     activity: Value,
@@ -557,6 +562,7 @@ impl Actor {
             followed: None,
             focus_moved: None,
             follow_enabled: false,
+            allow_session_switching: false,
             typing: false,
             last_input: None,
             awaiting_pane_selection: false,
@@ -579,7 +585,7 @@ impl Actor {
             sidebar_tab_result: Value::Null,
             pane_catalog_task: None,
             pane_catalog: Value::Null,
-            activity_open:false,monitoring:false,activity_task:None,activity_refresh:tokio::time::Instant::now(),
+            activity_open:false,monitoring:false,monitor_host:String::new(),retained_events:None,host_subscription:None,shared_events:None,activity_task:None,activity_refresh:tokio::time::Instant::now(),
             activity:json!([]),activity_snapshot:Arc::default(),activity_dirty:true,activity_panes:json!([]),activity_titles:BTreeMap::new(),activity_full:false,activity_inflight_full:false,activity_pending:BTreeSet::new(),activity_inflight:BTreeSet::new(),activity_seen:json!({}),attention_count:0,activity_error:String::new(),activity_partial:false,
             program_task: None,
             programs: json!({}),
@@ -621,7 +627,7 @@ impl Actor {
             shared.revision += 1;
             shared.frame=self.screen.clone();
             shared.key=format!("{}:{}",self.selected_session,self.selected_block);
-            shared.json=json!({"phase":self.phase,"endpoint":self.server,
+            shared.json=json!({"sharedAlertConnection":self.shared_events.is_some(),"phase":self.phase,"endpoint":self.server,
                 "terminalProgress":crate::progress::selected(&self.progress_reports,&self.selected_session),"identity":self.identity,"error":self.error,"notice":self.notice,"clipboard":self.clipboard,"sessions":self.sessions,
                 "mirrorWaiting":self.mirror_waiting,"windows":self.windows,"selectedSession":self.selected_session,"staleSession":self.stale_session,
                 "awaitingPaneSelection":self.awaiting_pane_selection,"resumingTerminalStream":resuming_stream,
@@ -666,7 +672,7 @@ impl Actor {
         loop {
             // RPC replies can carry earlier events; consume those before reading the socket again.
             if let Some(event)=self.control.as_mut().and_then(|c|c.events.pop_front()) {
-                if !self.paused && let Err(error)=self.event(event).await {self.recover(error);}
+                if let Some(source)=&self.retained_events {source.forward(event);} else if !self.paused && let Err(error)=self.event(event).await {self.recover(error);}
                 continue;
             }
             if !self.input_acks.iter().any(|ack|ack.paste) && self.commands.ready(self.input_acks.len(),self.input_limit) {
@@ -685,6 +691,15 @@ impl Actor {
             let mirror_retry = self.mirror.retry_due().filter(|_| self.visible && active && self.control.is_some());
             let undo_expires = self.undo_close.as_ref().map(|close| close.expires);
             let background_disconnect_at = self.background_disconnect_at;
+            let maintenance_deadline = if self.monitoring {
+                let retry = self.retry.filter(|_| self.network_online && self.connect_task.is_none());
+                let refresh = (self.phase == "connected" && self.activity_task.is_none() &&
+                    (self.activity_full || !self.activity_pending.is_empty())).then_some(self.activity_refresh);
+                retry.into_iter().chain(refresh).min()
+            } else {
+                let deadline=if self.dirty && self.visible {render_at}else{maintenance_at};
+                Some(animation_at.filter(|_|self.visible).map_or(deadline,|image|image.min(deadline)))
+            };
             tokio::select! {
                 _ = async { if let Some(at) = background_disconnect_at { tokio::time::sleep_until(at).await; } else { pending::<()>().await; } } => {
                     self.lose_connections();
@@ -709,6 +724,7 @@ impl Actor {
                     // Not queued: hiding or pausing the app clears the queue, and typing would stay set.
                     if value["type"]=="follow_rex_focus" {
                         self.follow_enabled=value["enabled"]==true;
+                        self.allow_session_switching=self.follow_enabled && value["sessionSwitching"]==true;
                         self.follow_focus=None;
                         continue;
                     }
@@ -769,9 +785,39 @@ impl Actor {
                     self.connect_task=None;
                     match result {Ok(control)=>if let Err(error)=self.connected(control).await {self.recover(error);},Err(error)=>self.recover(error)}
                 },
+                source=async {match &mut self.host_subscription {
+                    Some(subscription)=>subscription.changed().await,None=>pending().await
+                }}=>{
+                    if let Some(source)=source {
+                        // Subscribe before releasing our own socket. A snapshot covers the switch.
+                        self.lose_connections();
+                        self.shared_events=Some(source);
+                        self.phase="connected".into();self.retry=None;self.backoff=1;self.error.clear();
+                        self.activity_full=true;self.activity_refresh=tokio::time::Instant::now();
+                        self.publish();
+                    } else if self.shared_events.is_some() {
+                        self.recover(anyhow::anyhow!("Retained connection ended"));
+                        self.retry=self.network_online.then(tokio::time::Instant::now);
+                    }
+                },
+                event=async {match &mut self.shared_events {
+                    Some(events)=>events.recv().await,None=>pending().await
+                }}=>{
+                    match event {
+                        Ok(event)=>if let Err(e)=self.event(event).await {self.recover(e);},
+                        Err(tokio::sync::broadcast::error::RecvError::Lagged(_))=>{self.activity_full=true;},
+                        Err(tokio::sync::broadcast::error::RecvError::Closed)=>{
+                            self.recover(anyhow::anyhow!("Retained connection closed"));
+                            self.retry=self.network_online.then(tokio::time::Instant::now);
+                        }
+                    }
+                },
                 message=async {match &mut self.control{Some(c)=>c.next_message().await,None=>pending().await}}=>{
                     match message {
-                        Ok(message)=>if !self.paused && message["type"]=="event" && let Err(e)=self.event(message).await {self.recover(e);},
+                        Ok(message)=>if message["type"]=="event" {
+                            if let Some(source)=&self.retained_events {source.forward(message);}
+                            else if !self.paused && let Err(e)=self.event(message).await {self.recover(e);}
+                        },
                         Err(e)=>self.recover(e),
                     }
                 },
@@ -911,8 +957,10 @@ impl Actor {
                     self.program_task=None;
                     if let Ok(details)=result {self.apply_program_details(details);self.publish();}
                 },
-                _=async {if active {let deadline=if self.dirty && self.visible {render_at}else{maintenance_at};
-                    tokio::time::sleep_until(animation_at.filter(|_|self.visible).map_or(deadline,|image|image.min(deadline))).await;}else{pending::<()>().await;}}=>{
+                _=async {match maintenance_deadline.filter(|_| active) {
+                    Some(at)=>tokio::time::sleep_until(at).await,
+                    None=>pending::<()>().await,
+                }}=>{
                     let now=tokio::time::Instant::now();
                     render_at=now+Duration::from_millis(16);
                     maintenance_at=now+Duration::from_secs(1);
@@ -985,6 +1033,7 @@ impl Actor {
         }
     }
     async fn disconnect(&mut self) {
+        self.host_subscription=None;self.shared_events=None;self.retained_events=None;
         self.background_disconnect_at = None;
         self.program_resume = None;
         self.server_version.clear();
@@ -1025,6 +1074,7 @@ impl Actor {
         self.owned_blocks.clear();
     }
     fn lose_connections(&mut self) {
+        self.retained_events=None;self.shared_events=None;
         self.background_disconnect_at = None;
         self.program_resume = None;
         self.server_version.clear();
@@ -1138,6 +1188,7 @@ impl Actor {
     }
 
     async fn resume(&mut self) {
+        self.retained_events=None;
         if !self.paused {return;}
         if self.background_disconnect_at.take().is_some_and(|at| at>tokio::time::Instant::now()) {
             // Focus that moved in the background is not followed on return.
@@ -1507,8 +1558,45 @@ impl Actor {
             _=>()
         }
     }
+    async fn select_requested_session(&mut self, args: &Value) -> Result<()> {
+        ensure!(self.allow_session_switching, "Enable session and tab switching in Workspace settings");
+        ensure!(self.visible && !self.monitoring && !self.paused && self.phase == "connected" && !self.creating,
+            "This host is not available for navigation");
+        let session = args["session_id"].as_str().filter(|id| !id.is_empty()).context("session_id required")?;
+        let view = self.control.as_mut().context("not connected")?
+            .call("session.view", json!({"session_id":session})).await?;
+        let block = requested_terminal(&view, args)?;
+        ensure!(self.navigation_id >= self.latest_navigation.load(Ordering::Acquire), "Another navigation is pending");
+        if self.selected_session == session && self.selected_block == block {
+            return Ok(());
+        }
+        self.focus_moved = Some((session.to_owned(), block.to_owned(), self.navigation_id));
+        self.followed = self.focus_moved.clone();
+        if self.selected_session == session {
+            self.open_block(block.to_owned()).await?;
+        } else {
+            self.command(json!({"type":"session","id":session,"block":block,"navigationId":self.navigation_id})).await?;
+        }
+        ensure!(self.selected_session == session && self.selected_block == block, "The requested pane is unavailable");
+        Ok(())
+    }
     async fn event(&mut self, event: Value) -> Result<()> {
         let event = &event["payload"];
+        if event["type"] == "client_perform_requested" {
+            let request = &event["payload"];
+            let mut reply = json!({"call_id":request["call_id"]});
+            if request["action"] != "session.select" {
+                reply["error"] = json!({"code":"not_supported","message":"Unsupported Rexling action"});
+            } else if let Err(error) = self.select_requested_session(&request["args"]).await {
+                reply["error"] = json!({"code":"refused","message":error.to_string()});
+            } else {
+                reply["result"] = Value::Null;
+            }
+            return match self.control.as_mut().context("not connected")?.call("client.reply",reply).await {
+                Err(error) if !missing_terminal(&error) => Err(error),
+                _ => Ok(()),
+            };
+        }
         if event["type"] == "session_destroyed"
             && event["payload"]["session_id"].as_str() == Some(self.selected_session.as_str())
         {
@@ -1519,12 +1607,12 @@ impl Actor {
             Some("session_created" | "session_destroyed" | "session_changed")
         ) {
             self.activity_full=true;
-            self.refresh_session_catalog().await?;
+            if !self.monitoring {self.refresh_session_catalog().await?;}
         }
         if event["type"] == "session_event" {
             let inner = &event["payload"]["event"];
             if inner["type"]=="session_label_changed" {
-                self.sessions=self.control.as_mut().context("not connected")?.call("session.list",json!({})).await?["sessions"].clone();
+                if !self.monitoring {self.refresh_session_catalog().await?;}
                 self.activity_full=true;
             }
             if inner["type"]=="block_event" {
@@ -1779,6 +1867,7 @@ impl Actor {
             "monitor" => {
                 // Irreversible for this handle. Must be enabled before connecting or selecting a pane.
                 ensure!(self.endpoint.is_none() && self.selected_session.is_empty() && self.data.is_none(),"Enable monitoring before connecting");
+                self.monitor_host=value["host"].as_str().unwrap_or("").to_owned();
                 self.monitoring=true;self.visible=false;self.activity_open=false;
                 self.publish();
             }
@@ -1800,6 +1889,9 @@ impl Actor {
                 self.disconnect().await;
                 self.endpoint = Some(endpoint);
                 self.server = server;
+                if self.monitoring && !self.monitor_host.is_empty() {
+                    self.host_subscription=Some(crate::host_events::Subscription::new(&self.monitor_host,&self.server));
+                }
                 self.selected_session.clear();
                 self.selected_block.clear();
                 self.windows = json!([]);
@@ -2372,6 +2464,16 @@ impl Actor {
             "pause" => {
                 let seconds = value["keepAliveSeconds"].as_u64().unwrap_or(0).min(30*60);
                 self.pause(Duration::from_secs(seconds)).await;
+                if self.background_disconnect_at.is_some() && self.retained_events.is_none()
+                    && let Some(host)=value["alertHost"].as_str().filter(|id| !id.is_empty()) {
+                    // Navigation may have detached previously viewed sessions. Alerts cover the whole host.
+                    if let Some(control)=self.control.as_mut()
+                        && matches!(tokio::time::timeout(Duration::from_secs(2),
+                            control.call("session.attach_all",json!({"event_scope":"all"}))).await,Ok(Ok(_)))
+                        && self.background_disconnect_at.is_some_and(|at| at>tokio::time::Instant::now()) {
+                        self.retained_events=Some(crate::host_events::Publisher::new(host,&self.server));
+                    }
+                }
             }
             "resume" => {
                 // Android's elapsed time includes device sleep. The runtime timer can stop during suspend.
@@ -2849,6 +2951,20 @@ fn program_task(endpoint: Endpoint, session: String, ids: Vec<String>) -> Progra
         .context("program metadata timed out")?
     })
 }
+fn requested_terminal<'a>(view: &'a Value, args: &Value) -> Result<&'a str> {
+    let window_id = args.get("window_id").unwrap_or(&view["active_window_id"])
+        .as_str().filter(|id| !id.is_empty()).context("A valid tab ID is required")?;
+    let window = view["windows"].as_array().into_iter().flatten()
+        .find(|window| window["window_id"] == window_id).context("The requested tab is unavailable")?;
+    let mut terminals = window["layers"].as_array().into_iter().flatten()
+        .filter(|layer| layer["state"] != "minimized")
+        .flat_map(|layer| layer["blocks"].as_array().into_iter().flatten())
+        .filter(|block| block["creator_name"] == "com.superlogical.terminal")
+        .filter_map(|block| block["block_id"].as_str());
+    let first = terminals.next().context("The requested tab has no visible terminal")?;
+    Ok(terminals.find(|id| window["focused_block_id"] == *id).unwrap_or(first))
+}
+
 fn tab_terminal_ids(window: &Value) -> Vec<&str> {
     window["layers"].as_array().into_iter().flatten()
         .flat_map(|layer| layer["blocks"].as_array().into_iter().flatten())
@@ -4876,6 +4992,62 @@ while True:
         let runtime=tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
         runtime.block_on(actor.command(json!({"type":"resize","columns":40,"rows":30}))).unwrap();
         assert_eq!(runtime.block_on(actor.command(json!({"type":"input","text":"x"}))).unwrap_err().to_string(),"Take control before typing");
+    }
+
+    #[test]
+    #[ignore = "requires an explicitly supplied owned Rex server"]
+    fn live_addressed_session_selection() {
+        use futures_util::FutureExt;
+        let server = std::env::var("REX_TEST_SERVER").unwrap();
+        let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        runtime.block_on(async {
+            let endpoint = Endpoint::new(&server, Duration::from_secs(5)).unwrap();
+            let mut caller = Control::connect_workspace(endpoint.clone(), None).await.unwrap();
+            let layout = json!({"layout":{"block":{"flavor":"com.superlogical.terminal.shell"}}});
+            let created = caller.call("session.create", json!({"initial_windows":[layout,layout]})).await.unwrap();
+            let session = &created["session_id"];
+            caller.attach(session.as_str().unwrap()).await.unwrap();
+            let original = caller.call("session.create", json!({"initial_windows":[layout]})).await.unwrap();
+            let windows = &created["initial_windows"];
+            let mut app = navigation_actor();
+            app.endpoint = Some(endpoint.clone());
+            app.connected(Control::connect_workspace(endpoint, None).await.unwrap()).await.unwrap();
+            app.command(json!({"type":"session","id":original["session_id"],"block":original["initial_windows"][0]["block_ids"][0]})).await.unwrap();
+            let client = app.control.as_ref().unwrap().client_id().unwrap().to_owned();
+            let result = std::panic::AssertUnwindSafe(async {
+                for (enabled, window, succeeds) in [(false, &windows[1]["window_id"], false),
+                    (true, &windows[1]["window_id"], true), (true, &json!("missing"), false),
+                    (true, &windows[0]["window_id"], true)] {
+                    app.allow_session_switching = enabled;
+                    let previous = app.selected_block.clone();
+                    let (reply, ()) = tokio::join!(
+                        caller.call("client.perform",json!({"client_id":client,"action":"session.select",
+                            "args":{"session_id":session,"window_id":window}})),
+                        async {
+                            loop {
+                                let message = app.control.as_mut().unwrap().next_message().await.unwrap();
+                                if message["payload"]["type"] == "client_perform_requested" {
+                                    app.event(message).await.unwrap();
+                                    break;
+                                }
+                            }
+                        }
+                    );
+                    assert_eq!(reply.is_ok(), succeeds, "{reply:?}");
+                    if succeeds {
+                        assert_eq!(&app.selected_session, session.as_str().unwrap());
+                        let target = windows.as_array().unwrap().iter().find(|w| &w["window_id"] == window).unwrap();
+                        assert_eq!(app.selected_block, target["block_ids"][0].as_str().unwrap());
+                    } else {
+                        assert_eq!(app.selected_block, previous);
+                    }
+                }
+            }).catch_unwind().await;
+            caller.call("session.destroy",json!({"session_id":session})).await.unwrap();
+            caller.attach(original["session_id"].as_str().unwrap()).await.unwrap();
+            caller.call("session.destroy",json!({"session_id":original["session_id"]})).await.unwrap();
+            if let Err(panic) = result { std::panic::resume_unwind(panic); }
+        });
     }
 
     #[test] fn confirmed_ownership_clears_only_the_stale_ownership_error() {

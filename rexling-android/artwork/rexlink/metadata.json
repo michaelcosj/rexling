@@ -1,8 +1,8 @@
 {
   "source": "source.png",
   "preparation": "Final user-supplied transparent PNG, copied unchanged to the Android foreground. The README uses a 128 px export.",
-  "source_sha256": "6bbb3142858f8ac7d1cb37aa0379a65742d3da635ec4ccc3fc7dd0746dcc994b",
-  "foreground_sha256": "6bbb3142858f8ac7d1cb37aa0379a65742d3da635ec4ccc3fc7dd0746dcc994b",
+  "source_sha256": "5f5df33f4750c9faec0f53fbf6d80fbe4c8f6678ad08c3f5296b9d31f8347c32",
+  "foreground_sha256": "5f5df33f4750c9faec0f53fbf6d80fbe4c8f6678ad08c3f5296b9d31f8347c32",
   "foreground": "app/src/main/res/drawable-nodpi/rexlink_dinosaur.png",
   "notification": "app/src/main/res/drawable/ic_notification.xml",
   "launcher_layout": {

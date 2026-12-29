@@ -27,7 +27,7 @@ class KeyboardToolbarTest {
         var photos=0
         var releases=0
         ui.setContent {RexTheme(false,ThemeCatalog.defaults[1]) {
-            KeyboardBar(true,true,false,false,false,keyboardVisible,{},{},{},{},{},{},
+            KeyboardBar(true,true,ControlKeyState.OFF,false,false,keyboardVisible,{},{},{},{},{},{},
                 onQuickActions={open=true},onKeyboard=null)
             if(open) QuickActionsDrawer(true,true,null,{},{photos++},{},{},{open=false},
                 paneActions=listOf(TerminalDrawerAction("Release control",ChromeIcon.POINTER) {releases++}))
@@ -46,11 +46,9 @@ class KeyboardToolbarTest {
     }
     @Test fun quickActionSwitchReflectsFunctionPanelState() {
         var expanded by mutableStateOf(false)
-        ui.setContent {CompositionLocalProvider(LocalMaterial3Expressive provides true) {
-            MaterialTheme {TerminalActionRows(listOf(
-                TerminalDrawerAction("Function keys",ChromeIcon.FUNCTION_KEYS,checked=expanded) {expanded=!expanded}
-            ),onRunAction={})}
-        }}
+        ui.setContent {MaterialTheme {TerminalActionRows(listOf(
+            TerminalDrawerAction("Function keys",ChromeIcon.FUNCTION_KEYS,checked=expanded) {expanded=!expanded}
+        ),onRunAction={})}}
         val toggle=ui.onNodeWithText("Function keys")
         toggle.assertIsOff().performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
         toggle.assertIsOn().performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
@@ -60,11 +58,9 @@ class KeyboardToolbarTest {
     @Test fun expressiveQuickActionsUseConnectedShortcuts() {
         val calls=mutableListOf<String>()
         ui.setContent {
-            CompositionLocalProvider(LocalMaterial3Expressive provides true) {
-                RexTheme(true,ThemeCatalog.defaults[0]) {
-                    QuickActionsDrawer(true,true,null,{calls+="paste"},{calls+="photo"},{calls+="file"},
-                        {calls+="compose"},{})
-                }
+            RexTheme(true,ThemeCatalog.defaults[0]) {
+                QuickActionsDrawer(true,true,null,{calls+="paste"},{calls+="photo"},{calls+="file"},
+                    {calls+="compose"},{})
             }
         }
         val shortcuts=listOf(ui.onNode(hasText("Paste",substring=true) and hasClickAction()),
@@ -87,7 +83,7 @@ class KeyboardToolbarTest {
                     Box(Modifier.width(260.dp).height(220.dp).testTag("Pane")) {
                         if (composing) PromptComposer(draft, remember { HazeState() }, null) { composing = false }
                     }
-                    KeyboardBar(true, true, false, false, false, true, {}, {}, {}, {}, {},
+                    KeyboardBar(true, true, ControlKeyState.OFF, false, false, true, {}, {}, {}, {}, {},
                         draft::move, onKeyboard = null, composer = draft.takeIf { composing },
                         enterAction = ToolbarEnterAction.SEND, onEnter = { inserted.add(draft.value.text); composing = false },
                         onQuickActions = { if (composing) composing = false else open = true },
@@ -150,8 +146,7 @@ class KeyboardToolbarTest {
         var composing by mutableStateOf(true)
         var controlsHeight by mutableStateOf(96.dp)
         ui.setContent {
-            CompositionLocalProvider(LocalMaterial3Expressive provides true,
-                LocalWorkspaceNoticeObstacles provides remember { mutableStateMapOf<Any,androidx.compose.ui.geometry.Rect>() }) {
+            CompositionLocalProvider(LocalWorkspaceNoticeObstacles provides remember { mutableStateMapOf<Any,androidx.compose.ui.geometry.Rect>() }) {
                 RexTheme(false,ThemeCatalog.defaults[1]) {
                     val haze=remember { HazeState() }
                     Box(Modifier.fillMaxSize().imePadding()) {
@@ -182,7 +177,7 @@ class KeyboardToolbarTest {
         var action by mutableStateOf(ToolbarEnterAction.ENTER)
         val sent = mutableListOf<ToolbarEnterAction>()
         ui.setContent { RexTheme(false, ThemeCatalog.defaults[1]) {
-            KeyboardBar(true, true, false, false, false, true, {}, {}, {}, {}, {}, {},
+            KeyboardBar(true, true, ControlKeyState.OFF, false, false, true, {}, {}, {}, {}, {}, {},
                 toolbarKeys = listOf(ToolbarKey.ENTER), enterAction = action, onEnter = { sent += it }, onKeyboard = null)
         } }
         ui.onNodeWithContentDescription("Enter").performClick()
@@ -290,7 +285,7 @@ class KeyboardToolbarTest {
         val layout=mutableStateOf(listOf(ToolbarKey.PASTE,ToolbarKey.ENTER,ToolbarKey.CTRL_C))
         val sent=mutableListOf<String>();var pasted=0;var keyboard=0
         ui.setContent {RexTheme(false,ThemeCatalog.defaults[1]) {
-            KeyboardBar(true,true,false,false,false,true,{},{},{},{},{},{sent+=it},onControlShortcut={sent+="ctrl-$it"},onPaste={pasted++},toolbarKeys=layout.value,onKeyboard={keyboard++})
+            KeyboardBar(true,true,ControlKeyState.OFF,false,false,true,{},{},{},{},{},{sent+=it},onControlShortcut={sent+="ctrl-$it"},onPaste={pasted++},toolbarKeys=layout.value,onKeyboard={keyboard++})
         }}
         ui.onNodeWithContentDescription("Paste").performClick()
         ui.onNodeWithContentDescription("Enter").performClick()

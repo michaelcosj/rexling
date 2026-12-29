@@ -145,14 +145,12 @@ import java.net.URI
 }
 
 @Composable private fun HostHeaderAction(icon: ChromeIcon,label: String,enabled: Boolean=true,onClick: ()->Unit) {
-    if(LocalMaterial3Expressive.current) ExpressiveIcon(icon,label,onClick,Modifier.padding(end=8.dp).size(40.dp),
+    ExpressiveIcon(icon,label,onClick,Modifier.padding(end=8.dp).size(40.dp),
         fill=MaterialTheme.colorScheme.surfaceVariant,enabled=enabled,shape=CircleShape,iconSize=20.dp)
-    else ChromeButton(icon,label,enabled=enabled,onClick=onClick)
 }
 
 @Composable private fun HostEditorDivider() {
-    if(LocalMaterial3Expressive.current) SettingsDivider()
-    else HorizontalDivider(Modifier.padding(horizontal=16.dp),color=MaterialTheme.colorScheme.outlineVariant.copy(alpha=.55f))
+    SettingsDivider()
 }
 
 @Composable internal fun ServerDrawerRow(
@@ -172,9 +170,7 @@ import java.net.URI
     val accessibilityStatus=listOfNotNull(connection,"Viewing".takeIf {selected},"Working".takeIf {working},
         "Unread activity".takeIf {unread}).joinToString(", ")
     val labelColor=if(inactive && !selected) colors.onSurfaceVariant else colors.onSurface
-    val expressive=LocalMaterial3Expressive.current
-    val rowBackground=if(expressive) {if(selected) colors.surfaceContainerHighest else colors.surfaceVariant}
-        else colors.surfaceVariant.copy(alpha=if(selected) .8f else .35f).compositeOver(colors.surface)
+    val rowBackground=if(selected) colors.surfaceContainerHighest else colors.surfaceVariant
     val dark=LocalTerminalPalette.current.dark
     val connectionColor=when {
         status.connected -> if(dark) Color(0xff73cd87) else Color(0xff217638)
@@ -183,7 +179,7 @@ import java.net.URI
         else -> colors.outline
     }
     Row(Modifier.fillMaxWidth().heightIn(min=64.dp)
-        .clip(if(expressive) MaterialTheme.shapes.large else RoundedCornerShape(12.dp))
+        .clip(MaterialTheme.shapes.large)
         .background(rowBackground)
         // Let a horizontal drag cancel the row tap.
         .pointerInput(Unit) {detectHorizontalDragGestures {_,_->}}
@@ -194,8 +190,7 @@ import java.net.URI
         }
         .padding(start=8.dp,end=12.dp,top=10.dp,bottom=10.dp),verticalAlignment=Alignment.CenterVertically,
         horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-        if(!expressive) Box(Modifier.width(3.dp).height(22.dp)
-            .then(if(selected) Modifier.background(colors.primary,RoundedCornerShape(2.dp)) else Modifier))
+
         Box(Modifier.size(36.dp),contentAlignment=Alignment.Center) {
             Box(Modifier.size(22.dp)) {
                 ServerGlyph(server.icon,Modifier.matchParentSize(),if(selected || working) colors.primary else labelColor,
@@ -207,7 +202,7 @@ import java.net.URI
         Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(1.dp)) {
             Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)) {
                 Text(server.label,Modifier.weight(1f),style=PreferenceType.paneTitle,
-                    color=if(selected && !expressive) colors.primary else labelColor,maxLines=1,overflow=TextOverflow.Ellipsis)
+                    color=labelColor,maxLines=1,overflow=TextOverflow.Ellipsis)
                 if(!status.connected && (feedback!=null || status.phase=="paused")) {
                     Text(connection,Modifier.widthIn(max=118.dp),style=PreferenceType.paneDetail,
                         color=if(failed) colors.error else colors.onSurfaceVariant,maxLines=1,overflow=TextOverflow.Ellipsis)

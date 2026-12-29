@@ -51,20 +51,20 @@ internal object SettingsType {
 }
 
 internal object WorkspaceType {
-    val heading @Composable get()=if(LocalMaterial3Expressive.current) ExpressiveType.header else SettingsType.title
-    val row @Composable get()=if(LocalMaterial3Expressive.current) ExpressiveType.row else SettingsType.row
-    val menu @Composable get()=if(LocalMaterial3Expressive.current) ExpressiveType.row else SettingsType.menuLabel
-    val pane @Composable get()=if(LocalMaterial3Expressive.current) ExpressiveType.row else SettingsType.paneTitle
+    val heading @Composable get()=ExpressiveType.header
+    val row @Composable get()=ExpressiveType.row
+    val menu @Composable get()=ExpressiveType.row
+    val pane @Composable get()=ExpressiveType.row
 }
 
 internal object PreferenceType {
-    val title @Composable get()=if(LocalMaterial3Expressive.current) ExpressiveType.settings else SettingsType.title
-    val row @Composable get()=if(LocalMaterial3Expressive.current) ExpressiveType.row else SettingsType.row
-    val detail @Composable get()=if(LocalMaterial3Expressive.current) ExpressiveType.detail else SettingsType.detail
-    val section @Composable get()=if(LocalMaterial3Expressive.current) ExpressiveType.group else SettingsType.section
-    val paneTitle @Composable get()=if(LocalMaterial3Expressive.current) ExpressiveType.selected else SettingsType.paneTitle
-    val paneDetail @Composable get()=if(LocalMaterial3Expressive.current) ExpressiveType.detail else SettingsType.paneDetail
-    val body @Composable get()=if(LocalMaterial3Expressive.current) ExpressiveType.row else SettingsType.body
+    val title @Composable get()=ExpressiveType.settings
+    val row @Composable get()=ExpressiveType.row
+    val detail @Composable get()=ExpressiveType.detail
+    val section @Composable get()=ExpressiveType.group
+    val paneTitle @Composable get()=ExpressiveType.selected
+    val paneDetail @Composable get()=ExpressiveType.detail
+    val body @Composable get()=ExpressiveType.row
 }
 
 @Composable internal fun SettingsHeader(title: String,closeDescription: String,onClose: ()->Unit,subtitle: String?=null) {
@@ -85,20 +85,18 @@ internal object PreferenceType {
 }
 
 @Composable internal fun SettingsCard(modifier: Modifier=Modifier,compact: Boolean=true,content: @Composable ()->Unit) {
-    val expressive=LocalMaterial3Expressive.current
-    Surface(modifier,shape=RoundedCornerShape(if(expressive) 22.dp else if(compact) 12.dp else 20.dp),
-        color=if(expressive) MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.surfaceVariant.copy(alpha=.45f),content=content)
+    Surface(modifier,shape=RoundedCornerShape(22.dp),
+        color=MaterialTheme.colorScheme.surfaceVariant,content=content)
 }
 
 @Composable internal fun SettingsDivider() {
-    if(LocalMaterial3Expressive.current) Spacer(Modifier.fillMaxWidth().height(3.dp).background(MaterialTheme.colorScheme.surface))
-    else HorizontalDivider(Modifier.padding(start=64.dp,end=16.dp),color=MaterialTheme.colorScheme.outlineVariant.copy(alpha=.5f))
+    Spacer(Modifier.fillMaxWidth().height(3.dp).background(MaterialTheme.colorScheme.surface))
 }
 
 @Composable internal fun SettingsDisclosureHeader(title: String,expanded: Boolean,enabled: Boolean,
     subtitle: String?=null,onClick: ()->Unit) {
     val colors=MaterialTheme.colorScheme
-    val muted=!enabled && LocalMaterial3Expressive.current
+    val muted=!enabled
     val detailInk=if(muted) colors.onSurface.copy(alpha=.38f) else colors.onSurfaceVariant
     Row(Modifier.fillMaxWidth().heightIn(min=48.dp).clickable(enabled=enabled,role=Role.Button,onClick=onClick)
         .semantics {stateDescription=if(expanded) "Expanded" else "Collapsed"}
@@ -129,7 +127,7 @@ internal object PreferenceType {
             ChromeSymbol(icon,Modifier.size(18.dp),tint)
         }
         Text(label,Modifier.weight(1f),style=WorkspaceType.row,color=tint)
-        trailing?.let {Text(it,style=PreferenceType.detail,color=if(!enabled && LocalMaterial3Expressive.current) tint else colors.onSurfaceVariant)}
+        trailing?.let {Text(it,style=PreferenceType.detail,color=if(!enabled) tint else colors.onSurfaceVariant)}
     }
 }
 

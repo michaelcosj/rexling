@@ -127,6 +127,9 @@ impl Control {
     pub async fn connect_upload(endpoint: Endpoint) -> Result<Self> {
         Self::connect_revision(endpoint, None, Trace::default(), 11).await
     }
+    pub async fn connect_reply(endpoint: Endpoint) -> Result<Self> {
+        Self::connect_revision(endpoint, None, Trace::default(), 35).await
+    }
     pub async fn connect_download(endpoint: Endpoint) -> Result<Self> {
         Self::connect_revision(endpoint, None, Trace::default(), 19).await
     }

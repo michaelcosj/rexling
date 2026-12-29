@@ -46,13 +46,11 @@ class ServerDrawerRowTest {
         var status by mutableStateOf(ServerStatus("connected"))
         var disconnects=0
         var closes=0
-        ui.setContent { androidx.compose.runtime.CompositionLocalProvider(LocalMaterial3Expressive provides expressive) {
-            RexTheme(false,ThemeCatalog.defaults[1]) {
-                ServerEditor(host,onClose={closes++},status=status,onDisconnect={
-                    disconnects++
-                    status=ServerStatus()
-                },onRemove={}) {_,_,_->null}
-            }
+        ui.setContent { RexTheme(false,ThemeCatalog.defaults[1]) {
+            ServerEditor(host,onClose={closes++},status=status,onDisconnect={
+                disconnects++
+                status=ServerStatus()
+            },onRemove={}) {_,_,_->null}
         }}
         val disconnect=ui.onNodeWithText("Disconnect",substring=false)
         disconnect.performScrollTo().performClick()

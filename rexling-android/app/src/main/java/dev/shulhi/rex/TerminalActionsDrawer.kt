@@ -64,35 +64,21 @@ internal data class TerminalDrawerAction(
     showProgramResume: Boolean = false,
     programResume: ProgramResumeStatus? = null,
 ) {
-    val rows: @Composable ColumnScope.()->Unit={
-        Column(
-            Modifier.weight(1f, fill = false).fillMaxWidth()
-                .verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(top = 8.dp, bottom = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            TerminalActionButtons(buttons, onRunAction = onDismiss)
-            if (showProgramResume) SettingsCard { ProgramResumeRow(programResume) }
-            TerminalActionRows(sessionActions, onRunAction = onDismiss)
-        }
-    }
-    if(LocalMaterial3Expressive.current) {
-        ExpressiveSettingsSheet(title,buttons,sessionActions,showProgramResume,programResume,onDismiss)
-    } else SettingsDrawer(title,"Close terminal menu",onDismiss,hazeState,subtitle=subtitle.ifBlank {null},content=rows)
+    ExpressiveSettingsSheet(title,buttons,sessionActions,showProgramResume,programResume,onDismiss)
 
 }
 
 @Composable internal fun TerminalActionButtons(
     actions: List<TerminalDrawerAction>,
     onRunAction: () -> Unit,
-    expressive: Boolean = false,
 ) {
     val colors = MaterialTheme.colorScheme
-    val buttonColor = if (expressive) colors.surfaceVariant else colors.surfaceVariant.copy(alpha = .45f).compositeOver(colors.surface)
-    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(if(expressive) 2.dp else 6.dp)) {
+    val buttonColor = colors.surfaceVariant
+    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
         for ((index,action) in actions.withIndex()) {
             val start=if(index==0) 24.dp else 6.dp
             val end=if(index==actions.lastIndex) 24.dp else 6.dp
-            val shape=if(expressive) RoundedCornerShape(start,end,end,start) else RoundedCornerShape(12.dp)
+            val shape=RoundedCornerShape(start,end,end,start)
             val tint = if (action.enabled) colors.onSurface else colors.onSurface.copy(alpha = .38f)
             Column(
                 Modifier.weight(1f).fillMaxHeight().heightIn(min = 48.dp)
@@ -139,26 +125,12 @@ internal data class TerminalDrawerAction(
     actions: List<TerminalDrawerAction>,
     onRunAction: () -> Unit,
 ) {
-    if(LocalMaterial3Expressive.current) {
-        Column(verticalArrangement=Arrangement.spacedBy(2.dp)) {
-            actions.forEachIndexed {index,action->
-                TerminalDrawerRow(action,Modifier.clip(settingsGroupShape(index,actions.lastIndex))
-                    .background(MaterialTheme.colorScheme.surfaceVariant)) {
-                    if(!action.opensDrawer) onRunAction()
-                    action.run()
-                }
-            }
-        }
-        return
-    }
-    SettingsCard {
-        Column(Modifier.fillMaxWidth()) {
-            actions.forEachIndexed { index, action ->
-                if (index > 0) SettingsDivider()
-                TerminalDrawerRow(action) {
-                    if (!action.opensDrawer) onRunAction()
-                    action.run()
-                }
+    Column(verticalArrangement=Arrangement.spacedBy(2.dp)) {
+        actions.forEachIndexed {index,action->
+            TerminalDrawerRow(action,Modifier.clip(settingsGroupShape(index,actions.lastIndex))
+                .background(MaterialTheme.colorScheme.surfaceVariant)) {
+                if(!action.opensDrawer) onRunAction()
+                action.run()
             }
         }
     }

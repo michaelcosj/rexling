@@ -35,28 +35,26 @@ import androidx.compose.ui.unit.dp
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable internal fun PreferencesPage(section: SettingsCategory,onClose: ()->Unit,onAlerts: ()->Unit={},
     onRemoteHosts: ()->Unit={},onPortForwards: ()->Unit={},
-    shortcutGesture: ControlShortcutGesture=ControlShortcutGesture.HOLD,onShortcutGesture: (ControlShortcutGesture)->Unit={},onNeovim: ()->Unit={},
-    arrowJoystickEnabled: Boolean=true,onArrowJoystick: (Boolean)->Unit={},enterSubmits: Boolean=false,onEnterSubmits: (Boolean)->Unit={},toolbarWithKeyboardOnly: Boolean=false,onToolbarWithKeyboardOnly: (Boolean)->Unit={},tabLayouts: Map<TabWidthClass,TabBarLayout> = emptyMap(),tabWidth: Pair<TabWidthClass,Int> = TabWidthClass.NARROW to 0,onTabLayout: (TabWidthClass,TabBarLayout)->Unit={_,_->},codexTitleAttention: Boolean=false,onCodexTitleAttention: (Boolean)->Unit={},
+    onNeovim: ()->Unit={},
+    arrowJoystickEnabled: Boolean=true,onArrowJoystick: (Boolean)->Unit={},enterSubmits: Boolean=false,onEnterSubmits: (Boolean)->Unit={},toolbarWithKeyboardOnly: Boolean=false,onToolbarWithKeyboardOnly: (Boolean)->Unit={},codexTitleAttention: Boolean=false,onCodexTitleAttention: (Boolean)->Unit={},
     paneLayouts: Map<PaneOrientation,Boolean> = emptyMap(),paneOrientation: PaneOrientation=currentPaneOrientation(),
     onPaneLayout: (PaneOrientation,Boolean)->Unit={_,_->},
     minimizeFloatingPanes: Boolean=false,onMinimizeFloatingPanes: (Boolean)->Unit={},onNetwork: ()->Unit={},
     paneIndicatorStyle: PaneIndicatorStyle=PaneIndicatorStyle.DOTS,onPaneIndicatorStyle: (PaneIndicatorStyle)->Unit={},
     keepScreenAwake: KeepScreenAwake=KeepScreenAwake.SYSTEM,onKeepScreenAwake: (KeepScreenAwake)->Unit={},onToolbar: ()->Unit={},onControlItems: ()->Unit={},onSshKeys: ()->Unit={},
-    compactHeaderMode: CompactHeaderMode=CompactHeaderMode.NEVER,onCompactHeaderMode: (CompactHeaderMode)->Unit={},
     immersiveStatusBar: Boolean=false,onImmersiveStatusBar: (Boolean)->Unit={},
     toolbarSystemColors: Boolean=false,onToolbarSystemColors: (Boolean)->Unit={},
     hideKeyboardAfterSending: Boolean=false,onHideKeyboardAfterSending: (Boolean)->Unit={},
     separateSendAndNewline: Boolean=false,onSeparateSendAndNewline: (Boolean)->Unit={},
+    allowSessionSwitching: Boolean=false,onAllowSessionSwitching: (Boolean)->Unit={},
     followRexFocus: Boolean=false,onFollowRexFocus: (Boolean)->Unit={},
-    classicInterface: Boolean=false,onClassicInterface: (Boolean)->Unit={},
 ) {
-    val classicWorkspace=!LocalMaterial3Expressive.current
     val scroll=rememberScrollState()
     SettingsPage(section.title,onBack=onClose,scrollUnderHeader=true) {
         Column(Modifier.fillMaxWidth().weight(1f).settingsVerticalScroll(scroll)
             .padding(horizontal=16.dp).padding(top=8.dp,bottom=12.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
             if(section==SettingsCategory.WORKSPACE) {
-                if(classicWorkspace) TabLayoutPreferences(tabLayouts,tabWidth,onTabLayout)
+
                 PaneLayoutPreferences(paneLayouts,paneOrientation,onPaneLayout,minimizeFloatingPanes,onMinimizeFloatingPanes)
                 SettingsSection("Pane focus",compact=true) {
                     Row(Modifier.fillMaxWidth().toggleable(followRexFocus,role=Role.Switch,onValueChange=onFollowRexFocus)
@@ -69,22 +67,24 @@ import androidx.compose.ui.unit.dp
                         }
                         Switch(checked=followRexFocus,onCheckedChange=null)
                     }
-                }
-                if(classicWorkspace) SettingsSection("Pane indicator",compact=true) {
-                    Column(Modifier.fillMaxWidth().padding(horizontal=16.dp,vertical=10.dp)) {
-                        PreferenceSegments(PaneIndicatorStyle.entries,paneIndicatorStyle,{it.title},
-                            showCheck=true,onSelect=onPaneIndicatorStyle)
+                    if (followRexFocus) {
+                        SettingsDivider()
+                        Row(Modifier.fillMaxWidth().toggleable(allowSessionSwitching,role=Role.Switch,onValueChange=onAllowSessionSwitching)
+                            .padding(start=32.dp,end=16.dp,top=10.dp,bottom=10.dp),verticalAlignment=Alignment.CenterVertically,
+                            horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+                            Column(Modifier.weight(1f)) {
+                                Text("Allow session and tab switching",style=WorkspaceType.row)
+                                Text("Let Rex commands sent to this device open a session or tab.",style=PreferenceType.detail,
+                                    color=MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            Switch(checked=allowSessionSwitching,onCheckedChange=null)
+                        }
                     }
                 }
+
             }
             if(section==SettingsCategory.WORKSPACE) SettingsSection("Screen",compact=true) {
-                if(classicWorkspace) {
-                    Column(Modifier.fillMaxWidth().padding(horizontal=16.dp,vertical=10.dp),verticalArrangement=Arrangement.spacedBy(6.dp)) {
-                        Text("Compact top bar",style=WorkspaceType.pane)
-                        PreferenceSegments(CompactHeaderMode.entries,compactHeaderMode,{it.label},showCheck=true,onSelect=onCompactHeaderMode)
-                    }
-                    SettingsDivider()
-                }
+
                 Row(Modifier.fillMaxWidth().toggleable(immersiveStatusBar,role=androidx.compose.ui.semantics.Role.Switch,onValueChange=onImmersiveStatusBar)
                     .padding(horizontal=16.dp,vertical=10.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
                     Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)) {
@@ -171,14 +171,7 @@ import androidx.compose.ui.unit.dp
                     Switch(checked=hideKeyboardAfterSending,onCheckedChange=null)
                 }
                 SettingsDivider()
-                Column(Modifier.fillMaxWidth().padding(horizontal=16.dp,vertical=10.dp),verticalArrangement=Arrangement.spacedBy(6.dp)) {
-                    Text("Ctrl shortcuts",style=WorkspaceType.pane)
-                    Text("Open the ^ shortcut list with",style=PreferenceType.detail,color=MaterialTheme.colorScheme.onSurfaceVariant)
-                    PreferenceSegments(ControlShortcutGesture.entries,shortcutGesture,
-                        {if(it==ControlShortcutGesture.HOLD) "Hold" else "Double tap"},showCheck=true,onSelect=onShortcutGesture)
-                }
-                SettingsDivider()
-                SettingsRow("Ctrl shortcut buttons","Customize keys and key sequences",SettingsGlyph.COMMAND,onControlItems)
+                SettingsRow("Ctrl shortcut buttons","Hold Ctrl for shortcuts. Double-tap to lock.",SettingsGlyph.COMMAND,onControlItems)
                 SettingsDivider()
                 SettingsRow("Neovim shortcuts","Customize the floating key menu",SettingsGlyph.COMMAND,onNeovim)
             }
@@ -206,12 +199,6 @@ import androidx.compose.ui.unit.dp
                 }
             }
             if(section==SettingsCategory.ADVANCED) SettingsSection("Experimental",compact=true) {
-                Row(Modifier.fillMaxWidth().toggleable(value=classicInterface,role=androidx.compose.ui.semantics.Role.Switch,onValueChange=onClassicInterface)
-                    .padding(horizontal=16.dp,vertical=10.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
-                    Text("Use classic UI",Modifier.weight(1f),style=WorkspaceType.row)
-                    Switch(checked=classicInterface,onCheckedChange=null)
-                }
-                SettingsDivider()
                 Row(Modifier.fillMaxWidth().toggleable(value=codexTitleAttention,role=androidx.compose.ui.semantics.Role.Switch,onValueChange=onCodexTitleAttention)
                     .padding(horizontal=16.dp,vertical=10.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
                     Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)) {
@@ -221,20 +208,6 @@ import androidx.compose.ui.unit.dp
                     Switch(checked=codexTitleAttention,onCheckedChange=null)
                 }
             }
-        }
-    }
-}
-
-@Composable private fun TabLayoutPreferences(layouts: Map<TabWidthClass,TabBarLayout>,window: Pair<TabWidthClass,Int>,
-    onChange: (TabWidthClass,TabBarLayout)->Unit) {
-    val (current,widthDp)=window
-    var editing by rememberSaveable(current) {mutableStateOf<TabWidthClass?>(current)}
-    PreferenceProfiles("Tabs by window width","Follows the width available to Rexling, including in split screen.",
-        Modifier.testTag("Tab width profiles")) {
-        TabWidthClass.entries.forEachIndexed {index,profile->
-            if(index>0) ProfileDivider()
-            TabLayoutProfile(profile,layouts[profile] ?: TabBarLayout(),profile==current,widthDp,profile==editing,
-                onToggle={editing=if(editing==profile) null else profile},onChange={onChange(profile,it)})
         }
     }
 }
@@ -289,27 +262,6 @@ private fun paneLayoutLabel(multiple: Boolean)=if(multiple) "Multiple panes" els
     HorizontalDivider(thickness=.5.dp,color=MaterialTheme.colorScheme.outlineVariant.copy(alpha=.65f))
 }
 
-@Composable private fun TabLayoutProfile(profile: TabWidthClass,layout: TabBarLayout,current: Boolean,widthDp: Int,
-    expanded: Boolean,onToggle: ()->Unit,onChange: (TabBarLayout)->Unit) {
-    val description=when(profile) {
-        TabWidthClass.NARROW->"Phones and small split-screen windows"
-        TabWidthClass.MEDIUM->"Folded foldables and larger split-screen windows"
-        TabWidthClass.WIDE->"Tablets and unfolded foldables"
-    }
-    val summary=if(layout.side) "${layout.position.label} tabs · ${layout.style.label.lowercase()}" else "Bottom tabs"
-    PreferenceProfile(profile.title,summary,current,expanded,onToggle,description,icon={TabWidthGlyph(profile,expanded)}) {
-        Text("Position",style=WorkspaceType.pane)
-        PreferenceSegments(TabBarPosition.entries,layout.position,{it.label}) {onChange(layout.copy(position=it))}
-        if(layout.side) {
-            Spacer(Modifier.height(2.dp))
-            Text("Sidebar style",style=WorkspaceType.pane)
-            PreferenceSegments(TabRailStyle.entries,layout.style,{it.label}) {onChange(layout.copy(style=it))}
-        }
-        Text(if(current && widthDp>0) "${profile.range} · This window is $widthDp dp" else profile.range,
-            style=PreferenceType.paneDetail,color=MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-}
-
 @Composable private fun PreferenceProfile(title: String,summary: String,current: Boolean,expanded: Boolean,
     onToggle: ()->Unit,description: String?=null,icon: @Composable ()->Unit,content: @Composable ColumnScope.()->Unit) {
     val colors=MaterialTheme.colorScheme
@@ -338,25 +290,23 @@ private fun paneLayoutLabel(multiple: Boolean)=if(multiple) "Multiple panes" els
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable internal fun <T> PreferenceSegments(options: List<T>,selected: T?,label: (T)->String,showCheck: Boolean=false,onSelect: (T)->Unit) {
     val colors=MaterialTheme.colorScheme
-    if(LocalMaterial3Expressive.current) {
-        Row(Modifier.fillMaxWidth().selectableGroup(),horizontalArrangement=Arrangement.spacedBy(3.dp)) {
-            options.forEachIndexed {index,option->
-                val active=option==selected
-                val start=if(active || index==0) 26.dp else 7.dp
-                val end=if(active || index==options.lastIndex) 26.dp else 7.dp
-                Surface(selected=active,onClick={onSelect(option)},modifier=Modifier.weight(1f),
-                    shape=RoundedCornerShape(start,end,end,start),
-                    color=if(active) colors.inverseSurface else colors.surface,
-                    contentColor=if(active) colors.inverseOnSurface else colors.onSurface) {
-                    Box(Modifier.heightIn(min=52.dp).padding(horizontal=4.dp,vertical=4.dp),contentAlignment=Alignment.Center) {
-                        Text(label(option),style=if(active) ExpressiveType.selected else ExpressiveType.row,
-                            textAlign=TextAlign.Center)
-                    }
+    Row(Modifier.fillMaxWidth().selectableGroup(),horizontalArrangement=Arrangement.spacedBy(3.dp)) {
+        options.forEachIndexed {index,option->
+            val active=option==selected
+            val start=if(active || index==0) 26.dp else 7.dp
+            val end=if(active || index==options.lastIndex) 26.dp else 7.dp
+            Surface(selected=active,onClick={onSelect(option)},modifier=Modifier.weight(1f),
+                shape=RoundedCornerShape(start,end,end,start),
+                color=if(active) colors.inverseSurface else colors.surface,
+                contentColor=if(active) colors.inverseOnSurface else colors.onSurface) {
+                Box(Modifier.heightIn(min=52.dp).padding(horizontal=4.dp,vertical=4.dp),contentAlignment=Alignment.Center) {
+                    Text(label(option),style=if(active) ExpressiveType.selected else ExpressiveType.row,
+                        textAlign=TextAlign.Center)
                 }
             }
         }
-        return
     }
+    return
     SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
         options.forEachIndexed {index,option->
             val active=option==selected
@@ -366,30 +316,6 @@ private fun paneLayoutLabel(multiple: Boolean)=if(multiple) "Multiple panes" els
                 Text(label(option),style=WorkspaceType.row,fontWeight=if(active) FontWeight.SemiBold else FontWeight.Normal,
                     textAlign=TextAlign.Center,maxLines=2,overflow=TextOverflow.Ellipsis)
             }
-        }
-    }
-}
-
-@Composable private fun TabWidthGlyph(width: TabWidthClass,active: Boolean) {
-    val colors=MaterialTheme.colorScheme
-    val strokeColor=if(active) colors.primary else colors.onSurfaceVariant
-    Canvas(Modifier.size(40.dp,32.dp)) {
-        val deviceWidth=when(width) {
-            TabWidthClass.NARROW->12.dp
-            TabWidthClass.MEDIUM->20.dp
-            TabWidthClass.WIDE->34.dp
-        }.toPx()
-        val height=26.dp.toPx()
-        val corner=CornerRadius(3.5.dp.toPx())
-        val stroke=1.5.dp.toPx()
-        val origin=Offset((size.width-deviceWidth)/2,(size.height-height)/2)
-        val device=Size(deviceWidth,height)
-        if(active) drawRoundRect(colors.primaryContainer,origin,device,corner)
-        drawRoundRect(strokeColor,origin,device,corner,style=Stroke(stroke))
-        if(width!=TabWidthClass.NARROW) {
-            val hinge=if(width==TabWidthClass.WIDE) center.x else origin.x+4.dp.toPx()
-            val inset=if(width==TabWidthClass.WIDE) 0.dp else 3.dp
-            drawLine(strokeColor,Offset(hinge,origin.y+inset.toPx()),Offset(hinge,origin.y+height-inset.toPx()),stroke)
         }
     }
 }
@@ -404,11 +330,4 @@ private fun paneLayoutLabel(multiple: Boolean)=if(multiple) "Multiple panes" els
         if(active) drawRoundRect(colors.primaryContainer,origin,device,corner)
         drawRoundRect(if(active) colors.primary else colors.onSurfaceVariant,origin,device,corner,style=Stroke(1.5.dp.toPx()))
     }
-}
-
-@Composable internal fun InterfaceUpdateNotice(onDismiss: () -> Unit) {
-    RexAlertDialog(onDismissRequest = onDismiss,
-        title = { Text("Rexling has a new look") },
-        text = { Text("Material 3 is now the default. To return to the previous interface, turn on Use classic UI in Settings → Advanced → Experimental.") },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Got it") } })
 }

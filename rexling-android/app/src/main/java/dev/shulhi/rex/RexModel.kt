@@ -30,39 +30,6 @@ internal const val KEYBOARD_ENTER_SUBMITS = "keyboard_enter_submits"
 internal const val SEPARATE_SEND_AND_NEWLINE = "keyboard_separate_send_and_newline"
 internal const val DefaultSeparateSendAndNewline=true
 
-private const val ClassicInterfaceKey = "experimental_classic_interface"
-private const val InterfaceNoticePendingKey = "material_default_notice_pending"
-private const val FormerExpressiveKey = "experimental_material3_expressive"
-
-internal class InterfacePreference(private val preferences: SharedPreferences, wasUpdated: Boolean) {
-    init {
-        if (!preferences.contains(ClassicInterfaceKey)) {
-            val usedClassic = (wasUpdated || preferences.all.isNotEmpty()) &&
-                !preferences.getBoolean(FormerExpressiveKey, false)
-            preferences.edit {
-                putBoolean(ClassicInterfaceKey, false)
-                putBoolean(InterfaceNoticePendingKey, usedClassic)
-                remove(FormerExpressiveKey)
-            }
-        }
-    }
-
-    var classic by mutableStateOf(preferences.getBoolean(ClassicInterfaceKey, false))
-        private set
-    var noticePending by mutableStateOf(preferences.getBoolean(InterfaceNoticePendingKey, false))
-        private set
-
-    fun setClassicInterface(enabled: Boolean) {
-        preferences.edit { putBoolean(ClassicInterfaceKey, enabled) }
-        classic = enabled
-    }
-
-    fun dismissNotice() {
-        preferences.edit { putBoolean(InterfaceNoticePendingKey, false) }
-        noticePending = false
-    }
-}
-
 class RexModel @JvmOverloads constructor(application: Application, preferenceName: String="rex") : AndroidViewModel(application) {
     internal var activityVisible by mutableStateOf(false)
         private set
@@ -159,10 +126,6 @@ class RexModel @JvmOverloads constructor(application: Application, preferenceNam
         if(profile==null) {onCopied();images.notice="The original Rex server is no longer available.";return false}
         return images.start(uri,target,onCopied=onCopied)
     }
-    internal val interfacePreference = InterfacePreference(preferences,
-        application.packageManager.getPackageInfo(application.packageName, 0).let { it.lastUpdateTime > it.firstInstallTime })
-    internal val material3Expressive get() = !interfacePreference.classic
-
     internal var expressiveMonochrome by mutableStateOf(preferences.getBoolean("expressive_monochrome", false))
         private set
     internal fun changeExpressiveMonochrome(enabled: Boolean) {
@@ -192,6 +155,12 @@ class RexModel @JvmOverloads constructor(application: Application, preferenceNam
     }
     internal var backgroundAlerts by mutableStateOf(preferences.getBoolean(BackgroundAlerts.ENABLED,false))
         private set
+    internal var needsYouAlertsOnly by mutableStateOf(preferences.getBoolean(BackgroundAlerts.NEEDS_YOU_ONLY,false))
+        private set
+    internal fun changeNeedsYouAlertsOnly(value: Boolean) {
+        needsYouAlertsOnly=value
+        preferences.edit {putBoolean(BackgroundAlerts.NEEDS_YOU_ONLY,value)}
+    }
     internal var notificationNotice by mutableStateOf("")
     private var pendingAlert: AlertDestination?=null
     private val alertsListener=SharedPreferences.OnSharedPreferenceChangeListener {_,key->if(key==BackgroundAlerts.ENABLED) {
@@ -244,26 +213,11 @@ class RexModel @JvmOverloads constructor(application: Application, preferenceNam
         }
         return preferences.getInt("overlay_glass_level_$theme",legacyLevel).coerceIn(0,100)
     }
-    internal var overlayGlassLevels by mutableStateOf(OverlayGlassLevels().let {defaults->
+    internal val overlayGlassLevels = OverlayGlassLevels().let { defaults ->
         OverlayGlassLevels(
-            light=readOverlayGlassLevel("light",defaults.light),
-            dark=readOverlayGlassLevel("dark",defaults.dark),
+            light = readOverlayGlassLevel("light", defaults.light),
+            dark = readOverlayGlassLevel("dark", defaults.dark),
         )
-    })
-        private set
-    internal fun changeOverlayGlassLevel(theme: OverlayGlassTheme,value: Int) {
-        val level=value.coerceIn(0,100)
-        val updated=when(theme) {
-            OverlayGlassTheme.LIGHT -> overlayGlassLevels.copy(light=level)
-            OverlayGlassTheme.DARK -> overlayGlassLevels.copy(dark=level)
-            OverlayGlassTheme.BOTH -> OverlayGlassLevels(light=level,dark=level)
-        }
-        if(overlayGlassLevels==updated) return
-        overlayGlassLevels=updated
-        preferences.edit {
-            putInt("overlay_glass_level_light",updated.light)
-            putInt("overlay_glass_level_dark",updated.dark)
-        }
     }
     internal var immersiveStatusBar by mutableStateOf(preferences.getBoolean("immersive_status_bar",false))
         private set
@@ -360,6 +314,13 @@ class RexModel @JvmOverloads constructor(application: Application, preferenceNam
         private set
     internal var followRexFocus by mutableStateOf(preferences.getBoolean(FOLLOW_REX_FOCUS,false))
         private set
+    internal var allowSessionSwitching by mutableStateOf(preferences.getBoolean(ALLOW_SESSION_SWITCHING,false))
+        private set
+    internal fun changeAllowSessionSwitching(value: Boolean) {
+        allowSessionSwitching=value
+        preferences.edit {putBoolean(ALLOW_SESSION_SWITCHING,value)}
+        connections.values.forEach {it.setFollowRexFocus(followRexFocus)}
+    }
     internal fun changeFollowRexFocus(value: Boolean) {
         followRexFocus=value
         preferences.edit {putBoolean(FOLLOW_REX_FOCUS,value)}
@@ -403,25 +364,6 @@ class RexModel @JvmOverloads constructor(application: Application, preferenceNam
     internal var arrowJoystickEnabled by mutableStateOf(preferences.getBoolean("arrow_joystick_enabled",true))
         private set
     internal fun changeArrowJoystick(value: Boolean) {arrowJoystickEnabled=value;preferences.edit {putBoolean("arrow_joystick_enabled",value)}}
-    // Earlier builds on this branch saved layouts by fold posture; their choices seed the width classes
-    // they correspond to (folded is medium, unfolded landscape is wide).
-    internal val tabLayouts=androidx.compose.runtime.mutableStateMapOf<TabWidthClass,TabBarLayout>().apply {
-        val earlier=mapOf(TabWidthClass.MEDIUM to "tab_layout_folded",TabWidthClass.WIDE to "tab_layout_unfolded_landscape")
-        TabWidthClass.entries.forEach {width->
-            val fallback=TabBarLayout.decode(earlier[width]?.let {preferences.getString(it,null)},
-                when(width) {
-                    TabWidthClass.NARROW -> TabBarLayout()
-                    TabWidthClass.MEDIUM -> TabBarLayout(position=TabBarPosition.LEFT)
-                    TabWidthClass.WIDE -> TabBarLayout(TabBarPosition.LEFT,TabRailStyle.TITLES)
-                })
-            put(width,TabBarLayout.decode(preferences.getString(width.key,null),fallback))
-        }
-    }
-    internal fun tabLayout(width: TabWidthClass)=tabLayouts[width] ?: TabBarLayout()
-    internal fun changeTabLayout(width: TabWidthClass,layout: TabBarLayout) {
-        tabLayouts[width]=layout
-        preferences.edit {putString(width.key,layout.encode())}
-    }
     internal var wideSidebarWidth by mutableStateOf(preferences.getInt("wide_sidebar_width",267)
         .takeIf {it in MinWideSidebarWidth..MaxWideSidebarWidth})
         private set
@@ -448,18 +390,6 @@ class RexModel @JvmOverloads constructor(application: Application, preferenceNam
     internal var toolbarSystemColors by mutableStateOf(preferences.getBoolean("keyboard_toolbar_system_colors",true))
         private set
     internal fun changeToolbarSystemColors(value: Boolean) {toolbarSystemColors=value;preferences.edit {putBoolean("keyboard_toolbar_system_colors",value)}}
-    internal var compactHeaderMode by mutableStateOf(
-        preferences.getString("compact_header_mode",null)?.let {saved->CompactHeaderMode.entries.firstOrNull {it.name==saved}}
-            ?: when {
-                !preferences.contains("compact_header_with_keyboard")->CompactHeaderMode.ALWAYS
-                preferences.getBoolean("compact_header_with_keyboard",false)->CompactHeaderMode.WITH_KEYBOARD
-                else->CompactHeaderMode.NEVER
-            })
-        private set
-    internal fun changeCompactHeaderMode(value: CompactHeaderMode) {
-        compactHeaderMode=value
-        preferences.edit {putString("compact_header_mode",value.name)}
-    }
     internal var enterSubmits by mutableStateOf(preferences.getBoolean(KEYBOARD_ENTER_SUBMITS,false))
         private set
     internal fun changeEnterSubmits(value: Boolean) {enterSubmits=value;preferences.edit {putBoolean(KEYBOARD_ENTER_SUBMITS,value)}}
@@ -475,9 +405,6 @@ class RexModel @JvmOverloads constructor(application: Application, preferenceNam
         hideKeyboardAfterSending = value
         preferences.edit { putBoolean(HIDE_KEYBOARD_AFTER_SENDING, value) }
     }
-    internal var shortcutGesture by mutableStateOf(runCatching {ControlShortcutGesture.valueOf(preferences.getString("ctrl_shortcut_gesture","HOLD")!!)}.getOrDefault(ControlShortcutGesture.HOLD))
-        private set
-    internal fun changeShortcutGesture(value: ControlShortcutGesture) {shortcutGesture=value;preferences.edit {putString("ctrl_shortcut_gesture",value.name)}}
     internal var neovimShortcutLayout by mutableStateOf(runCatching {NeovimShortcutLayout.valueOf(preferences.getString("neovim_shortcut_layout","CIRCULAR")!!)}.getOrDefault(NeovimShortcutLayout.CIRCULAR))
         private set
     internal fun changeNeovimShortcutLayout(value: NeovimShortcutLayout) {neovimShortcutLayout=value;preferences.edit {putString("neovim_shortcut_layout",value.name)}}
@@ -976,7 +903,7 @@ class RexModel @JvmOverloads constructor(application: Application, preferenceNam
         foreground=false;updateActivity();networkJob?.cancel();networkChecks.values.forEach {it.cancel()};networkChecks.clear();networkMonitor.stop()
         connectionFeedbackTimers.keys.toList().forEach(::resetConnectionFeedback)
         timedOutConnections=emptySet()
-        connections.values.forEach {it.pause(backgroundConnectionMinutes)}
+        connections.forEach {(id,client)->client.pause(backgroundConnectionMinutes,if(backgroundAlerts && id in desired) id else "")}
     }
     fun resume() {
         foreground=true;networkMonitor.start();LocalNetworkPermission.refresh(getApplication())

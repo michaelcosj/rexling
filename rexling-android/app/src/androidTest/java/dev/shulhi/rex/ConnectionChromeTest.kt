@@ -1,4 +1,6 @@
 package dev.shulhi.rex
+
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -32,10 +34,8 @@ class ConnectionChromeTest {
         var dark by mutableStateOf(false)
         var retries=0
         val detail="The host did not complete the connection."
-        ui.setContent { CompositionLocalProvider(LocalMaterial3Expressive provides true) {
-            RexTheme(dark,ThemeCatalog.defaults[if(dark) 0 else 1]) {
-                ConnectionNotice(ConnectionFeedback(ConnectionNoticeKind.FAILED,detail),{retries++})
-            }
+        ui.setContent { RexTheme(dark,ThemeCatalog.defaults[if(dark) 0 else 1]) {
+            ConnectionNotice(ConnectionFeedback(ConnectionNoticeKind.FAILED,detail),{retries++})
         }}
         for(night in listOf(false,true)) {
             ui.runOnIdle {dark=night}
@@ -51,11 +51,9 @@ class ConnectionChromeTest {
         var retries=0
         var hosts=0
         val host=ServerProfile.create("Workstation","https://work.example","work")
-        ui.setContent { CompositionLocalProvider(LocalMaterial3Expressive provides true) {
-            RexTheme(true,ThemeCatalog.defaults[0]) {
-                ConnectionNotice(ConnectionFeedback(ConnectionNoticeKind.FAILED,"Host not found"),
-                    {retries++},host=host,onHosts={hosts++})
-            }
+        ui.setContent { RexTheme(true,ThemeCatalog.defaults[0]) {
+            ConnectionNotice(ConnectionFeedback(ConnectionNoticeKind.FAILED,"Host not found"),
+                {retries++},host=host,onHosts={hosts++})
         }}
         ui.onNodeWithText("Workstation").assertIsDisplayed()
         ui.onNodeWithText("Host not found").assertIsDisplayed()
@@ -67,12 +65,10 @@ class ConnectionChromeTest {
     @Test fun expressiveUndoCentersAndClearsTopActionsAtNarrowWidths() {
         var width by mutableStateOf(220.dp)
         var undo=0
-        ui.setContent { CompositionLocalProvider(LocalMaterial3Expressive provides true) {
-            Box(Modifier.size(width,180.dp).testTag("Workspace")) {
-                ClosedTerminalNotice(false,remember {HazeState()},{undo++},{},
-                    Modifier.align(Alignment.TopCenter).clearTopActions(width==220.dp,true).testTag("Undo pill"))
-                ExpressiveTopActions(width==220.dp,true,{},{},Modifier.align(Alignment.TopEnd))
-            }
+        ui.setContent { Box(Modifier.size(width,180.dp).testTag("Workspace")) {
+            ClosedTerminalNotice(false,remember {HazeState()},{undo++},{},
+                Modifier.align(Alignment.TopCenter).clearTopActions(width==220.dp,true).testTag("Undo pill"))
+            ExpressiveTopActions(width==220.dp,true,{},{},Modifier.align(Alignment.TopEnd))
         }}
         for(w in listOf(220.dp,360.dp)) {
             ui.runOnIdle {width=w}
@@ -89,12 +85,10 @@ class ConnectionChromeTest {
     @Test fun expressiveStatusAndTransferPillsShareTheSingleLineHeight() {
         val target = ImageTarget("fixture", "https://fixture", "s", "b", 1, 1, ProgramKind.CODEX, "Fixture")
         ui.setContent {
-            CompositionLocalProvider(LocalMaterial3Expressive provides true) {
-                Column {
-                    ConnectionNotice(ConnectionFeedback(ConnectionNoticeKind.OFFLINE), {}, Modifier.testTag("status"))
-                    ImageUploadOverlay(ImageUploadStatus(target, ImagePhase.SUCCESS), {}, {}, Modifier.testTag("upload"))
-                    ClosedTerminalNotice(false, remember { HazeState() }, {}, {}, Modifier.testTag("undo"))
-                }
+            Column {
+                ConnectionNotice(ConnectionFeedback(ConnectionNoticeKind.OFFLINE), {}, Modifier.testTag("status"))
+                ImageUploadOverlay(ImageUploadStatus(target, ImagePhase.SUCCESS), {}, {}, Modifier.testTag("upload"))
+                ClosedTerminalNotice(false, remember { HazeState() }, {}, {}, Modifier.testTag("undo"))
             }
         }
         for (tag in listOf("status", "upload", "undo")) {
@@ -107,11 +101,9 @@ class ConnectionChromeTest {
         var width by mutableStateOf(360.dp)
         var taken = false
         ui.setContent {
-            CompositionLocalProvider(LocalMaterial3Expressive provides true) {
-                Column(Modifier.size(width, 240.dp)) {
-                    ClosedTerminalNotice(false, remember { HazeState() }, {}, {}, Modifier.testTag("undo"))
-                    OtherOwnerNotice("pane", true, true, 120 to 40, { taken = true }, Modifier.testTag("take"))
-                }
+            Column(Modifier.size(width, 240.dp)) {
+                ClosedTerminalNotice(false, remember { HazeState() }, {}, {}, Modifier.testTag("undo"))
+                OtherOwnerNotice("pane", true, true, 120 to 40, { taken = true }, Modifier.testTag("take"))
             }
         }
         ui.mainClock.advanceTimeBy(500)
@@ -173,7 +165,7 @@ class ConnectionChromeTest {
         ui.setContent {MaterialTheme {
             Column {
                 Box(Modifier.size(310.dp,56.dp).testTag("Header"))
-                Box(Modifier.size(310.dp,160.dp).underWorkspaceHeader {overlap}) {
+                Box(Modifier.size(310.dp,160.dp).offset(y=(-24).dp)) {
                     OtherOwnerNotice("b",true,true,67 to 25,{},
                         modifier=otherOwnerNoticePosition({overlap},cornerClearance.value).testTag("Takeover pill"))
                 }
@@ -194,12 +186,10 @@ class ConnectionChromeTest {
         val inset=with(ui.density) {32.dp.roundToPx()}
         var takes=0
         ui.setContent {
-            CompositionLocalProvider(LocalMaterial3Expressive provides true) {
-                RexTheme(dark,ThemeCatalog.defaults[if(dark) 0 else 1]) {
-                    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).testTag("Workspace")) {
-                        OtherOwnerNotice("a",true,true,80 to 24,{takes++},
-                            otherOwnerNoticePosition({inset},0.dp,start=true).testTag("Takeover"))
-                    }
+            RexTheme(dark,ThemeCatalog.defaults[if(dark) 0 else 1]) {
+                Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).testTag("Workspace")) {
+                    OtherOwnerNotice("a",true,true,80 to 24,{takes++},
+                        otherOwnerNoticePosition({inset},0.dp,start=true).testTag("Takeover"))
                 }
             }
         }
