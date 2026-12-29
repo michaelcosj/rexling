@@ -369,11 +369,6 @@ internal fun MultiPaneLayout(
                 // Keep the padding fixed while the outline animates so the PTY grid stays the same.
                 .padding(0.dp)) {
                 val files = LocalFilesWorkspace.current
-                if (files != null && pane.id in files.browsers) {
-                    val filesTop = (with(density) { statusGutter.toDp() } - y).coerceAtLeast(0.dp)
-                    FilesPane(files, pane.id, active, filesTop, if (touchesBottom) floatingControlsHeight + 8.dp else 8.dp) { if (!active) onFocus(pane.id, null) }
-                    return@Box
-                }
                 val live=active && pane.id==liveBlock
                 val paneFrame by remember(client,pane.id) {
                     derivedStateOf(referentialEqualityPolicy()) { client.paneFrames[pane.id] }
@@ -394,6 +389,10 @@ internal fun MultiPaneLayout(
                 val controlBackdrop=if(resizeBackdrop!=null && pane.id==selectedFloat?.id) resizeBackdrop
                     else rememberPaneControlBackdrop(showScrollToLatest || toolbarVisible || (!retiring && pane.id in otherOwnedBlocks),
                         Color(palette.background))
+                if (files != null && pane.id in files.browsers) {
+                    val filesTop = (with(density) { statusGutter.toDp() } - y).coerceAtLeast(0.dp)
+                    FilesPane(files, pane.id, active, filesTop, if (touchesBottom) floatingControlsHeight + 8.dp else 8.dp) { if (!active) onFocus(pane.id, null) }
+                } else {
                 var paneView by remember {mutableStateOf<TerminalView?>(null)}
                 LaunchedEffect(toolbarVisible,paneView) {
                     // An idle mirror may not repaint until it receives more output.
@@ -513,6 +512,7 @@ internal fun MultiPaneLayout(
                         OpeningTerminalLabel(scheme.onSurfaceVariant,Modifier.align(Alignment.Center))
                     }
                 }
+                }
                 if(toolbarVisible) {
                     val splitPane: (PaneSplit)->Unit={split->
                         menuFor=null
@@ -586,7 +586,7 @@ internal fun MultiPaneLayout(
                             }
                         }
                     }
-                } else {
+                } else if(files==null || pane.id !in files.browsers) {
                     for(corner in listOf(Alignment.TopStart,Alignment.TopEnd)) {
                         Box(Modifier.align(corner).padding(top=toolbarInset).size(44.dp)
                             .semantics {contentDescription=if(corner==Alignment.TopStart) "Pane actions, top left" else "Pane actions"}

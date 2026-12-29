@@ -21,8 +21,11 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -70,13 +73,13 @@ private fun readPreview(file: File, width: Int, height: Int): Preview {
 }
 
 @Composable internal fun FilePreview(target: FileDownloadTarget,downloads: FileDownloads,textSize: Float,
-    modifier: Modifier,onClose: ()->Unit) {
+    modifier: Modifier,bottomInset: Dp,onClose: ()->Unit) {
     val context = LocalContext.current
     val colors = MaterialTheme.colorScheme
     BoxWithConstraints(modifier,contentAlignment=Alignment.Center) {
         val density=LocalDensity.current
         val width=with(density){maxWidth.roundToPx()}.coerceAtLeast(1)
-        val height=with(density){maxHeight.roundToPx()}.coerceAtLeast(1)
+        val height=with(density){(maxHeight-bottomInset).roundToPx()}.coerceAtLeast(1)
         var approved by remember(target) {mutableStateOf(false)}
         var preview by remember(target) {mutableStateOf<Preview?>(null)}
         LaunchedEffect(target,width,height,approved) {
@@ -99,44 +102,66 @@ private fun readPreview(file: File, width: Int, height: Int): Preview {
                 }
             }
         }
-        when(val shown=preview) {
-            null -> WorkingTile(Modifier.size(36.dp),colors.primary)
-            Preview.Binary -> Column(horizontalAlignment=Alignment.CenterHorizontally) {
-                ChromeSymbol(ChromeIcon.FILE,Modifier.size(52.dp),colors.secondary)
-                Text("No preview for this file",fontSize=15.sp)
+        val shown=preview
+        val viewport=if(shown is Preview.Content) Modifier.fillMaxSize() else Modifier.fillMaxSize().padding(bottom=bottomInset)
+        Box(viewport,contentAlignment=Alignment.Center) {
+            when(shown) {
+                null -> WorkingTile(Modifier.size(36.dp),colors.primary)
+                Preview.Binary -> Column(horizontalAlignment=Alignment.CenterHorizontally) {
+                    ChromeSymbol(ChromeIcon.FILE,Modifier.size(52.dp),colors.secondary)
+                    Text("No preview for this file",fontSize=15.sp)
+                }
+                is Preview.Error -> Text(shown.message,Modifier.padding(14.dp),fontSize=15.sp)
+                is Preview.Confirm -> RexAlertDialog(onDismissRequest=onClose,title={Text("Open ${(shown.bytes+MiB-1)/MiB} MB file?")},
+                    text={},confirmButton={TextButton(onClick={approved=true}) { Text("Open") }},
+                    dismissButton={TextButton(onClick=onClose) { Text("Cancel") }})
+                is Preview.Content -> FileTextLines(shown.lines,shown.truncated,textSize,bottomInset)
+                is Preview.Image -> Column(Modifier.fillMaxWidth().padding(horizontal=12.dp),horizontalAlignment=Alignment.CenterHorizontally) {
+                    var scale by remember(shown) {mutableFloatStateOf(1f)}
+                    var offset by remember(shown) {mutableStateOf(Offset.Zero)}
+                    val transform=rememberTransformableState { zoom,pan,_ ->
+                        scale=(scale*zoom).coerceIn(1f,6f)
+                        offset=if(scale==1f) Offset.Zero else Offset(
+                            (offset.x+pan.x).coerceIn(-width*(scale-1)/2,width*(scale-1)/2),
+                            (offset.y+pan.y).coerceIn(-height*(scale-1)/2,height*(scale-1)/2))
+                    }
+                    val shape=RoundedCornerShape(12.dp)
+                    Box(Modifier.weight(1f,fill=false).aspectRatio(shown.width.toFloat()/shown.height).clip(shape).border(1.dp,colors.outlineVariant,shape)
+                        .clipToBounds().pointerInput(shown){detectTapGestures(onDoubleTap={scale=if(scale>1f) 1f else 2f;offset=Offset.Zero})}
+                        .transformable(transform,canPan={scale>1f})) {
+                        AndroidView(factory={ImageView(it).apply {scaleType=ImageView.ScaleType.FIT_CENTER}},
+                            modifier=Modifier.fillMaxSize().graphicsLayer {scaleX=scale;scaleY=scale;translationX=offset.x;translationY=offset.y},
+                            update={if(it.drawable!==shown.drawable) {it.setImageDrawable(shown.drawable);(shown.drawable as? Animatable)?.start()}})
+                    }
+                    Text("${shown.width} × ${shown.height} · ${android.text.format.Formatter.formatShortFileSize(context,shown.bytes)}",
+                        Modifier.padding(top=6.dp),fontSize=13.sp,color=colors.secondary)
+                }
             }
-            is Preview.Error -> Text(shown.message,Modifier.padding(14.dp),fontSize=15.sp)
-            is Preview.Confirm -> RexAlertDialog(onDismissRequest=onClose,title={Text("Open ${(shown.bytes+MiB-1)/MiB} MB file?")},
-                text={},confirmButton={TextButton(onClick={approved=true}) { Text("Open") }},
-                dismissButton={TextButton(onClick=onClose) { Text("Cancel") }})
-            is Preview.Content -> SelectionContainer { LazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(end=12.dp,top=6.dp)) {
-                items(shown.lines.size) { index ->
-                    Row {
-                        androidx.compose.foundation.text.selection.DisableSelection { Text((index+1).toString(),Modifier.width(48.dp).padding(start=8.dp),color=colors.secondary,fontSize=12.sp,fontFamily=MonoUi) }
-                        Text(shown.lines[index],fontSize=textSize.sp,lineHeight=(textSize*1.35f).sp,fontFamily=MonoUi)
+        }
+    }
+}
+
+@Composable internal fun FileTextLines(lines: List<String>,truncated: Boolean,textSize: Float,bottomInset: Dp=0.dp) {
+    val colors=MaterialTheme.colorScheme
+    val density=LocalDensity.current
+    val dockLeft=LocalFilesWorkspace.current?.dockLeft?.value
+    var paneLeft by remember {mutableFloatStateOf(0f)}
+    BoxWithConstraints(Modifier.fillMaxSize().onGloballyPositioned {paneLeft=it.positionInRoot().x}) {
+        val relativeLeft=dockLeft?.let {with(density) {(it-paneLeft).toDp()}}
+        val inset=relativeLeft?.takeIf {it>=0.dp && it<maxWidth/2} ?: DockHorizontalInset
+        SelectionContainer {
+            LazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(start=inset,end=12.dp,top=6.dp,bottom=bottomInset)) {
+                items(lines.size) { index ->
+                    Row(Modifier.fillMaxWidth()) {
+                        androidx.compose.foundation.text.selection.DisableSelection {
+                            Text((index+1).toString(),Modifier.alignByBaseline().widthIn(min=36.dp).padding(end=4.dp),
+                                color=colors.secondary,fontSize=12.sp,fontFamily=MonoUi,softWrap=false)
+                        }
+                        Text(lines[index],Modifier.weight(1f).alignByBaseline(),color=colors.onSurface,fontSize=textSize.sp,
+                            lineHeight=(textSize*1.35f).sp,fontFamily=MonoUi)
                     }
                 }
-                if(shown.truncated) item { Text("Showing the first 2 MB.",Modifier.padding(12.dp),fontSize=13.sp,color=colors.secondary) }
-            } }
-            is Preview.Image -> Column(Modifier.fillMaxWidth().padding(horizontal=12.dp),horizontalAlignment=Alignment.CenterHorizontally) {
-                var scale by remember(shown) {mutableFloatStateOf(1f)}
-                var offset by remember(shown) {mutableStateOf(Offset.Zero)}
-                val transform=rememberTransformableState { zoom,pan,_ ->
-                    scale=(scale*zoom).coerceIn(1f,6f)
-                    offset=if(scale==1f) Offset.Zero else Offset(
-                        (offset.x+pan.x).coerceIn(-width*(scale-1)/2,width*(scale-1)/2),
-                        (offset.y+pan.y).coerceIn(-height*(scale-1)/2,height*(scale-1)/2))
-                }
-                val shape=RoundedCornerShape(12.dp)
-                Box(Modifier.weight(1f,fill=false).aspectRatio(shown.width.toFloat()/shown.height).clip(shape).border(1.dp,colors.outlineVariant,shape)
-                    .clipToBounds().pointerInput(shown){detectTapGestures(onDoubleTap={scale=if(scale>1f) 1f else 2f;offset=Offset.Zero})}
-                    .transformable(transform,canPan={scale>1f})) {
-                    AndroidView(factory={ImageView(it).apply {scaleType=ImageView.ScaleType.FIT_CENTER}},
-                        modifier=Modifier.fillMaxSize().graphicsLayer {scaleX=scale;scaleY=scale;translationX=offset.x;translationY=offset.y},
-                        update={if(it.drawable!==shown.drawable) {it.setImageDrawable(shown.drawable);(shown.drawable as? Animatable)?.start()}})
-                }
-                Text("${shown.width} × ${shown.height} · ${android.text.format.Formatter.formatShortFileSize(context,shown.bytes)}",
-                    Modifier.padding(top=6.dp),fontSize=13.sp,color=colors.secondary)
+                if(truncated) item {Text("Showing the first 2 MB.",Modifier.padding(vertical=12.dp),fontSize=13.sp,color=colors.secondary)}
             }
         }
     }

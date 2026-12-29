@@ -15,6 +15,56 @@ import org.junit.Test
 class FilesPaneLiveTest {
     @get:Rule val ui = createComposeRule()
 
+    @Test fun lineNumbersAlignWithOffsetDock() {
+        val context=InstrumentationRegistry.getInstrumentation().targetContext
+        ui.setContent {
+            RexTheme(false,ThemeCatalog.defaults[1]) {
+                val scope=rememberCoroutineScope()
+                val workspace=remember { FilesWorkspace(ServerProfile("test","Test","https://example.invalid"),
+                    "session",emptySet(),FileDownloads(context,scope),mutableStateMapOf(),14f,null,{},
+                    dockLeft=mutableStateOf(null)) }
+                CompositionLocalProvider(LocalFilesWorkspace provides workspace) {
+                    Column {
+                        Box(Modifier.weight(1f).padding(start=6.dp)) {
+                            FileTextLines(listOf("A wrapped line ".repeat(15),"Second line"),false,18f)
+                        }
+                        Box(Modifier.padding(start=24.dp)) {
+                            ExpressiveDock("Files","Test",1,false,false,{},{},null,{},filesFocused=true) {}
+                        }
+                    }
+                }
+            }
+        }
+        val expected=with(ui.density) {24.dp.roundToPx()+DockHorizontalInset.roundToPx()}
+        for(number in listOf("1","2")) {
+            val x=ui.onAllNodesWithText(number,useUnmergedTree=true).onFirst().fetchSemanticsNode().boundsInRoot.left
+            org.junit.Assert.assertEquals(expected.toFloat(),x,1f)
+        }
+    }
+
+    @Test fun textScrollsBehindDockAndEndsAboveIt() {
+        val lines=List(80) {"Sample line ${it+1}"}
+        ui.setContent {
+            RexTheme(false,ThemeCatalog.defaults[1]) {
+                Box(Modifier.fillMaxWidth().height(360.dp)) {
+                    FileTextLines(lines,false,16f,bottomInset=WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()+60.dp)
+                    Box(Modifier.align(androidx.compose.ui.Alignment.BottomCenter)) {
+                        ExpressiveDock("Files","Test",1,false,false,{},{},null,{},filesFocused=true) {}
+                    }
+                }
+            }
+        }
+        val dockTop=ui.onNodeWithContentDescription("Tabs, 1").fetchSemanticsNode().boundsInRoot.top
+        val visible=ui.onAllNodes(hasText("Sample line",substring=true)).fetchSemanticsNodes()
+        org.junit.Assert.assertTrue(visible.any {it.boundsInRoot.center.y > dockTop})
+        val list=ui.onNode(hasScrollToIndexAction())
+        list.performScrollToIndex(lines.lastIndex)
+        list.performTouchInput { swipeUp(startY=centerY,endY=height*.15f) }
+        ui.waitForIdle()
+        val last=ui.onNodeWithText(lines.last()).fetchSemanticsNode().boundsInRoot
+        org.junit.Assert.assertTrue("Last line $last must clear dock at $dockTop",last.height>0f && last.bottom <= dockTop)
+    }
+
     @Test fun browseAndPreview() {
         val args = InstrumentationRegistry.getArguments()
         val endpoint = args.getString("filesEndpoint")
@@ -32,7 +82,7 @@ class FilesPaneLiveTest {
                 Column {
                     Box(Modifier.weight(1f)) { FilesPane(workspace,browser!!,true,0.dp,8.dp) {} }
                     ExpressiveDock("Files","Test",1,false,false,{},{},null,{},filesFocused=true,
-                        onDownload=workspace.targets[browser]?.let { {downloads.offer(it)} }) {}
+                        fileAction={joined->workspace.targets[browser]?.let {BrowserActionButton(it,downloads,{},joined)}}) {}
                 }
             }
         }
@@ -43,19 +93,29 @@ class FilesPaneLiveTest {
             android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK)}
         waitText("README.md")
         ui.onNodeWithContentDescription("Show keyboard").assertDoesNotExist()
+        ui.onNodeWithContentDescription("View files").performClick()
+        ui.onNodeWithText("Show hidden files").assertIsNotSelected().performClick().assertIsSelected()
+        captureExpressiveScreen("files-filter-light")
+        back()
+        ui.onNodeWithText("Show hidden files").assertDoesNotExist()
         captureExpressiveScreen("files-list-light")
         ui.runOnIdle {dark=true}
         captureExpressiveScreen("files-list-dark")
         ui.onNodeWithText("README.md").performClick()
         waitText("Rexling preview test")
-        ui.onNodeWithContentDescription("Download file").assertExists()
+        ui.onNodeWithContentDescription("File actions").assertExists()
         captureExpressiveScreen("files-text-dark")
+        ui.onNodeWithContentDescription("File actions").performClick()
+        ui.onNodeWithText("Download").assertIsDisplayed()
+        captureExpressiveScreen("files-download-menu-dark")
+        back()
+        ui.onNodeWithText("Download").assertDoesNotExist()
         back()
         ui.onNodeWithText("diagram.png").performClick()
         ui.waitUntil(15000) {ui.onAllNodesWithText(" × ",substring=true).fetchSemanticsNodes().isNotEmpty()}
         captureExpressiveScreen("files-image-dark")
         back()
         waitText("README.md")
-        ui.onNodeWithContentDescription("Download file").assertDoesNotExist()
+        ui.onNodeWithContentDescription("File actions").assertDoesNotExist()
     }
 }

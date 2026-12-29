@@ -556,8 +556,11 @@ private val settingsSections=SettingsCategory.entries.map {category->
     }
     val topRightPane = if (tiles.isNullOrEmpty()) chosen else tiles.minWithOrNull(
         compareBy<PanePlacement> { it.y }.thenByDescending { it.x + it.width })?.id
+    val panePrograms = remember(state.programs,window?.fileBrowsers) {
+        val browsers = window?.fileBrowsers.orEmpty()
+        if (browsers.isEmpty()) state.programs else state.programs + browsers.associate { it.id to ProgramIdentity.Files }
+    }
     val filesAtCorner = window?.fileBrowsers?.any { it.id == topRightPane } == true
-    val showWorkspaceEye=!pinnedSidebar && activityBadges.outsideTab(activeWindowId)>0
     val tiledToolbarVisible=remember(displayedSession,window?.id) {mutableStateOf(false)}
     val tiledPaneMenu=remember(displayedSession,window?.id) {mutableStateOf<String?>(null)}
     val openPaneControls: (() -> Unit)?=when {
@@ -565,7 +568,10 @@ private val settingsSections=SettingsCategory.entries.map {category->
         ready && tiles!=null && chosen.isNotBlank() -> ({tiledPaneMenu.value=chosen})
         else -> null
     }
-    val showWorkspaceMenu=!filesAtCorner && !showSinglePaneActions && !tiledToolbarVisible.value && !pinnedSidebar && !keyboardShown && !keyboardVisible && composer==null && keyboardPopupBackdrop.visiblePanels==0
+    val paneControlsVisible=showSinglePaneActions || tiledToolbarVisible.value
+    val showWorkspaceEye=!paneControlsVisible && !pinnedSidebar && activityBadges.outsideTab(activeWindowId)>0
+    val menuAvailable= !paneControlsVisible && !pinnedSidebar && !keyboardShown && !keyboardVisible && composer==null && keyboardPopupBackdrop.visiblePanels==0
+    val showWorkspaceMenu=menuAvailable && !filesAtCorner
     val topActionsClearance=if(wideSidebar && (showWorkspaceMenu || showWorkspaceEye)) 52.dp else 0.dp
     SideEffect {
         model.setVisibleActivityPanes(visibleActivityBlocks.takeIf {it.isNotEmpty()}?.let {
@@ -780,11 +786,33 @@ private val settingsSections=SettingsCategory.entries.map {category->
     val promptOverlay: (@Composable BoxScope.() -> Unit)?=if(composer!=null) ({
         PromptComposer(composer,terminalHaze,liquidOverlayBackdrop,::closeComposer)
     }) else null
-    val fileTargets = remember(model.activeServer.id, displayedSession, window?.id) { mutableStateMapOf<String,FileDownloadTarget>() }
+    val fileTargets = remember(model.activeServer.id, displayedSession, window?.id) { mutableStateMapOf<String,BrowserLocation>() }
     val filesFocused = window?.fileBrowsers?.any { it.id == chosen } == true
+    LaunchedEffect(model.activeServer.id, displayedSession, chosen, filesFocused) {
+        if (filesFocused) workspaceView.hideWorkspaceIme()
+    }
+    val filesDockLeft=remember {mutableStateOf<Float?>(null)}
+    val folderRefresh = remember {mutableStateMapOf<String,Int>()}
+    val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        val target=model.pendingFolderUpload
+        model.pendingFolderUpload=null
+        if(uri!=null && target!=null) withUploadNetwork({
+            model.images.start(uri,ImageTarget(target.server.id,target.server.endpoint,target.session,target.block,
+                0,0,ProgramKind.TERMINAL,target.path,target.path),onInserted={
+                folderRefresh[target.block]=(folderRefresh[target.block] ?: 0)+1
+            })
+        })
+    }
+    val uploadToFolder: (FileDownloadTarget)->Unit={ target ->
+        model.pendingFolderUpload=target
+        folderPicker.launch(arrayOf("*/*"))
+    }
     CompositionLocalProvider(
         LocalFilesWorkspace provides window?.let { FilesWorkspace(model.activeServer, displayedSession, it.fileBrowsers.map { browser -> browser.id }.toSet(), model.downloads, fileTargets, fontSize.toFloat(),
-            topRightPane.takeIf { filesAtCorner && showWorkspaceEye }) { temporarilyHidden=false;model.showActivity(true) } },
+            topRightPane.takeIf { filesAtCorner && showWorkspaceEye }, { temporarilyHidden=false;model.showActivity(true) },
+            topMenuPane=topRightPane.takeIf {filesAtCorner && menuAvailable},onMenu={pushDrawer(WorkspaceDrawer.ACTIONS)},
+            onPaneControls=openPaneControls,hideHeaderButtons=paneControlsVisible,actionsInPane=hideTiledDock || keyboardShown || keyboardVisible,
+            onUpload=uploadToFolder,refresh=folderRefresh,dockLeft=filesDockLeft) },
         LocalWorkspaceNoticeObstacles provides noticeObstacles.takeIf {trackNoticeObstacles || (composer!=null)},
         LocalKeyboardPopupBackdrop provides keyboardPopupBackdrop,
         LocalWorkspaceLiquidBackdrop provides liquidOverlayBackdrop,
@@ -804,7 +832,7 @@ private val settingsSections=SettingsCategory.entries.map {category->
     val sharedKeyHeight=if(sharedKeyHost) with(keyboardDensity) {measuredKeyHeight.toDp()} else 0.dp
     val floatingFocused=activeFloating!=null && dockedFloats.any {it.id==activeFloating.id}
     val contextPane=if(floatingFocused) client.floatingNavigation.returnPane(displayedSession,window) else null
-    val dockProgram=state.programs[contextPane ?: chosen] ?: ProgramIdentity.Terminal
+    val dockProgram=panePrograms[contextPane ?: chosen] ?: ProgramIdentity.Terminal
     val tabTitle = window?.expressiveTabTitle(window.blocks.indexOfFirst {it.id==contextPane}.takeIf {it>=0} ?: client.tabPaneIndex(window),
         windows.indexOfFirst { it.id == activeWindowId } + 1, state).orEmpty()
     val dockSwipeMap=remember(displayedSession,activeWindowId) {mutableStateOf<SwipeMap?>(null)}
@@ -822,7 +850,7 @@ private val settingsSections=SettingsCategory.entries.map {category->
         AnimatedVisibility(visible=!floatingFocused,
             enter=expandHorizontally(animationSpec=MaterialTheme.motionScheme.fastSpatialSpec()),
             exit=shrinkHorizontally(animationSpec=MaterialTheme.motionScheme.fastSpatialSpec())) {
-            ExpressivePanePill(indicatorPanes,chosen,state.programs,state.workingBlocks,
+            ExpressivePanePill(indicatorPanes,chosen,panePrograms,state.workingBlocks,
             ::openPane,
             {pushDrawer(WorkspaceDrawer.PANES)},activityBadges.panes,dockSwipeMap.value,compactWhenNeeded=typing,miniDock=typing && !wideKeyRow)
         }
@@ -834,7 +862,7 @@ private val settingsSections=SettingsCategory.entries.map {category->
         window.blocks.any {it.id==state.selectedBlock}
     val chooseFloating: (String)->Unit={id->if(id==currentFloatingId) minimizeFloating(id) else restoreFloating(id)}
     val floatingButton: (@Composable (Modifier)->Unit)?=if(buttonPanes.isNotEmpty()) ({modifier->
-        ExpressiveFloatingPaneButton(buttonPanes,currentFloatingId,state.programs,state.titles,state.directories,
+        ExpressiveFloatingPaneButton(buttonPanes,currentFloatingId,panePrograms,state.titles,state.directories,
             activityBadges.panes,ready,onChoose=chooseFloating,
             onBounds={floatingMotion.dockBounds=it},modifier=modifier,minimizing=pendingMinimize,swipe=if(currentFloatingId!=null) dockSwipeMap.value else null,
             switchingPane=switchingTiledPane)
@@ -897,7 +925,7 @@ private val settingsSections=SettingsCategory.entries.map {category->
                             expressiveTabs,windows.any { it.id!=activeWindowId && it.blocks.any { block->block.id in state.workingBlocks } },
                             onTabs={expressiveTabs=!expressiveTabs},onSessions=::openSessionsSidebar,
                             onPrevious=switchWorkspace,onKeyboard=::toggleKeyboard,wide=unfoldedFullScreen,haze=dockHaze,onLatest=groupedLatest,onCompose=keyboardCompose,onRestoreSidebar=restoreSidebar,floatingButton=floatingButton,contextProgram=dockProgram.takeIf {floatingFocused},filesFocused=filesFocused,
-                            onDownload=fileTargets[chosen]?.let { {model.downloads.offer(it)} },panes=paneIndicators)
+                            fileAction={joined->fileTargets[chosen]?.let {BrowserActionButton(it,model.downloads,uploadToFolder,joined)}},panes=paneIndicators)
                     } else {
                         if(!unfoldedFullScreen) {
                             TypingControls(::toggleKeyboard,keyboardShown || ready,haze=dockHaze,
@@ -1062,7 +1090,7 @@ private val settingsSections=SettingsCategory.entries.map {category->
                         if(connectionNotice!=null) ConnectionNotice(connectionNotice,::retryConnection,
                             Modifier.align(Alignment.TopCenter).offset {IntOffset(0,overlayTop())}.padding(8.dp),
                             hazeState=terminalHaze)
-                        if(tiles==null) OtherOwnerNotice(chosen,state.otherOwner && !controlled,ready,client.screenDimensions,{client.takeControl()},
+                        if(tiles==null) OtherOwnerNotice(chosen,!filesFocused && state.otherOwner && !controlled,ready,client.screenDimensions,{client.takeControl()},
                             otherOwnerNoticePosition(overlayTop,if(showSinglePaneActions && singlePane!=null) paneCornerSize else 0.dp, start=floatingControls),
                             hazeState=terminalHaze,onVisibleChange={ownerBackdrop=it})
                         if(showNeovimShortcuts) {
@@ -1424,13 +1452,6 @@ private val settingsSections=SettingsCategory.entries.map {category->
                     onFloatPane={tab,id->client.editTerminal(displayedSession,tab,id,"float_pane")},
                     onDockPane={tab,id,anchor,split->client.editTerminal(displayedSession,tab,id,"dock_pane",anchor=anchor,split=split)},
                     onOpenFiles=window?.let { {closeDrawers();client.openFiles(it,chosen)} },
-                    onDownloadSelected={browser->
-                        closeDrawers()
-                        val server=model.activeServer
-                        withUploadNetwork({model.downloads.offerBrowserSelection(server,displayedSession,browser.id)}) {
-                            model.downloads.notice="Allow local network access to download from this server."
-                        }
-                    },
                     working=state.workingBlocks,sessionLabel=sessionLabel.orEmpty(),error=state.error,hazeState=workspaceHaze,onAllPanes={pushDrawer(WorkspaceDrawer.ALL_PANES)})
             }
             if(drawer==WorkspaceDrawer.ALL_PANES) {

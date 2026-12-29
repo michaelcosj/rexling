@@ -1,6 +1,5 @@
 package dev.shulhi.rex
 
-import androidx.compose.ui.graphics.asAndroidBitmap
 import android.graphics.Bitmap
 import androidx.compose.ui.test.*
 import androidx.compose.runtime.mutableStateOf
@@ -33,24 +32,20 @@ class ManagePanesDrawerTest {
                 mapOf("b" to "Plan next steps","c" to "Review changes"),mapOf("a" to "~/Dev/rexling","b" to "~/Dev/portside"),
                 enabled,enabled && !empty,onPane={calls+="pane:$it"},
                 onNewPane={anchor,split->calls+="new-pane:$anchor:${split.direction}"},
-                onClosePane={calls+="close-pane:${it.id}"},onClose={calls+="dismiss"},
-                onDownloadSelected={calls+="download:"+it.id})
+                onClosePane={calls+="close-pane:${it.id}"},onClose={calls+="dismiss"})
         }}
     }
-    private fun checkDownload(dark: Boolean) {
-        windows.value = listOf(windows.value.first().copy(fileBrowsers=listOf(BlockItem("files", "Files"))))
-        show(dark=dark)
-        action("Download selected file").assertIsDisplayed()
-        val menu = ui.onRoot().captureToImage().asAndroidBitmap()
-        val cache = InstrumentationRegistry.getInstrumentation().targetContext.cacheDir
-        File(cache,"m3e-browser-download-$dark.png").outputStream().use {
-            menu.compress(Bitmap.CompressFormat.PNG,100,it)
-        }
-        action("Download selected file").performClick()
-        ui.runOnIdle { assertEquals(listOf("download:files"), calls) }
+    @Test fun browserIsASelectablePaneWithItsPositionMap() {
+        val files=BlockItem("files","Project files")
+        windows.value=listOf(WindowItem("w1","Project",listOf(BlockItem("a","Terminal"),files),
+            listOf(PanePlacement("a",0f,0f,.5f,1f),PanePlacement(files.id,.5f,0f,.5f,1f)),fileBrowsers=listOf(files)))
+        show(selectedBlock=files.id)
+        ui.onNodeWithText("Download selected file").assertDoesNotExist()
+        ui.onNodeWithContentDescription("File browser",useUnmergedTree=true).assertIsDisplayed()
+        ui.onNodeWithTag("Pane position: files",useUnmergedTree=true).assertIsDisplayed()
+        ui.onNodeWithText("Project files").assertIsSelected().performClick()
+        ui.runOnIdle { assertEquals(listOf("pane:files"),calls) }
     }
-    @Test fun browserDownloadLight() = checkDownload(false)
-    @Test fun browserDownloadDark() = checkDownload(true)
 
     private fun checkExpressive(dark: Boolean) {
         show(dark=dark,expressive=true,selectedBlock="d")

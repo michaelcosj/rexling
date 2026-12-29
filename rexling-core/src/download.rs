@@ -60,6 +60,22 @@ pub async fn browser_folder(endpoint: Endpoint, session: &str, browser: &str, de
         if !destination.is_empty() && destination != current {
             control.call("com.superlogical.fs.go_to", args(json!({"path":destination}))).await?;
         }
+        // Reading the existing selection preserves the cursor in other Rex clients.
+        // A go_to may still be loading, so require an exact absolute path match.
+        if let Ok(selected) = control.call("com.superlogical.fs.selected", args(json!({}))).await {
+            let item = &selected["items"][0];
+            if let (Some(name), Some(selected_path), Some(directory)) =
+                (item["name"].as_str(), item["path"].as_str(), listing["path"].as_str()) {
+                if Path::new(directory).join(name) == Path::new(selected_path) {
+                    if let Some(row) = listing["entries"].as_array_mut().and_then(|rows|
+                        rows.iter_mut().find(|row| row["name"].as_str() == Some(name))) {
+                        for field in ["size", "modified_at"] {
+                            if !item[field].is_null() { row[field] = item[field].clone(); }
+                        }
+                    }
+                }
+            }
+        }
         listing["block"] = json!(shell);
         Ok(listing)
     }.await;

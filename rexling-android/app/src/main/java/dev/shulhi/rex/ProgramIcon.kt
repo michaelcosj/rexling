@@ -60,6 +60,10 @@ import androidx.compose.ui.unit.dp
             preferredTint.toArgb(), background.toArgb(), minimumContrast = 3.0))
     }
     val iconModifier = modifier.size(16.dp)
+    if (program == ProgramIdentity.Files) {
+        Icon(painterResource(R.drawable.ic_pane_files), "File browser", iconModifier, tint)
+        return
+    }
     if (resource != null) {
         Icon(painterResource(resource), program.label, iconModifier, tint)
         return

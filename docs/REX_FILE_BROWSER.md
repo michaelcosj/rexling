@@ -4,11 +4,9 @@ Open **Files** from the pane actions in a single-pane tab or from **Manage panes
 
 Ordinary folders are searched locally. Rex can truncate a directory reply even when the requested limit exceeds the entry count. A truncated result prompts for a name prefix, which Rexling sends back to the host after typing pauses. More specific prefixes can retrieve entries missing from the initial listing.
 
-Rex owns each `com.superlogical.fs.browser` block and its selection. In the
-Rexling pane list, **Download selected file** reads the current selection once,
-then opens the existing download confirmation and Android save picker. Changing
-the selection on another client while the picker is open does not retarget the
-transfer.
+The pane list shows Files beside the terminals, with an open-folder icon and a minimap of its position. Tap the header overflow to open workspace actions, or hold it to show pane controls. The bottom-right folder action offers **Upload** and **Copy directory path**. When viewing a file it offers **Download** and **Copy file path**.
+
+Uploads use the browser block’s filesystem upload method and target the displayed directory. The directory listing contains names and types. When Rex supplies size or modification time for its selected entry, Files shows them under the matching name. Rex does not expose Unix permission bits in either response.
 
 ## Server evidence, 29 December 2026
 

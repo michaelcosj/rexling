@@ -43,6 +43,7 @@ import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -81,6 +82,26 @@ internal val ExpressiveSidebarMinWidth=224.dp
     val colors=MaterialTheme.colorScheme
     Box(Modifier.size(26.dp).background(colors.surfaceVariant,CircleShape),contentAlignment=Alignment.Center) {
         ChromeSymbol(ChromeIcon.CHECK,Modifier.size(16.dp),colors.onSurface)
+    }
+}
+
+@Composable internal fun FilterPopup(expanded: Boolean,onDismiss: ()->Unit,
+    content: @Composable ColumnScope.()->Unit) {
+    val colors=MaterialTheme.colorScheme
+    DropdownMenu(expanded,onDismiss,modifier=Modifier.width(252.dp),shape=RoundedCornerShape(28.dp),
+        offset=DpOffset(0.dp,4.dp),
+        containerColor=colors.surface,border=BorderStroke(1.dp,colors.outlineVariant)) {
+        Column(Modifier.padding(horizontal=6.dp),verticalArrangement=Arrangement.spacedBy(4.dp),content=content)
+    }
+}
+
+@Composable internal fun FilterOption(label: String,checked: Boolean,onClick: ()->Unit,icon: @Composable ()->Unit) {
+    Row(Modifier.fillMaxWidth().height(52.dp).clip(RoundedCornerShape(22.dp))
+        .selectable(selected=checked,role=Role.Checkbox,onClick=onClick).padding(horizontal=12.dp),
+        verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+        icon()
+        Text(label,Modifier.weight(1f),color=MaterialTheme.colorScheme.onSurface,style=ExpressiveType.row)
+        if(checked) FilterCheckmark()
     }
 }
 
@@ -181,9 +202,7 @@ private val SidebarGroupEnd=RoundedCornerShape(7.dp,22.dp,22.dp,7.dp)
             Spacer(Modifier.width(gap))
             Box(Modifier.weight(46f)) {
                 ExpressiveIcon(ChromeIcon.MORE,"More",onMore,Modifier.fillMaxWidth().height(44.dp),shape=SidebarGroupEnd)
-                DropdownMenu(filtering,{filtering=false},modifier=Modifier.width(252.dp),shape=RoundedCornerShape(28.dp),
-                    containerColor=colors.surface,border=BorderStroke(1.dp,colors.outlineVariant)) {
-                    Column(Modifier.padding(horizontal=6.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {
+                FilterPopup(filtering,{filtering=false}) {
                         if(activity) {
                             for(status in ActivityFilter.entries) {
                                 val all=status==ActivityFilter.ALL
@@ -202,24 +221,18 @@ private val SidebarGroupEnd=RoundedCornerShape(7.dp,22.dp,22.dp,7.dp)
                             }
                         } else for(h in listOf<ServerProfile?>(null)+hosts) {
                             val active=if(h==null) selectedHosts.isEmpty() else h in selectedHosts
-                            Row(Modifier.fillMaxWidth().height(52.dp).clip(RoundedCornerShape(22.dp))
-                                .selectable(selected=active,role=Role.Checkbox) {
+                            FilterOption(h?.label ?: "All sessions",active,onClick={
                                     if(h==null) {
                                         filters.expressiveHosts=emptySet()
                                         filtering=false
                                     } else {
                                         filters.expressiveHosts=if(active) filters.expressiveHosts-h.id else filters.expressiveHosts+h.id
                                     }
-                                }
-                                .padding(horizontal=12.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+                            }) {
                                 if(h==null) ChromeSymbol(ChromeIcon.WINDOW_STACK,Modifier.size(21.dp),colors.onSurface)
                                 else ServerGlyph(h.icon,Modifier.size(21.dp),colors.onSurface)
-                                Text(h?.label ?: "All sessions",Modifier.weight(1f),color=colors.onSurface,style=ExpressiveType.row)
-                                if(active) FilterCheckmark()
                             }
                         }
-
-                    }
                 }
             }
         }

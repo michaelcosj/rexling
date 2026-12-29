@@ -56,25 +56,6 @@ internal class FileDownloads(private val context: Context,private val scope: Cor
         if(active==null && pendingSave==null && prompt==null) prompt=target
     }
 
-    private var selecting: Job? = null
-
-    fun offerBrowserSelection(server: ServerProfile, session: String, browser: String) {
-        if (selecting?.isActive == true || active != null || pendingSave != null || prompt != null) return
-        selecting = scope.launch {
-            try {
-                val selection = withContext(Dispatchers.IO) {
-                    JSONObject(NativeBridge.browserDownloadSelection(server.endpoint, session, browser))
-                }
-                if (selection.has("error")) notice = selection.getString("error")
-                else offer(FileDownloadTarget(server, session, selection.getString("block"), selection.getString("path")))
-            } catch (cancel: CancellationException) {
-                throw cancel
-            } catch (error: Exception) {
-                notice = error.localizedMessage ?: "Could not read the selected file."
-            }
-        }
-    }
-
     fun cancel() {job?.cancel()}
 
     fun start(target: FileDownloadTarget,destination: Uri) {

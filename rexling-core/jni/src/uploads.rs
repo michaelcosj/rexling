@@ -99,6 +99,7 @@ pub fn create(value: Value, receiving: bool) -> Result<u64> {
                                 block: &block,
                                 path: Path::new(&path),
                                 name: &name,
+                                directory: value["directory"].as_str(),
                                 reference: &reference,
                             },
                             rx,
