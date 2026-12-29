@@ -83,7 +83,8 @@ private data class Folder(val path: String, val shell: String, val entries: List
     val headerHeight = topInset + 44.dp
     Box(Modifier.fillMaxSize().background(scheme.surface)) {
         if(target!=null) {
-            Text(target.name,Modifier.padding(start=14.dp,top=headerHeight),fontSize=17.sp)
+            FilePreview(target,workspace.downloads,workspace.textSize,Modifier.fillMaxSize().padding(top=headerHeight,bottom=bottomInset),
+                onClose={selected=null})
         } else if(problem.isNotEmpty()) {
             Column(Modifier.padding(top=headerHeight)) {
             Text(problem,Modifier.padding(14.dp),color=scheme.onSurface)

@@ -103,31 +103,35 @@ internal class FileDownloads(private val context: Context,private val scope: Cor
         }
     }
 
+    internal suspend fun stageFile(target: FileDownloadTarget, staged: File, limit: Long?=null, progress: (Float)->Unit={}) {
+        val request=JSONObject().put("endpoint",target.server.endpoint)
+            .put("session",target.session).put("block",target.block)
+            .put("source",target.path).put("path",staged.absolutePath).put("ref","download:${UUID.randomUUID()}")
+        if(limit!=null) request.put("byteLimit",limit)
+        val handle=NativeBridge.downloadCreate(request.toString())
+        check(handle!=0L) {"Could not start the Rex download."}
+        try {
+            while(true) {
+                val status=JSONObject(NativeBridge.downloadPoll(handle))
+                when(status.getString("phase")) {
+                    "done" -> break
+                    "unsupported" -> error("Update this Rex server to download files.")
+                    "failed","uncertain","canceled" -> error(status.optString("error").ifBlank {"Rex could not download this file."})
+                    "receiving" -> {
+                        val total=status.optLong("total")
+                        val received=status.optLong("sent")
+                        if(total>0) progress((received.toDouble()/total).toFloat().coerceIn(0f,1f))
+                    }
+                }
+                delay(100)
+            }
+        } finally {NativeBridge.downloadDestroy(handle)}
+    }
+
     private suspend fun saveFile(target: FileDownloadTarget,destination: Uri) {
         val staged=File.createTempFile("rex-download-",".part",context.cacheDir)
         try {
-            val request=JSONObject().put("endpoint",target.server.endpoint)
-                .put("session",target.session).put("block",target.block)
-                .put("source",target.path).put("path",staged.absolutePath).put("ref","download:${UUID.randomUUID()}")
-            val handle=NativeBridge.downloadCreate(request.toString())
-            check(handle!=0L) {"Could not start the Rex download."}
-            try {
-                while(true) {
-                    val status=JSONObject(NativeBridge.downloadPoll(handle))
-                    when(status.getString("phase")) {
-                        "done" -> break
-                        "unsupported" -> error("Update this Rex server to download files.")
-                        "failed","uncertain","canceled" -> error(status.optString("error").ifBlank {"Rex could not download this file."})
-                        "receiving" -> {
-                            val total=status.optLong("total")
-                            val received=status.optLong("sent")
-                            if(total>0) fraction=(received.toDouble()/total).toFloat().coerceIn(0f,1f)
-                        }
-                    }
-                    delay(100)
-                }
-            } finally {NativeBridge.downloadDestroy(handle)}
-
+            stageFile(target,staged) { fraction=it }
             val output=context.contentResolver.openOutputStream(destination)
                 ?: error("Android couldn’t open the selected destination.")
             output.use {file->
