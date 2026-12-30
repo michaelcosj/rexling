@@ -8,6 +8,12 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.zIndex
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -69,9 +75,11 @@ import androidx.compose.ui.unit.dp
         actions.forEachIndexed {i,action->
             val left=if(i==0) 21.dp else 7.dp
             val right=if(i==actions.lastIndex) 21.dp else 7.dp
-            ExpressiveIcon(action.icon,action.label,action.run,Modifier.weight(1f).height(46.dp),
-                fill=MaterialTheme.colorScheme.surfaceVariant,enabled=action.enabled,
-                shape=RoundedCornerShape(left,right,right,left))
+            SplitButtonAnchor(Modifier.weight(1f).height(46.dp),action.alternate,action.enabled,RoundedCornerShape(left,right,right,left),{it()}) { button, buttonShape, alt, hold ->
+                ExpressiveIcon(alt?.split?.icon ?: action.icon,alt?.split?.label ?: action.label,alt?.run ?: action.run,button.fillMaxSize(),onHold=hold,
+                    fill=MaterialTheme.colorScheme.surfaceVariant,enabled=action.enabled,
+                    shape=buttonShape)
+            }
         }
     }
 }
@@ -91,9 +99,62 @@ internal fun reorderRowActions(ids: List<String>,id: String,onMove: ((String,Str
     }
 }
 
+@Composable internal fun ReorderMenuList(
+    ids: List<String>, modifier: Modifier, onMove: ((String,String?)->Boolean)?, revealed: String?,
+    row: @Composable (String,Int,List<CustomAccessibilityAction>)->Unit,
+) {
+    val list=rememberLazyListState()
+    val drag=remember(ids) {TabDrag()}
+    val move by rememberUpdatedState(onMove)
+    val revealedId by rememberUpdatedState(revealed)
+    var optionsFor by remember(ids) {mutableStateOf<String?>(null)}
+    val haptic=LocalHapticFeedback.current
+    val edge=with(LocalDensity.current) {32.dp.toPx()}
+    val speed=with(LocalDensity.current) {420.dp.toPx()}
+    LaunchedEffect(drag,drag.moved) {
+        if(!drag.moved) return@LaunchedEffect
+        var previous=withFrameNanos {it}
+        while(drag.id!=null) {
+            val now=withFrameNanos {it};val dt=((now-previous)/1_000_000_000f).coerceAtMost(.05f);previous=now
+            val end=list.layoutInfo.viewportEndOffset.toFloat()
+            val velocity=when {
+                drag.pointer<edge -> -((edge-drag.pointer)/edge).coerceIn(0f,1f)
+                drag.pointer>end-edge -> ((drag.pointer-end+edge)/edge).coerceIn(0f,1f)
+                else -> 0f
+            }
+            if(velocity!=0f) {list.scrollBy(velocity*speed*dt);drag.cross(velocity,list)}
+        }
+    }
+    LazyColumn(modifier.pointerInput(drag,onMove!=null) {
+        if(onMove!=null && ids.size>1) detectTabDrag(
+            start={point->
+                val key=list.layoutInfo.visibleItemsInfo.firstOrNull {point.y>=it.offset && point.y<it.offset+it.size}?.key
+                (key!=revealedId && drag.start(ids,list,point.y)).also {started->
+                    if(started) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                }
+            },
+            move={drag.move(it.y,viewConfiguration.touchSlop,list)},cancel=drag::cancel,end={
+                val id=drag.id
+                if(id!=null && drag.changed()) move?.invoke(id,drag.order.getOrNull(drag.order.indexOf(id)+1))
+                else if(!drag.moved) optionsFor=id
+                drag.cancel()
+            })
+    },state=list,userScrollEnabled=drag.id==null) {
+        itemsIndexed(if(drag.id==null) ids else drag.order,key={_,id->id}) {index,id->
+            val options=reorderRowActions(ids,id,onMove)
+            Box(Modifier.animateItem(fadeInSpec=null,fadeOutSpec=null,
+                placementSpec=if(drag.id==id) null else androidx.compose.animation.core.spring())
+                .zIndex(if(drag.id==id) 1f else 0f).graphicsLayer {translationY=drag.translation(id,list)}) {
+                row(id,index,options)
+                if(optionsFor==id) RowOptions(true,{optionsFor=null},options)
+            }
+        }
+    }
+}
+
 @Composable internal fun WorkspaceMenuRow(title: String,active: Boolean,revealed: Boolean,onReveal: (Boolean)->Unit,
     onOpen: ()->Unit,actions: List<SwitcherRowAction>,icon: @Composable (Color)->Unit,
-    subtitle: String?=null,options: List<CustomAccessibilityAction> = emptyList(),enabled: Boolean=true,disabledAlpha: Float=.38f,trailing: @Composable ()->Unit={}) {
+    subtitle: String?=null,options: List<CustomAccessibilityAction> = emptyList(),enabled: Boolean=true,disabledAlpha: Float=.38f,dragReorder: Boolean=false,trailing: @Composable ()->Unit={}) {
     val colors=MaterialTheme.colorScheme
     val bg=if(active) colors.surfaceVariant else colors.surface
     var menu by remember {mutableStateOf(false)}
@@ -101,7 +162,7 @@ internal fun reorderRowActions(ids: List<String>,id: String,onMove: ((String,Str
     SwitcherSwipeRow(revealed,onReveal,actions,enabled,shape=CircleShape,actionHeight=44.dp,transparentAtRest=true) {
         Row(Modifier.fillMaxWidth().height(if(subtitle==null) 52.dp else 60.dp).background(bg).then(if(enabled) Modifier else Modifier.graphicsLayer {alpha=disabledAlpha})
             .combinedClickable(enabled=enabled,role=Role.Button,onClick={if(revealed) onReveal(false) else onOpen()},
-                onLongClick=if(options.isEmpty()) null else ({menu=true}))
+                onLongClick=if(dragReorder || options.isEmpty()) null else ({menu=true}))
             .semantics {selected=active;customActions=options+actions.filter {it.enabled}.map {action->
                 CustomAccessibilityAction(action.label) {onReveal(false);action.run();true}
             }}.padding(horizontal=8.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
@@ -129,18 +190,17 @@ internal fun WindowItem.expressiveTabTitle(focus: Int, number: Int, state: AppSt
     onPrevious: (() -> Unit)?=null) {
     var revealed by remember {mutableStateOf<String?>(null)}
     WorkspaceMenu(324.dp,onDismiss,controlsClearance) {
-        LazyColumn(Modifier.weight(1f,fill=false)) {
-            itemsIndexed(windows,key={_,w->w.id}) {i,w->
-                val focus=paneIndex(w)
-                val programs=w.blocks.map { state.programs[it.id] ?: ProgramIdentity.Terminal }
-                val title=w.expressiveTabTitle(focus,i+1,state)
-                WorkspaceMenuRow(title,w.id==selected,revealed==w.id,{revealed=if(it) w.id else null},
-                    {onSelect(w.id);onDismiss()},listOf(
-                        SwitcherRowAction("Rename tab",ChromeIcon.EDIT){onRename(w)},
-                        SwitcherRowAction("Close tab",ChromeIcon.CLOSE,destructive=true){onClose(w)}
-                    ),icon={bg->FannedPrograms(programs,focus,bg,w.blocks.any {it.id in state.workingBlocks},w.id==selected,useProgramColors=true,iconSize=16.dp)},
-                    options=reorderRowActions(windows.map {it.id},w.id,onMove))
-            }
+        ReorderMenuList(windows.map {it.id},Modifier.weight(1f,fill=false),onMove,revealed) {id,i,options->
+            val w=windows.first {it.id==id}
+            val focus=paneIndex(w)
+            val programs=w.blocks.map { state.programs[it.id] ?: ProgramIdentity.Terminal }
+            val title=w.expressiveTabTitle(focus,i+1,state)
+            WorkspaceMenuRow(title,w.id==selected,revealed==w.id,{revealed=if(it) w.id else null},
+                {onSelect(w.id);onDismiss()},listOf(
+                    SwitcherRowAction("Rename tab",ChromeIcon.EDIT){onRename(w)},
+                    SwitcherRowAction("Close tab",ChromeIcon.CLOSE,destructive=true){onClose(w)}
+                ),icon={bg->FannedPrograms(programs,focus,bg,w.blocks.any {it.id in state.workingBlocks},w.id==selected,useProgramColors=true,iconSize=16.dp)},
+                options=options,dragReorder=onMove!=null)
         }
         MenuFooter(listOfNotNull(SwitcherRowAction("New tab",ChromeIcon.ADD){onDismiss();onNew()},
             onPrevious?.let { switch ->

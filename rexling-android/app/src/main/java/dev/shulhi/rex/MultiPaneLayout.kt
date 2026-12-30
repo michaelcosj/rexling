@@ -671,16 +671,16 @@ internal fun PaneCornerActions(
 ) {
     val actions=buildList {
         if(!zoomed) {
-            add(PaneCornerAction(ChromeIcon.SPLIT_RIGHT,PaneSplit.RIGHT.label) {onSplit(PaneSplit.RIGHT)})
-            add(PaneCornerAction(ChromeIcon.SPLIT_BELOW,PaneSplit.BELOW.label) {onSplit(PaneSplit.BELOW)})
-            onFiles?.let {add(PaneCornerAction(ChromeIcon.FOLDER,"Open Files",it))}
-            onFloat?.let {add(PaneCornerAction(ChromeIcon.FLOAT,"Float pane",it))}
-            onDock?.let {add(PaneCornerAction(ChromeIcon.FLOAT,"Dock pane",it))}
+            add(PaneCornerAction(ChromeIcon.SPLIT_RIGHT,PaneSplit.RIGHT.label,alternate=SplitOption(PaneSplit.LEFT) {onSplit(PaneSplit.LEFT)}) {onSplit(PaneSplit.RIGHT)})
+            add(PaneCornerAction(ChromeIcon.SPLIT_BELOW,PaneSplit.BELOW.label,alternate=SplitOption(PaneSplit.ABOVE) {onSplit(PaneSplit.ABOVE)}) {onSplit(PaneSplit.BELOW)})
+            onFiles?.let {add(PaneCornerAction(ChromeIcon.FOLDER,"Open Files",run=it))}
+            onFloat?.let {add(PaneCornerAction(ChromeIcon.FLOAT,"Float pane",run=it))}
+            onDock?.let {add(PaneCornerAction(ChromeIcon.FLOAT,"Dock pane",run=it))}
         }
         onZoom?.let {add(PaneCornerAction(if(zoomed) ChromeIcon.UNZOOM else ChromeIcon.ZOOM,
-            if(zoomed) "Restore pane layout" else "Zoom pane",it))}
-        onMinimize?.let {add(PaneCornerAction(ChromeIcon.MINIMIZE,"Minimize floating pane",it))}
-        onClose?.let {add(PaneCornerAction(ChromeIcon.CLOSE,"Close pane",it))}
+            if(zoomed) "Restore pane layout" else "Zoom pane",run=it))}
+        onMinimize?.let {add(PaneCornerAction(ChromeIcon.MINIMIZE,"Minimize floating pane",run=it))}
+        onClose?.let {add(PaneCornerAction(ChromeIcon.CLOSE,"Close pane",run=it))}
     }
     val colors=MaterialTheme.colorScheme
     val groupWidth=44.dp*actions.size+4.dp*(actions.size-1).coerceAtLeast(0)
@@ -698,6 +698,7 @@ internal fun PaneCornerActions(
                 for(action in actions) {
                     TerminalMenuItem(action.label,action.icon,destructive=action.icon==ChromeIcon.CLOSE,
                         onClick={expanded=false;action.run()})
+                    action.alternate?.let { alt -> TerminalMenuItem(alt.split.label,alt.split.icon) {expanded=false;alt.run()} }
                 }
             }
         }
@@ -706,14 +707,16 @@ internal fun PaneCornerActions(
             val start=if(index==0) 22.dp else 7.dp
             val end=if(index==actions.lastIndex) 22.dp else 7.dp
             val ink=if(action.icon==ChromeIcon.CLOSE) colors.error else colors.onSurface
-            ExpressiveIcon(action.icon,action.label,action.run,Modifier.size(44.dp),
-                fill=colors.surfaceContainer,ink=ink,
-                enabled=enabled,shape=RoundedCornerShape(start,end,end,start),iconSize=20.dp)
+            SplitButtonAnchor(Modifier.size(44.dp),action.alternate,enabled,RoundedCornerShape(start,end,end,start),{it()}) { button, buttonShape, alt, hold ->
+                ExpressiveIcon(alt?.split?.icon ?: action.icon,alt?.split?.label ?: action.label,alt?.run ?: action.run,button.size(44.dp),onHold=hold,
+                    fill=colors.surfaceContainer,ink=ink,
+                    enabled=enabled,shape=buttonShape,iconSize=20.dp)
+            }
         }
     }
 }
 
-private data class PaneCornerAction(val icon: ChromeIcon,val label: String,val run: ()->Unit)
+private data class PaneCornerAction(val icon: ChromeIcon,val label: String,val alternate: SplitOption?=null,val run: ()->Unit)
 
 @Composable private fun FloatingLayerGrip(icon: ChromeIcon,label: String,modifier: Modifier,haze: HazeState,
     backdrop: Backdrop?,onAdjust: (Offset)->Unit,onFinish: ()->Unit,onCancel: ()->Unit) {

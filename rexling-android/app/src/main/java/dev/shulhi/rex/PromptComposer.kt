@@ -30,6 +30,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -112,7 +113,7 @@ internal class PromptDraft(val pane: PromptPane) {
 
 @OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 @Composable internal fun BoxScope.PromptComposer(
-    draft: PromptDraft, haze: HazeState, backdrop: Backdrop?, onClose: () -> Unit,
+    draft: PromptDraft, haze: HazeState, backdrop: Backdrop?, exitProgress: () -> Float = { 0f }, onClose: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
     val focus = remember { FocusRequester() }
@@ -139,7 +140,7 @@ internal class PromptDraft(val pane: PromptPane) {
         paneBottom=it.boundsInWindow().bottom
     }).pointerInput(draft) { detectTapGestures { close() } })
     val shape = RoundedCornerShape(22.dp)
-    Column(Modifier.align(Alignment.BottomCenter).padding(start=12.dp,end=12.dp,top=10.dp,bottom=10.dp+clearance)
+    Column(Modifier.align(Alignment.BottomCenter).graphicsLayer { translationY = size.height * exitProgress() }.padding(start=12.dp,end=12.dp,top=10.dp,bottom=10.dp+clearance)
         .widthIn(max = 600.dp).fillMaxWidth().testTag("Prompt composer")
         .paneControlGlass(haze, backdrop, shape, readable = true, frostLevel = 100)
         .pointerInput(draft) { detectTapGestures { focus.requestFocus(); keyboard?.show() } }

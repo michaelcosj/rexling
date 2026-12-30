@@ -1,5 +1,7 @@
 package dev.shulhi.rex
 
+import androidx.compose.foundation.combinedClickable
+
 import android.content.ClipboardManager
 import android.content.Context
 import androidx.compose.foundation.background
@@ -62,8 +64,10 @@ private val wideKeyRows=listOf(
         val paneTools: @Composable ()->Unit = {
             Row(horizontalArrangement=Arrangement.spacedBy(2.dp)) {
                 layout.forEachIndexed {index,action->
-                    QuickTile(action.label,action.icon,Modifier.weight(1f),action.enabled,colors.surfaceVariant,
-                        shape=keyGroupShape(index,layout.lastIndex),minHeight=if(wide) 58.dp else 48.dp){run(action.run)}
+                    SplitButtonAnchor(Modifier.weight(1f),action.alternate,action.enabled,keyGroupShape(index,layout.lastIndex),{run(it)}) { button, buttonShape, alt, hold ->
+                        QuickTile(alt?.split?.label ?: action.label,alt?.split?.icon ?: action.icon,button,action.enabled,colors.surfaceVariant,
+                            shape=buttonShape,minHeight=if(wide) 58.dp else 48.dp,onHold=hold){ if(alt!=null) alt.run() else run(action.run) }
+                    }
                 }
             }
         }
@@ -123,9 +127,9 @@ private fun keyGroupShape(index: Int,lastIndex: Int): RoundedCornerShape {
 }
 
 @Composable private fun QuickTile(label: String,icon: ChromeIcon?,modifier: Modifier,enabled: Boolean,background: Color,
-    ink: Color=MaterialTheme.colorScheme.onSurface,showLabel: Boolean=false,shape: RoundedCornerShape=CircleShape,minHeight: androidx.compose.ui.unit.Dp=48.dp,emphasized: Boolean=false,onClick: ()->Unit) {
+    ink: Color=MaterialTheme.colorScheme.onSurface,showLabel: Boolean=false,shape: RoundedCornerShape=CircleShape,minHeight: androidx.compose.ui.unit.Dp=48.dp,emphasized: Boolean=false,onHold: (() -> Unit)?=null,onClick: ()->Unit) {
     val tint=if(enabled) ink else ink.copy(alpha=if(emphasized) .7f else .38f)
-    Row(modifier.heightIn(min=minHeight).clip(shape).background(background).clickable(enabled=enabled,role=Role.Button,onClick=onClick)
+    Row(modifier.heightIn(min=minHeight).clip(shape).background(background).combinedClickable(enabled=enabled,role=Role.Button,onLongClick=onHold,onClick=onClick)
         .then(if(showLabel) Modifier else Modifier.semantics {contentDescription=label}).padding(horizontal=3.dp),
         verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp,Alignment.CenterHorizontally)) {
         if(icon!=null) ChromeSymbol(icon,Modifier.size(20.dp),tint)

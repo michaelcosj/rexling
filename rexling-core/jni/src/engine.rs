@@ -290,7 +290,9 @@ fn new_split_arguments(session: &str,anchor: &str,command: &Value)->Result<Value
         return Ok(json!({"session_id":session,"anchor_id":anchor,"direction":"horizontal","side":"after",
             "layout":{"block":block},"focus":true}));
     }
-    Ok(json!({"session_id":session,"anchor_id":anchor,"direction":direction,"side":"after",
+    let side = command["side"].as_str().unwrap_or("after");
+    ensure!(matches!(side, "before" | "after"), "Invalid split side");
+    Ok(json!({"session_id":session,"anchor_id":anchor,"direction":direction,"side":side,
         "layout":{"block":{"flavor":"com.superlogical.terminal.shell"}},"focus":false}))
 }
 fn split_anchor<'a>(windows: &Value,command: &'a Value)->Result<&'a str> {
@@ -3560,6 +3562,7 @@ mod tests {
     #[test]
     fn split_arguments_keep_the_anchor_side_shell_and_desktop_focus_for_both_directions() {
         for direction in ["horizontal","vertical"] {
+            assert_eq!(new_split_arguments("s","b",&json!({"direction":direction,"side":"before"})).unwrap()["side"],"before");
             let args=new_split_arguments("session:one","block:current",&json!({"direction":direction})).unwrap();
             assert_eq!(args,json!({"session_id":"session:one","anchor_id":"block:current","direction":direction,"side":"after",
                 "layout":{"block":{"flavor":"com.superlogical.terminal.shell"}},"focus":false}));

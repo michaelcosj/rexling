@@ -35,6 +35,26 @@ class ManagePanesDrawerTest {
                 onClosePane={calls+="close-pane:${it.id}"},onClose={calls+="dismiss"})
         }}
     }
+    @Test fun holdSplitOffersTheOppositeDirection() {
+        val splits = mutableListOf<PaneSplit>()
+        ui.setContent { RexTheme(false, ThemeCatalog.defaults[1]) {
+            ManagePanesDrawer(windows.value.first(), "a", programs, emptyMap(), emptyMap(), true, true,
+                {}, { anchor, split -> assertEquals("a", anchor); splits += split }, {}, {})
+        } }
+        for ((primary, opposite) in listOf(PaneSplit.RIGHT to PaneSplit.LEFT, PaneSplit.BELOW to PaneSplit.ABOVE)) {
+            action(primary.label).performTouchInput { longClick() }
+            val trigger = action(primary.label).fetchSemanticsNode().layoutInfo.coordinates
+            val popup = action(opposite.label).fetchSemanticsNode().layoutInfo.coordinates
+            val origin = androidx.compose.ui.geometry.Offset.Zero
+            assertEquals(trigger.size, popup.size)
+            assertEquals(trigger.localToScreen(origin).x, popup.localToScreen(origin).x, 1f)
+            assertEquals(trigger.localToScreen(origin).y, popup.localToScreen(origin).y + popup.size.height + with(ui.density) { 4.dp.roundToPx() }, 1f)
+            action(opposite.label).performClick()
+            action(primary.label).performTouchInput { click() }
+        }
+        ui.runOnIdle { assertEquals(listOf(PaneSplit.LEFT, PaneSplit.RIGHT, PaneSplit.ABOVE, PaneSplit.BELOW), splits) }
+    }
+
     @Test fun browserIsASelectablePaneWithItsPositionMap() {
         val files=BlockItem("files","Project files")
         windows.value=listOf(WindowItem("w1","Project",listOf(BlockItem("a","Terminal"),files),

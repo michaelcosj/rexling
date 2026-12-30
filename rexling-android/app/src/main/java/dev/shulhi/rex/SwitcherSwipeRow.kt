@@ -1,5 +1,7 @@
 package dev.shulhi.rex
 
+import androidx.compose.foundation.combinedClickable
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -39,6 +41,7 @@ internal data class SwitcherRowAction(
     val icon: ChromeIcon,
     val enabled: Boolean = true,
     val destructive: Boolean = false,
+    val alternate: SplitOption? = null,
     val run: () -> Unit,
 )
 
@@ -151,11 +154,13 @@ internal data class SwitcherRowAction(
             val outer=height / 2
             val start=if(index==0 && firstIsland) outer else 6.dp
             val end=if(index==actions.lastIndex && lastIsland) outer else 6.dp
-            Box(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(topStart=start,bottomStart=start,topEnd=end,bottomEnd=end))
-                .background(background).then(if(visible) Modifier.clickable(enabled && action.enabled,role=Role.Button) {
-                    onReveal(false);action.run()
-                }.semantics {contentDescription=action.label} else Modifier),contentAlignment=Alignment.Center) {
-                ChromeSymbol(action.icon,Modifier.size(20.dp),if(enabled && action.enabled) tint else MaterialTheme.colorScheme.onSurface.copy(alpha=.38f))
+            SplitButtonAnchor(Modifier.weight(1f).fillMaxHeight(),action.alternate,visible && enabled && action.enabled,RoundedCornerShape(topStart=start,bottomStart=start,topEnd=end,bottomEnd=end),{run->onReveal(false);run()}) { button, buttonShape, alt, hold ->
+                Box(button.fillMaxHeight().clip(buttonShape)
+                    .background(background).then(if(visible) Modifier.combinedClickable(enabled && action.enabled,role=Role.Button,onLongClick=hold) {
+                        if(alt!=null) alt.run() else {onReveal(false);action.run()}
+                    }.semantics {contentDescription=alt?.split?.label ?: action.label} else Modifier),contentAlignment=Alignment.Center) {
+                    ChromeSymbol(alt?.split?.icon ?: action.icon,Modifier.size(20.dp),if(enabled && action.enabled) tint else MaterialTheme.colorScheme.onSurface.copy(alpha=.38f))
+                }
             }
         }
     }

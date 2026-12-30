@@ -490,8 +490,9 @@ private val settingsSections=SettingsCategory.entries.map {category->
     val controlled=state.controlled && ready && client.hasScreen
     val promptTarget=client.imageInputTarget()
     val promptPane=PromptPane(model.activeServerId,displayedSession,chosen)
+    var exitingComposer by remember(promptPane,openComposer) { mutableStateOf<PromptDraft?>(null) }
     val composer=if(openComposer==promptTarget && controlled && chosen==state.selectedBlock)
-        model.promptDrafts[promptPane] else null
+        exitingComposer ?: model.promptDrafts[promptPane] else null
     val workspaceView=androidx.compose.ui.platform.LocalView.current
     val keyboard=androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     val canCompose=controlled && chosen==state.selectedBlock && model.promptDrafts[promptPane]?.sending!=true
@@ -504,9 +505,17 @@ private val settingsSections=SettingsCategory.entries.map {category->
         openComposer=promptTarget
     }
     fun closeComposer() {
-        if(composer?.hasContent==false) model.promptDrafts.remove(promptPane)
-        openComposer=null
-        if(keyboardVisible) terminalView?.keyboard() else terminalView?.requestFocus()
+        if (composer == null || exitingComposer != null) return
+        exitingComposer = composer
+    }
+    val composerExit = remember(composer) { Animatable(0f) }
+    LaunchedEffect(composer, exitingComposer) {
+        val draft = exitingComposer ?: return@LaunchedEffect
+        if (composer !== draft) return@LaunchedEffect
+        composerExit.animateTo(1f, tween(170, easing = androidx.compose.animation.core.FastOutLinearInEasing))
+        if (!draft.hasContent) model.promptDrafts.remove(promptPane)
+        openComposer = null
+        terminalView?.keyboard()
     }
     LaunchedEffect(composer,openComposer) {
         if(composer==null) openComposer=null
@@ -514,6 +523,7 @@ private val settingsSections=SettingsCategory.entries.map {category->
     BackHandler(enabled=composer!=null && drawer==null) {closeComposer()}
     fun sendPrompt() {
         val draft=composer ?: return
+        if(exitingComposer!=null) return
         if(model.insertDraft(draft,promptTarget)) closeComposer()
         else draft.error="Could not insert the prompt. Try again."
     }
@@ -687,6 +697,8 @@ private val settingsSections=SettingsCategory.entries.map {category->
         when(command.kind) {
             ActivityCommandKind.RIGHT,ActivityCommandKind.BELOW->client.createPane(
                 if(command.kind==ActivityCommandKind.RIGHT) PaneSplit.RIGHT else PaneSplit.BELOW,pane.id)
+            ActivityCommandKind.LEFT->client.createPane(PaneSplit.LEFT,pane.id)
+            ActivityCommandKind.ABOVE->client.createPane(PaneSplit.ABOVE,pane.id)
             ActivityCommandKind.RENAME->renameTab=TabRenameRequest(TerminalRenameTarget(window.id,pane.id,false,pane.label)) {
                 client.editTerminal(record.session,window.id,pane.id,"rename_pane",label=it)
             }
@@ -797,7 +809,7 @@ private val settingsSections=SettingsCategory.entries.map {category->
         (composer!=null || trackNoticeObstacles || undoClose!=null || showConnectionNotice || ownerBackdrop ||
             showSinglePaneActions || dockedFloats.isNotEmpty() || showNeovimShortcuts),Color(palette.background))
     val promptOverlay: (@Composable BoxScope.() -> Unit)?=if(composer!=null) ({
-        PromptComposer(composer,terminalHaze,liquidOverlayBackdrop,::closeComposer)
+        PromptComposer(composer,terminalHaze,liquidOverlayBackdrop, exitProgress = { composerExit.value }, onClose = ::closeComposer)
     }) else null
     val fileTargets = remember(model.activeServer.id, displayedSession, window?.id) { mutableStateMapOf<String,BrowserLocation>() }
     val filesFocused = window?.fileBrowsers?.any { it.id == chosen } == true
@@ -825,12 +837,13 @@ private val settingsSections=SettingsCategory.entries.map {category->
                 val tiledCount=window.tiledPanes().size
                 val zoomed=window.zoomed==chosen
                 if(!zoomed || tiles==null) {
-                    add(TerminalDrawerAction(PaneSplit.RIGHT.label,ChromeIcon.SPLIT_RIGHT) {
-                        client.createPane(PaneSplit.RIGHT,chosen,keepTiled=floatingOverlay.any {it.id==chosen})
-                    })
-                    add(TerminalDrawerAction(PaneSplit.BELOW.label,ChromeIcon.SPLIT_BELOW) {
-                        client.createPane(PaneSplit.BELOW,chosen,keepTiled=floatingOverlay.any {it.id==chosen})
-                    })
+                    val create: (PaneSplit)->Unit = { split ->
+                        client.createPane(split,chosen,keepTiled=floatingOverlay.any {it.id==chosen})
+                    }
+                    for ((split,alternate) in listOf(PaneSplit.RIGHT to PaneSplit.LEFT, PaneSplit.BELOW to PaneSplit.ABOVE)) {
+                        add(TerminalDrawerAction(split.label,split.icon,
+                            alternate=SplitOption(alternate) {create(alternate)}) {create(split)})
+                    }
                     if(placement?.floating==false && tiledCount>1 && (tiles==null || allowFloatingOverlay)) {
                         add(TerminalDrawerAction("Float",ChromeIcon.FLOAT) {
                             client.editTerminal(displayedSession,window.id,chosen,"float_pane",focus=tiles!=null)
@@ -936,15 +949,17 @@ private val settingsSections=SettingsCategory.entries.map {category->
         (floatingControlsHeight-navBelowPanes.toDp()).coerceAtLeast(0.dp)
     } else floatingControlsHeight
     val wideTypingInset=tiledControlsHeight.takeIf {wideTyping && floatingControls}
+    val quickExit = remember(quickOpen) { Animatable(0f) }
     fun returnToKeyboard() {
         restoringIme=true
-        showKeyboard()
     }
     LaunchedEffect(restoringIme) {
         if(restoringIme) {
-            // A replacement IME can have a different height or decline to open.
+            quickExit.animateTo(1f, tween(170, easing = androidx.compose.animation.core.FastOutLinearInEasing))
+            showKeyboard()
+            // Keep the toolbar mounted while the IME takes over the space below it.
             kotlinx.coroutines.withTimeoutOrNull(800) {
-                snapshotFlow { keyboardInsets.getBottom(keyboardDensity) }.first { it>=quickHeight }
+                snapshotFlow { keyboardInsets.getBottom(keyboardDensity) }.first { it >= quickHeight }
             }
             quickHeight=0
         }
@@ -990,13 +1005,16 @@ private val settingsSections=SettingsCategory.entries.map {category->
                     onKeys={requestedFunctionKeys=!extraKeys.value;showKeyboard()},onClosePane=closePane,
                     onMenu={pushDrawer(WorkspaceDrawer.ACTIONS)},onDismiss={quickHeight=0},
                     modifier=Modifier.clipToBounds().layout { measurable,constraints ->
-                        // Reveal the measured rows in step with imePadding on both legs of the handoff.
+                        // The panel slides within its slot. The incoming IME consumes the slot from below.
                         val panel=measurable.measure(constraints.copy(minHeight=0))
                         val nav=navigationBars.getBottom(this)
                         val travel=(quickHeight-nav).coerceAtLeast(1)
-                        val overlap=(keyboardInsets.getBottom(this)-nav).coerceIn(0,travel)
-                        val height=(panel.height*(1f-overlap.toFloat()/travel)).roundToInt()
-                        layout(panel.width,height) {panel.placeRelative(0,0)}
+                        val overlap=(keyboardInsets.getBottom(this)-nav).coerceAtLeast(0)
+                        val height=if(restoringIme) (panel.height-overlap).coerceAtLeast(0)
+                            else (panel.height*(1f-overlap.coerceAtMost(travel).toFloat()/travel)).roundToInt()
+                        layout(panel.width,height) {
+                            panel.placeRelative(0,(panel.height*quickExit.value).roundToInt())
+                        }
                     },onTerminalKey={client.keyForTarget(it,keyTarget)},
                     onCloseTab=if(ready && window!=null) ({closeTarget=closeTabTarget(window)}) else null)
             }

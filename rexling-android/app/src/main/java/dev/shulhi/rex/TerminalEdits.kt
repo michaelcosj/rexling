@@ -86,7 +86,7 @@ private fun editableTerminalLabel(label: String)=label.takeUnless {
             }
             Row(Modifier.align(Alignment.CenterHorizontally).widthIn(max=320.dp).fillMaxWidth(),
                 horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                PaneSplit.entries.forEach {direction->
+                listOf(PaneSplit.RIGHT, PaneSplit.BELOW).forEach {direction->
                     val right=direction==PaneSplit.RIGHT
                     FilledTonalButton(
                         onClick={if(onDock(anchor,direction)) onClose() else rejected=true},

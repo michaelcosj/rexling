@@ -1,4 +1,6 @@
 package dev.shulhi.rex
+
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.ui.text.style.TextOverflow
 
 import androidx.compose.foundation.background
@@ -51,6 +53,7 @@ internal data class TerminalDrawerAction(
     val destructive: Boolean = false,
     val onlineHostCount: Int? = null,
     val checked: Boolean? = null,
+    val alternate: SplitOption? = null,
     val run: () -> Unit,
 )
 
@@ -67,43 +70,48 @@ internal data class TerminalDrawerAction(
             val end=if(index==actions.lastIndex) 24.dp else 6.dp
             val shape=RoundedCornerShape(start,end,end,start)
             val tint = if (action.enabled) colors.onSurface else colors.onSurface.copy(alpha = .38f)
-            Column(
-                Modifier.weight(1f).fillMaxHeight().heightIn(min = 48.dp)
-                    .clip(shape).background(if(action.checked==true) colors.primaryContainer else buttonColor)
-                    .clickable(enabled = action.enabled, role = Role.Button) {
-                        if (!action.opensDrawer) onRunAction()
-                        action.run()
-                    }
-                    .semantics {
+            SplitButtonAnchor(Modifier.weight(1f).fillMaxHeight(),action.alternate,action.enabled,shape,
+                { run -> onRunAction(); run() }) { button, buttonShape, alt, hold ->
+                Column(
+                    button.fillMaxHeight().heightIn(min = 48.dp)
+                        .clip(buttonShape).background(if(action.checked==true) colors.primaryContainer else buttonColor)
+                        .combinedClickable(enabled = action.enabled, role = Role.Button, onLongClick = hold) {
+                            if (alt != null) alt.run() else {
+                                if (!action.opensDrawer) onRunAction()
+                                action.run()
+                            }
+                        }
+                        .semantics {
+                            action.onlineHostCount?.let { count ->
+                                stateDescription = if (count == 1) "1 online host" else "$count online hosts"
+                            }
+                        }
+                        .padding(horizontal = if(compact) 1.dp else 4.dp, vertical = 8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
+                ) {
+                    Box(Modifier.size(20.dp)) {
+                        ChromeSymbol(alt?.split?.icon ?: action.icon, Modifier.size(20.dp), tint)
                         action.onlineHostCount?.let { count ->
-                            stateDescription = if (count == 1) "1 online host" else "$count online hosts"
+                            val diameter = with(LocalDensity.current) { (if (count > 99) 20.sp else 14.5.sp).toDp() }
+                            Box(
+                                Modifier.align(Alignment.Center).offset(x = 12.dp, y = (-6).dp)
+                                    .wrapContentSize(Alignment.Center, unbounded = true).size(diameter)
+                                    .background(if (count > 0) colors.primary else colors.surfaceVariant, CircleShape)
+                                    .border(1.dp, if (count > 0) colors.surface else colors.outline, CircleShape)
+                                    .clearAndSetSemantics {},
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(if (count > 99) "99+" else count.toString(),
+                                    style = SettingsType.detail.copy(fontSize = 9.sp, lineHeight = 10.sp, fontWeight = FontWeight.SemiBold),
+                                    color = if (count > 0) colors.onPrimary else colors.onSurfaceVariant,
+                                    maxLines = 1)
+                            }
                         }
                     }
-                    .padding(horizontal = if(compact) 1.dp else 4.dp, vertical = 8.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
-            ) {
-                Box(Modifier.size(20.dp)) {
-                    ChromeSymbol(action.icon, Modifier.size(20.dp), tint)
-                    action.onlineHostCount?.let { count ->
-                        val diameter = with(LocalDensity.current) { (if (count > 99) 20.sp else 14.5.sp).toDp() }
-                        Box(
-                            Modifier.align(Alignment.Center).offset(x = 12.dp, y = (-6).dp)
-                                .wrapContentSize(Alignment.Center, unbounded = true).size(diameter)
-                                .background(if (count > 0) colors.primary else colors.surfaceVariant, CircleShape)
-                                .border(1.dp, if (count > 0) colors.surface else colors.outline, CircleShape)
-                                .clearAndSetSemantics {},
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(if (count > 99) "99+" else count.toString(),
-                                style = SettingsType.detail.copy(fontSize = 9.sp, lineHeight = 10.sp, fontWeight = FontWeight.SemiBold),
-                                color = if (count > 0) colors.onPrimary else colors.onSurfaceVariant,
-                                maxLines = 1)
-                        }
-                    }
+                    Text(alt?.split?.label ?: action.label, Modifier.fillMaxWidth(), style = if(compact) SettingsType.detail.copy(fontSize=12.sp) else SettingsType.detail,
+                        color = tint, textAlign = TextAlign.Center)
                 }
-                Text(action.label, Modifier.fillMaxWidth(), style = if(compact) SettingsType.detail.copy(fontSize=12.sp) else SettingsType.detail,
-                    color = tint, textAlign = TextAlign.Center)
             }
         }
     }

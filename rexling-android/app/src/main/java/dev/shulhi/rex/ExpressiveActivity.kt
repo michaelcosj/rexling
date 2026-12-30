@@ -17,6 +17,7 @@ import androidx.compose.ui.unit.dp
 
 internal enum class ActivityCommandKind(val label: String,val icon: ChromeIcon) {
     RIGHT("Split right",ChromeIcon.SPLIT_RIGHT), BELOW("Split below",ChromeIcon.SPLIT_BELOW),
+    LEFT("Split left",ChromeIcon.SPLIT_LEFT), ABOVE("Split above",ChromeIcon.SPLIT_ABOVE),
     RENAME("Rename pane",ChromeIcon.EDIT), FLOAT("Float pane",ChromeIcon.FLOAT), CLOSE("Close pane",ChromeIcon.CLOSE)
 }
 internal data class ActivityCommand(val target: ActivityTarget,val kind: ActivityCommandKind,val request: Long)
@@ -77,9 +78,14 @@ internal data class ActivityCommand(val target: ActivityTarget,val kind: Activit
                 val record=target.record
                 val unread=record.notifiable && record.key !in source.seen
                 val attention=group==ActivityFilter.ATTENTION
-                val actions=ActivityCommandKind.entries.map {kind->
+                val actions=ActivityCommandKind.entries.filterNot {it==ActivityCommandKind.LEFT || it==ActivityCommandKind.ABOVE}.map {kind->
+                    val alternate=when(kind) {
+                        ActivityCommandKind.RIGHT->SplitOption(PaneSplit.LEFT){onAction(target,ActivityCommandKind.LEFT)}
+                        ActivityCommandKind.BELOW->SplitOption(PaneSplit.ABOVE){onAction(target,ActivityCommandKind.ABOVE)}
+                        else->null
+                    }
                     SwitcherRowAction(if(kind==ActivityCommandKind.FLOAT && floating(target)) "Dock pane" else kind.label,
-                        kind.icon,enabled=source.connected,destructive=kind==ActivityCommandKind.CLOSE){onAction(target,kind)}
+                        kind.icon,enabled=source.connected,alternate=alternate,destructive=kind==ActivityCommandKind.CLOSE){onAction(target,kind)}
                 }
                 WorkspaceMenuRow(record.label,selected(target),revealed==target,{revealed=if(it) target else null},
                     {onSelect(target)},actions,icon={bg->
