@@ -3,7 +3,7 @@ use anyhow::{Context, Result, ensure};
 use rex_core::{
     control::{Control, PROGRAM_RESUME_API_REVISION, Trace, UNDO_CLOSE_API_REVISION},
     data::{Data, Resume},
-    ghostty::{Frame, Replica, Terminal},
+    ghostty::{Frame, Replica, Terminal, WheelMode},
     transport::Endpoint,
 };
 use serde_json::{Value, json};
@@ -26,6 +26,7 @@ pub struct Shared {
     pub key: String,
     pub wire: crate::updates::WireBase,
 }
+pub type OpenUrl = Box<dyn Fn(&str) -> Result<bool> + Send>;
 pub struct Session {
     latest_navigation: Arc<AtomicU64>,
     tx: mpsc::Sender<Value>,
@@ -33,7 +34,9 @@ pub struct Session {
     pub updates: Arc<crate::updates::Updates>,
 }
 impl Session {
-    pub fn spawn() -> Result<Self> {
+    #[cfg(test)]
+    pub fn spawn() -> Result<Self> { Self::spawn_with_browser(None) }
+    pub fn spawn_with_browser(open_url: Option<OpenUrl>) -> Result<Self> {
         let (tx, rx) = mpsc::channel(128);
         let shared = Arc::new(Mutex::new(Shared {
             revision: 0,
@@ -56,6 +59,7 @@ impl Session {
                     .build();
                 if let Ok(runtime) = runtime {
                     let mut actor=Actor::new(worker,notifier);
+                    actor.open_url = open_url;
                     actor.latest_navigation=worker_navigation;
                     runtime.block_on(actor.run(rx));
                 }
@@ -111,14 +115,18 @@ fn input_event(paste:bool,text:&str)->Value {
 
 fn wheel_text(terminal: &mut Terminal, value: &Value, lines: i32) -> Result<Option<String>> {
     let flags = terminal.input_flags()?;
-    let shift = value["shift"] == true;
+    let mode = match value["wheelMode"].as_str() {
+        Some("horizontal") => WheelMode::Horizontal,
+        Some("shiftVertical") => WheelMode::ShiftVertical,
+        _ => WheelMode::Vertical,
+    };
     let bytes = if flags & 1 != 0 {
-        terminal.wheel(lines > 0, shift,
+        terminal.wheel(lines > 0, mode,
             value["col"].as_i64().unwrap_or(0) as i32,
             value["row"].as_i64().unwrap_or(0) as i32,
             value["cw"].as_u64().unwrap_or(1).clamp(1, 1024) as u32,
             value["ch"].as_u64().unwrap_or(1).clamp(1, 1024) as u32)?
-    } else if shift {
+    } else if mode != WheelMode::Vertical {
         return Ok(Some(String::new()));
     } else if flags & 6 == 6 {
         match (flags & 8 != 0, lines < 0) {
@@ -415,6 +423,7 @@ struct UndoClose {
 }
 
 struct Actor {
+    open_url: Option<OpenUrl>,
     latest_navigation: Arc<AtomicU64>,
     shared: Arc<Mutex<Shared>>,
     updates: Arc<crate::updates::Updates>,
@@ -531,6 +540,7 @@ struct Actor {
 impl Actor {
     fn new(shared: Arc<Mutex<Shared>>,updates: Arc<crate::updates::Updates>) -> Self {
         Self {
+            open_url: None,
             latest_navigation:Arc::new(AtomicU64::new(0)),
             shared,
             updates,
@@ -681,7 +691,7 @@ impl Actor {
         loop {
             // RPC replies can carry earlier events; consume those before reading the socket again.
             if let Some(event)=self.control.as_mut().and_then(|c|c.events.pop_front()) {
-                if let Some(source)=&self.retained_events {source.forward(event);} else if !self.paused && let Err(error)=self.event(event).await {self.recover(error);}
+                if let Err(error)=self.control_event(event).await {self.recover(error);}
                 continue;
             }
             if !self.input_acks.iter().any(|ack|ack.paste) && self.commands.ready(self.input_acks.len(),self.input_limit) {
@@ -824,8 +834,7 @@ impl Actor {
                 message=async {match &mut self.control{Some(c)=>c.next_message().await,None=>pending().await}}=>{
                     match message {
                         Ok(message)=>if message["type"]=="event" {
-                            if let Some(source)=&self.retained_events {source.forward(message);}
-                            else if !self.paused && let Err(e)=self.event(message).await {self.recover(e);}
+                            if let Err(error)=self.control_event(message).await {self.recover(error);}
                         },
                         Err(e)=>self.recover(e),
                     }
@@ -1287,6 +1296,15 @@ impl Actor {
         let welcome = control.welcome();
         let resumed = welcome["client"]["resumed"] == true;
         self.supports_undo_close = welcome["api_revision"].as_u64().is_some_and(|revision| revision >= UNDO_CLOSE_API_REVISION);
+        if !self.monitoring && self.open_url.is_some() {
+            // Older servers may not implement client.keymap. Browsing is optional.
+            let _ = control.call("client.keymap", json!({"actions":[
+                {"name":"session.select","title":"Select session","args":{"type":"object",
+                    "properties":{"session_id":{"type":"string"},"window_id":{"type":"string"}},"required":["session_id"]}},
+                {"name":"client.url.open","title":"Open URL","args":{"type":"object",
+                    "properties":{"url":{"type":"string"}},"required":["url"]}}
+            ]})).await;
+        }
         self.control_token = control.token().map(str::to_owned);
         self.sessions = control
             .call("session.attach_all", json!({"event_scope":"all"}))
@@ -1601,12 +1619,28 @@ impl Actor {
         ensure!(self.selected_session == session && self.selected_block == block, "The requested pane is unavailable");
         Ok(())
     }
+    async fn control_event(&mut self, event: Value) -> Result<()> {
+        // Addressed browser requests need an answer even on a retained socket.
+        if event["payload"]["type"] == "client_perform_requested" &&
+            event["payload"]["payload"]["action"] == "client.url.open" {
+            return self.event(event).await;
+        }
+        if let Some(source) = &self.retained_events { source.forward(event); }
+        else if !self.paused { return self.event(event).await; }
+        Ok(())
+    }
     async fn event(&mut self, event: Value) -> Result<()> {
         let event = &event["payload"];
         if event["type"] == "client_perform_requested" {
             let request = &event["payload"];
             let mut reply = json!({"call_id":request["call_id"]});
-            if request["action"] != "session.select" {
+            if request["action"] == "client.url.open" {
+                let opened = self.visible && !self.paused && !self.monitoring &&
+                    request["args"]["url"].as_str().zip(self.open_url.as_ref())
+                        .is_some_and(|(url, open)| open(url).unwrap_or(false));
+                if opened { reply["result"] = Value::Null; }
+                else { reply["error"] = json!({"code":"refused","message":"Open an HTTP(S) link in a foreground Rexling workspace"}); }
+            } else if request["action"] != "session.select" {
                 reply["error"] = json!({"code":"not_supported","message":"Unsupported Rexling action"});
             } else if let Err(error) = self.select_requested_session(&request["args"]).await {
                 reply["error"] = json!({"code":"refused","message":error.to_string()});

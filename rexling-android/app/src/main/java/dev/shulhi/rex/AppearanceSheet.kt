@@ -95,11 +95,11 @@ private enum class AppearancePage(val title: String) {
                 if(fontSizes.isNotEmpty()) {
                     val fontSize=fontSizes.getValue(sizeProfile)
                     AppearanceSizeSettings(currentWidth,sizeProfile,{sizeProfile=it},
-                        fontSize,{onFontSize(sizeProfile,it)},
                         appZoomLevels[sizeProfile] ?: DefaultAppZoom,{onAppZoom(sizeProfile,it)})
                     SettingsSection("Terminal typography") {
                         Column(Modifier.fillMaxWidth().testTag("Terminal typography").padding(16.dp),
                             verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                            TerminalFontSizeControl(fontSize) {onFontSize(sizeProfile,it)}
                             TerminalTypefaceControls(typography,onTypography,onChooseFont={page=AppearancePage.FONT})
                             TerminalSettingsPreview(LocalTerminalPalette.current,fontSize,Modifier.clearAndSetSemantics {
                                 contentDescription="Terminal preview at ${fontSizeLabel(fontSize)}"
@@ -137,26 +137,14 @@ private enum class AppearancePage(val title: String) {
 
 @Composable private fun AppearanceSizeSettings(
     current: TabWidthClass,profile: TabWidthClass,onProfile: (TabWidthClass)->Unit,
-    fontSize: Float,onFontSize: (Float)->Unit,zoom: Int,onZoom: (Int)->Unit,
+    zoom: Int,onZoom: (Int)->Unit,
 ) {
     val detailInk=MaterialTheme.colorScheme.onSurfaceVariant
-    val sizeLabel=fontSizeLabel(fontSize)
     SettingsSection("Size") {
         Column(Modifier.fillMaxWidth().testTag("Appearance size").padding(horizontal=16.dp,vertical=12.dp),
             verticalArrangement=Arrangement.spacedBy(8.dp)) {
             Text("This window uses ${current.title}.",style=PreferenceType.detail,color=detailInk)
             PreferenceSegments(TabWidthClass.entries,profile,{it.title},onSelect=onProfile)
-        }
-        HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant.copy(alpha=.5f))
-        Column(Modifier.fillMaxWidth().padding(horizontal=16.dp).padding(top=4.dp,bottom=12.dp)) {
-            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
-                Text("Terminal font size",Modifier.weight(1f),style=PreferenceType.row)
-                SizeStepper(sizeLabel,"font size",fontSize>TerminalFontSizes.start,fontSize<TerminalFontSizes.endInclusive,
-                    onDecrease={onFontSize(fontSize-TerminalFontSizeStep)},onIncrease={onFontSize(fontSize+TerminalFontSizeStep)})
-            }
-            Slider(value=fontSize,onValueChange={onFontSize((it/TerminalFontSizeStep).roundToInt()*TerminalFontSizeStep)},
-                valueRange=TerminalFontSizes,steps=((TerminalFontSizes.endInclusive-TerminalFontSizes.start)/TerminalFontSizeStep).toInt()-1,
-                modifier=Modifier.then(Modifier.height(60.dp)).semantics {contentDescription="Font size"})
         }
         HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant.copy(alpha=.5f))
         Row(Modifier.fillMaxWidth().testTag("App zoom settings").padding(horizontal=16.dp,vertical=4.dp),
@@ -172,6 +160,19 @@ private enum class AppearancePage(val title: String) {
             SizeStepper("$zoom%","app zoom",zoom>AppZoomRange.first,zoom<AppZoomRange.last,
                 onDecrease={onZoom(zoom-AppZoomStep)},onIncrease={onZoom(zoom+AppZoomStep)})
         }
+    }
+}
+
+@Composable private fun TerminalFontSizeControl(fontSize: Float,onFontSize: (Float)->Unit) {
+    Column {
+        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+            Text("Terminal font size",Modifier.weight(1f),style=PreferenceType.row)
+            SizeStepper(fontSizeLabel(fontSize),"font size",fontSize>TerminalFontSizes.start,fontSize<TerminalFontSizes.endInclusive,
+                onDecrease={onFontSize(fontSize-TerminalFontSizeStep)},onIncrease={onFontSize(fontSize+TerminalFontSizeStep)})
+        }
+        Slider(value=fontSize,onValueChange={onFontSize((it/TerminalFontSizeStep).roundToInt()*TerminalFontSizeStep)},
+            valueRange=TerminalFontSizes,steps=((TerminalFontSizes.endInclusive-TerminalFontSizes.start)/TerminalFontSizeStep).toInt()-1,
+            modifier=Modifier.height(60.dp).semantics {contentDescription="Font size"})
     }
 }
 

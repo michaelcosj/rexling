@@ -145,7 +145,7 @@ class AppearanceSheetTest {
         ui.onNodeWithText("10.5 sp").assertIsDisplayed()
         ui.onNodeWithContentDescription("Decrease font size").performClick()
         ui.onNodeWithText("10 sp").assertIsDisplayed()
-        ui.onNodeWithContentDescription("Font size").performScrollTo()
+        ui.onNode(hasContentDescription("Font size") and hasAnyAncestor(hasTestTag("Terminal typography"))).performScrollTo()
             .performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.SetProgress) {it(11.5f)}
         ui.onNodeWithText("11.5 sp").performScrollTo().assertIsDisplayed()
         ui.onNodeWithContentDescription("Terminal preview at 11.5 sp").performScrollTo().assertIsDisplayed()

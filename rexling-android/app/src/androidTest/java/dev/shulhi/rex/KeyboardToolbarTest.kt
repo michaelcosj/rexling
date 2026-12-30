@@ -152,7 +152,7 @@ class KeyboardToolbarTest {
         assertTrue(field.bottom <= minOf(plus.top, close.top))
         assertTrue(field.width > panel.width * .8f)
         assertTrue(panel.left >= pane.left && panel.right <= pane.right && panel.bottom <= pane.bottom)
-        assertEquals(132f, with(ui.density) { panel.height.toDp().value }, 3f)
+        assertEquals(144f, with(ui.density) { panel.height.toDp().value }, 3f)
         ui.onNodeWithContentDescription("Arrow keys").performTouchInput {
             down(center)
             moveTo(center + Offset(-24.dp.toPx(), 0f))
@@ -172,10 +172,21 @@ class KeyboardToolbarTest {
         ui.onNodeWithText(text).assertIsDisplayed()
         ui.onNodeWithContentDescription("Add to prompt").performClick()
         ui.onNodeWithTag("Prompt actions").assertIsDisplayed()
-        ui.onNodeWithContentDescription("Photo").assertIsDisplayed()
-        ui.onNodeWithText("File").assertIsDisplayed()
-        ui.onNodeWithText("Paste").assertIsDisplayed()
-        ui.onNodeWithContentDescription("Add to prompt").performClick()
+        val actions = ui.onNodeWithTag("Prompt actions").fetchSemanticsNode().boundsInRoot
+        assertTrue(actions.left >= plus.right && actions.right <= close.left)
+        val buttons = listOf("Collapse prompt actions", "Choose photo", "Attach file", "Paste").map {
+            ui.onNodeWithContentDescription(it).getUnclippedBoundsInRoot()
+        }
+        for (button in buttons) {
+            assertTrue(button.right - button.left >= 47.5.dp && button.bottom - button.top >= 47.5.dp)
+        }
+        for ((left, right) in buttons.zipWithNext()) {
+            assertTrue(right.left - left.right >= 7.5.dp)
+        }
+        val paste = ui.onNodeWithContentDescription("Paste").performScrollTo().assertIsDisplayed()
+        assertTrue(paste.fetchSemanticsNode().boundsInRoot.right <= close.left)
+        ui.onNodeWithContentDescription("Collapse prompt actions").performClick()
+        ui.onNodeWithTag("Prompt actions").assertDoesNotExist()
         ui.runOnIdle { draft.attachment = TestImageProvider.uri }
         ui.onNodeWithContentDescription("Remove attachment").performClick()
         ui.runOnIdle { assertNull(draft.attachment) }

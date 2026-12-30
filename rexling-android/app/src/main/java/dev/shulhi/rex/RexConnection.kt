@@ -279,7 +279,9 @@ internal class RexConnection(private val application: Application, private val s
 
     init {
         try {
-            handle = NativeBridge.create()
+            handle = NativeBridge.create { url ->
+                !closed && visible && foreground && BackgroundAlerts.foreground.value && openBrowserUrl(application, url)
+            }
             check(handle != 0L) { "Could not start native terminal" }
             setFollowRexFocus(preferences.getBoolean(FOLLOW_REX_FOCUS,false))
             command("activity_seen","items" to seen)
@@ -692,14 +694,19 @@ internal class RexConnection(private val application: Application, private val s
             command("click","session" to current.selectedSession,"block" to current.selectedBlock,"navigationId" to current.navigationId,
                 "connectionEpoch" to current.connectionEpoch,"col" to col,"row" to row,"cw" to cw,"ch" to ch)
     }
-    fun wheel(lines: Int,col: Int,row: Int,cw: Int,ch: Int) = wheel(lines,col,row,cw,ch,shift=false)
-    fun wheelHorizontal(lines: Int,col: Int,row: Int,cw: Int,ch: Int) = wheel(lines,col,row,cw,ch,shift=true)
-    private fun wheel(lines: Int,col: Int,row: Int,cw: Int,ch: Int,shift: Boolean) {
+    fun wheel(lines: Int,col: Int,row: Int,cw: Int,ch: Int) = wheel(lines,col,row,cw,ch,horizontal=false)
+    fun wheelHorizontal(lines: Int,col: Int,row: Int,cw: Int,ch: Int) = wheel(lines,col,row,cw,ch,horizontal=true)
+    private fun wheelMode(horizontal: Boolean, program: ProgramIdentity?) = when {
+        !horizontal -> "vertical"
+        program?.kind == ProgramKind.NEOVIM -> "horizontal"
+        else -> "shiftVertical"
+    }
+    private fun wheel(lines: Int,col: Int,row: Int,cw: Int,ch: Int,horizontal: Boolean) {
         val current=state.value
         if(visible && current.connected && !current.creating && !navigationRequest.pending && current.screen!=null)
             command("wheel","session" to current.selectedSession,"block" to current.selectedBlock,
                 "navigationId" to current.navigationId,"connectionEpoch" to current.connectionEpoch,
-                "lines" to lines,"shift" to shift,"col" to col,"row" to row,"cw" to cw,"ch" to ch,"columns" to lastSize.first,"rows" to lastSize.second)
+                "lines" to lines,"wheelMode" to wheelMode(horizontal,current.programs[current.selectedBlock]),"col" to col,"row" to row,"cw" to cw,"ch" to ch,"columns" to lastSize.first,"rows" to lastSize.second)
     }
     private fun mirrorScrollTarget(session: String,window: String,block: String): AppState? {
         val current=state.value
@@ -708,11 +715,11 @@ internal class RexConnection(private val application: Application, private val s
             session==it.selectedSession && block!=it.selectedBlock &&
             request.session==session && request.window==window && request.panes.any {pane->pane.block==block}}
     }
-    internal fun wheelMirror(session: String,window: String,block: String,lines: Int,col: Int,row: Int,cw: Int,ch: Int,shift: Boolean=false) {
+    internal fun wheelMirror(session: String,window: String,block: String,lines: Int,col: Int,row: Int,cw: Int,ch: Int,horizontal: Boolean=false) {
         val current=mirrorScrollTarget(session,window,block) ?: return
         command("wheel","mirror" to true,"session" to session,"window" to window,"block" to block,
             "navigationId" to current.navigationId,"connectionEpoch" to current.connectionEpoch,
-            "lines" to lines,"shift" to shift,"col" to col,"row" to row,"cw" to cw,"ch" to ch)
+            "lines" to lines,"wheelMode" to wheelMode(horizontal,current.programs[block]),"col" to col,"row" to row,"cw" to cw,"ch" to ch)
     }
     fun releaseControl() { activation.release();resizeJob?.cancel();cancelKeyRepeats();resetTransientModifiers();keyboardRequest=""; if(state.value.selectedBlock.isNotBlank()) command("release") }
     fun pause(keepAliveMinutes: Int=0,alertHost: String="") {

@@ -945,7 +945,7 @@ class TerminalView(context: Context) : View(context) {
                         }
                     }
                     if (draggingApplicationHorizontally && applicationWheel != null) {
-                        // Hunk pans several columns per Shift-wheel tick. Keep partial movement
+                        // Applications pan several columns per wheel tick. Keep partial movement
                         // until it reaches a tick and send steps in the direction content moves.
                         val steps = (-dx / (4 * cellWidth.coerceAtLeast(1f))).toInt()
                         val delta = (steps - horizontalWheelSteps).coerceIn(-32, 32)

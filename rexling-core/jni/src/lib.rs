@@ -36,9 +36,24 @@ fn string(env: &mut JNIEnv, value: String) -> jstring {
 pub extern "system" fn Java_dev_shulhi_rex_NativeBridge_create(
     mut env: JNIEnv,
     _class: JClass,
+    browser: jni::objects::JObject,
 ) -> jlong {
     let result = std::panic::catch_unwind(|| -> anyhow::Result<u64> {
-        let session = Session::spawn()?;
+        let open_url: Option<engine::OpenUrl> = if browser.is_null() { None } else {
+            let vm = env.get_java_vm()?;
+            let handler = env.new_global_ref(browser)?;
+            Some(Box::new(move |url| {
+                let mut env = vm.attach_current_thread()?;
+                let argument = env.new_string(url)?;
+                let result = env.call_method(&handler, "test", "(Ljava/lang/Object;)Z", &[(&argument).into()]);
+                if env.exception_check()? {
+                    env.exception_clear()?;
+                    anyhow::bail!("Android could not open the URL");
+                }
+                Ok(result?.z()?)
+            }))
+        };
+        let session = Session::spawn_with_browser(open_url)?;
         let id = NEXT.fetch_add(1, Ordering::Relaxed);
         sessions()
             .lock()

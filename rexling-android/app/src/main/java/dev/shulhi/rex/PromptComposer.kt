@@ -7,6 +7,11 @@ import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.shape.CircleShape
@@ -35,8 +40,6 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Popup
-import androidx.compose.ui.window.PopupProperties
 import com.kyant.backdrop.Backdrop
 import dev.chrisbanes.haze.HazeState
 import kotlinx.coroutines.Dispatchers
@@ -107,6 +110,7 @@ internal class PromptDraft(val pane: PromptPane) {
     }
 }
 
+@OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 @Composable internal fun BoxScope.PromptComposer(
     draft: PromptDraft, haze: HazeState, backdrop: Backdrop?, onClose: () -> Unit,
 ) {
@@ -114,7 +118,7 @@ internal class PromptDraft(val pane: PromptPane) {
     val focus = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
     val context = LocalContext.current
-    var menu by remember { mutableStateOf(false) }
+    var actionsExpanded by remember(draft) { mutableStateOf(false) }
     val close by rememberUpdatedState(onClose)
     val photo = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) {
         if (it != null) draft.attachment = it
@@ -157,29 +161,33 @@ internal class PromptDraft(val pane: PromptPane) {
         )
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically) {
-            Box {
-                ChromeButton(ChromeIcon.ADD, "Add to prompt",
-                    modifier = Modifier.paneControlGlass(haze, backdrop, CircleShape,
-                        tint = colors.surfaceVariant, readable = true, frostLevel = 100)) { menu = true }
-                if (menu) Popup(
-                    popupPositionProvider = rememberSpeechBubblePositioner(tailSize = 0.dp),
-                    onDismissRequest = { menu = false },
-                    properties = PopupProperties(focusable = false),
-                ) {
-                    KeyboardPopupPanel(Modifier.width(188.dp).testTag("Prompt actions"), RoundedCornerShape(18.dp)) {
-                        Column(Modifier.padding(vertical = 4.dp)) {
-                            TerminalMenuItem("Choose photo", ChromeIcon.IMAGE, enabled = draft.attachment == null) {
-                                menu = false
-                                photo.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                            }
-                            TerminalMenuItem("Attach file", ChromeIcon.FILE, enabled = draft.attachment == null) {
-                                menu = false
-                                file.launch(arrayOf("*/*"))
-                            }
-                            TerminalMenuItem("Paste", ChromeIcon.PASTE) {
-                                menu = false
-                                draft.pasteClipboard(context)
-                            }
+            Row(Modifier.weight(1f, fill = false)
+                .paneControlGlass(haze, backdrop, CircleShape, tint = colors.surfaceVariant,
+                    readable = true, frostLevel = 100),
+                verticalAlignment = Alignment.CenterVertically) {
+                ChromeButton(if (actionsExpanded) ChromeIcon.CLOSE else ChromeIcon.ADD,
+                    if (actionsExpanded) "Collapse prompt actions" else "Add to prompt",
+                    modifier = Modifier.size(48.dp)) {
+                    actionsExpanded = !actionsExpanded
+                }
+                AnimatedVisibility(actionsExpanded,
+                    enter = expandHorizontally(MaterialTheme.motionScheme.fastSpatialSpec(), Alignment.Start),
+                    exit = shrinkHorizontally(MaterialTheme.motionScheme.fastSpatialSpec(), Alignment.Start)) {
+                    Row(Modifier.horizontalScroll(rememberScrollState()).padding(start = 8.dp)
+                        .testTag("Prompt actions"), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ChromeButton(ChromeIcon.IMAGE, "Choose photo", enabled = draft.attachment == null,
+                            modifier = Modifier.size(48.dp)) {
+                            actionsExpanded = false
+                            photo.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                        }
+                        ChromeButton(ChromeIcon.FILE, "Attach file", enabled = draft.attachment == null,
+                            modifier = Modifier.size(48.dp)) {
+                            actionsExpanded = false
+                            file.launch(arrayOf("*/*"))
+                        }
+                        ChromeButton(ChromeIcon.PASTE, "Paste", modifier = Modifier.size(48.dp)) {
+                            actionsExpanded = false
+                            draft.pasteClipboard(context)
                         }
                     }
                 }
