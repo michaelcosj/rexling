@@ -178,6 +178,40 @@ class ExpressiveTypingTest {
         org.junit.Assert.assertTrue(resting.sameAs(button.assertIsEnabled().captureToImage().asAndroidBitmap()))
     }
 
+    @Test fun selectedPaneFollowsTheDockEndInBothLayouts() {
+        val panes = listOf(BlockItem("a","First"), BlockItem("b","Second"))
+        var docked by mutableStateOf(false)
+        var highlight = Color.Unspecified
+        ui.setContent {
+            RexTheme(true, ThemeCatalog.defaults[0]) {
+                highlight = MaterialTheme.colorScheme.dockHighlight
+                if (docked) Box(Modifier.size(132.dp,38.dp)) {
+                    TypingTabTitle("fish",ProgramIdentity.Terminal,{},{},docked=true) {
+                        ExpressivePanePill(panes,"b",emptyMap(),emptySet(),{},{},compactWhenNeeded=true)
+                    }
+                } else ExpressiveDock("fish","Work",1,false,false,{},{},null,{}) {
+                    ExpressivePanePill(panes,"b",emptyMap(),emptySet(),{},{})
+                }
+            }
+        }
+        for (inline in listOf(false,true)) {
+            ui.runOnIdle { docked = inline }
+            val node = ui.onNodeWithContentDescription("Second")
+            if (!inline) {
+                val keyboard = ui.onNodeWithContentDescription("Show keyboard").getUnclippedBoundsInRoot()
+                val face = node.getUnclippedBoundsInRoot()
+                assertEquals(12f, (keyboard.left-face.right).value, .7f)
+            }
+            val pixels = node.captureToImage().toPixelMap()
+            val radius = pixels.height/2f
+            val y = pixels.height/8
+            val dy = radius-y-.5f
+            val expected = pixels.width-radius+kotlin.math.sqrt(radius*radius-dy*dy)
+            val edge = (0 until pixels.width).last { pixels[it,y] == highlight }
+            assertEquals(expected, edge+1f, 2f)
+        }
+    }
+
     @Test fun dockedHighlightAndMinimapFitTheInnerDockHeight() {
         val blocks=listOf(BlockItem("a","First"),BlockItem("b","Second"))
         val layout=listOf(PanePlacement("a",0f,0f,.5f,1f),PanePlacement("b",.5f,0f,.5f,1f))

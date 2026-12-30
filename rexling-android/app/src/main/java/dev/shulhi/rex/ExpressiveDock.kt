@@ -85,17 +85,23 @@ internal fun Modifier.movingPaneHighlight(position: ()->Float,count: Int,width: 
     color: Color,gap: Dp=0.dp,groupEnd: Dp?=null,extraWidth: Dp=0.dp,groupStart: Dp?=null): Modifier = drawBehind {
     val pos=position().coerceIn(0f,(count-1).coerceAtLeast(0).toFloat())
     val fraction=pos-floor(pos)
-    val w=(width+extraWidth).toPx()
-    val h=height.toPx()
-    val stride=(width+gap).toPx()
+    // Match the rounded pixel widths used to place the children, including the last slot.
+    val w=(width+extraWidth).roundToPx().toFloat()
+    val h=height.roundToPx().toFloat()
+    val stride=(width.roundToPx()+gap.roundToPx()).toFloat()
     val stretch=stride*.25f*4*fraction*(1-fraction)
     val rtl=layoutDirection==LayoutDirection.Rtl
     val x=if(rtl) size.width-w-pos*stride else pos*stride
     val top=(size.height-h)/2
     val startWeight=(1f-pos).coerceIn(0f,1f)
-    val start=CornerRadius(h/2+((groupStart?.toPx() ?: h/2)-h/2)*startWeight)
+    val startRadius=h/2+((groupStart?.toPx() ?: h/2)-h/2)*startWeight
     val endWeight=(pos-(count-2)).coerceIn(0f,1f)
-    val end=CornerRadius(h/2+((groupEnd?.toPx() ?: h/2)-h/2)*endWeight)
+    val endRadius=h/2+((groupEnd?.toPx() ?: h/2)-h/2)*endWeight
+    // A narrow slot can fit the full end cap if the opposite corners use the remaining width.
+    // Otherwise Skia scales all four corners, flattening the edge next to the dock outline.
+    val span=w+2*stretch
+    val end=CornerRadius(minOf(endRadius,span/2+(endRadius-span/2).coerceAtLeast(0f)*endWeight))
+    val start=CornerRadius(minOf(startRadius,span-end.x))
     val left=if(rtl) end else start
     val right=if(rtl) start else end
     drawPath(Path().apply {addRoundRect(RoundRect(Rect(x-stretch,top,x+w+stretch,top+h),left,right,right,left))},color)
@@ -171,7 +177,7 @@ private val LocalDockedFaceHeight=compositionLocalOf {30.dp}
                     animatedPosition=if(origin<0) position else null)
                 if(unreadPanes.isNotEmpty()) ExpressiveUnreadDot("Pane indicator unread dot")
             }
-        } else Row(Modifier.horizontalScroll(scroll).then(
+        } else Row(Modifier.padding(end=if(!compactWhenNeeded) 1.dp else 0.dp).horizontalScroll(scroll).then(
             if(selectedIndex>=0 && selected !in working) Modifier.movingPaneHighlight(position,blocks.size,faceWidth,slotHeight,colors.dockHighlight,
                 groupEnd=if(LocalDockedTabGroup.current) dockJoinRadius-3.dp else null)
             else Modifier)) {
