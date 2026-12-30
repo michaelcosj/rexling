@@ -140,12 +140,13 @@ private data class Folder(val path: String, val shell: String, val entries: List
             val showSize=remember(rows) {rows.any {it.bytes!=null}}
             val showModified=remember(rows) {rows.any {it.modified!=null}}
             val context=androidx.compose.ui.platform.LocalContext.current
-            val dateFormat=remember(context.resources.configuration,compact) {
+            val locale=androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
+            val dateFormat=remember(locale,compact,context) {
                 java.text.SimpleDateFormat(
                     android.text.format.DateFormat.getBestDateTimePattern(
-                        context.resources.configuration.locales[0],
+                        locale,
                         if(compact) "MMMd" else if(android.text.format.DateFormat.is24HourFormat(context)) "MMMdHm" else "MMMdhm"
-                    ),context.resources.configuration.locales[0])
+                    ),locale)
             }
             val hasColumnHeader = !stackedMetadata && (showSize || showModified)
             Column(Modifier.fillMaxSize().padding(start=listStart,end=6.dp,
