@@ -310,11 +310,11 @@ class TerminalView(context: Context) : View(context) {
         set(value) {if(field!=value) {field=value;invalidate()}}
     private val contentWidth: Float get() = (width - insetHorizontal * 2).coerceAtLeast(1f)
     private val contentHeight: Float get() = (height - insetTop - insetBottom).coerceAtLeast(1f)
-    fun setTerminalPaddingDp(horizontal: Int, top: Int, bottom: Int,headerGutter: Int=0) {
+    fun setTerminalPaddingDp(horizontal: Int, top: Int, bottom: Int,headerGutter: Int=0,bottomDensity: Float=resources.displayMetrics.density) {
         val density = resources.displayMetrics.density
         val h = (horizontal * density).roundToInt().toFloat()
         val t = (top * density).roundToInt().toFloat()+headerGutter
-        val b = (bottom * density).roundToInt().toFloat()
+        val b = (bottom * bottomDensity).roundToInt().toFloat()
         if(this.headerGutter!=headerGutter) {
             this.headerGutter=headerGutter
             if(!headerLayoutPending) {

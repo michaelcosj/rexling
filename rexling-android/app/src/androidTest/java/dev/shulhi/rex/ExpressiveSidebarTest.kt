@@ -302,6 +302,60 @@ class ExpressiveSidebarTest {
         }
     }
 
+    @Test fun ungroupedHostUsesAvailableWidthAndWrapsWithItsIcon() {
+        val host = ServerProfile.create("Development MacBook", "https://mac.example", "mac")
+        val session = SessionTarget(host, SessionItem("1", "Build tools"))
+        var width by androidx.compose.runtime.mutableStateOf(340.dp)
+        ui.setContent {
+            RexTheme(false, ThemeCatalog.defaults[1]) {
+                androidx.compose.foundation.layout.Box(Modifier.width(width)) {
+                    ExpressiveSessions(listOf(session), listOf(host), session.key, "",
+                        SessionTreeActions({}, { _, _ -> }, newTab = {}),
+                        androidx.compose.runtime.remember { SidebarNavigationState().apply { groupByHost = false } },
+                        false, 0, emptyMap(), {}, {}, {}, {})
+                }
+            }
+        }
+        val title = ui.onNodeWithText("Build tools", useUnmergedTree = true)
+        val name = ui.onNodeWithText(host.label, useUnmergedTree = true)
+        for (available in listOf(340.dp, 224.dp)) {
+            ui.runOnIdle { width = available }
+            val results = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+            name.performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult) { it(results) }
+            org.junit.Assert.assertFalse(results.single().isLineEllipsized(0))
+            val titleBounds = title.getUnclippedBoundsInRoot()
+            val hostBounds = name.getUnclippedBoundsInRoot()
+            if (available == 340.dp) org.junit.Assert.assertTrue(hostBounds.left > titleBounds.right)
+            else org.junit.Assert.assertTrue(hostBounds.top >= titleBounds.bottom)
+        }
+    }
+
+    @Test fun sessionFilterCanSortAcrossHostsAndRestoreGrouping() {
+        val mac=ServerProfile.create("Mac","https://mac.example","mac")
+        val linux=ServerProfile.create("Linux","https://linux.example","linux")
+        val alpha=SessionTarget(mac,SessionItem("1","Alpha"))
+        val zebra=SessionTarget(linux,SessionItem("1","Zebra"))
+        ui.setContent {
+            RexTheme(false,ThemeCatalog.defaults[1]) {
+                ExpressiveSessions(listOf(alpha,zebra),listOf(mac,linux),alpha.key,"",SessionTreeActions({},{_,_->}),
+                    androidx.compose.runtime.remember {SidebarNavigationState()},false,0,emptyMap(),{},{},{},{},
+                    latestActivity=mapOf(zebra.key to 2L,alpha.key to 1L))
+            }
+        }
+        fun choose(label: String) {
+            ui.onNodeWithContentDescription("Filter").performClick()
+            ui.onNodeWithText(label).performScrollTo().performClick()
+        }
+        fun top(label: String)=ui.onNodeWithText(label,useUnmergedTree=true).getUnclippedBoundsInRoot().top
+        choose("Latest activity")
+        choose("Group by host")
+        org.junit.Assert.assertTrue(top("Zebra")<top("Alpha"))
+        choose("Alphabetical")
+        org.junit.Assert.assertTrue(top("Alpha")<top("Zebra"))
+        choose("Group by host")
+        org.junit.Assert.assertTrue(top("Mac")<top("Alpha") && top("Linux")<top("Zebra"))
+    }
+
     @Test fun activityCountHasCircularBoundsAcrossDigitCounts() {
         var count by androidx.compose.runtime.mutableIntStateOf(1)
         var fill = Color.Transparent

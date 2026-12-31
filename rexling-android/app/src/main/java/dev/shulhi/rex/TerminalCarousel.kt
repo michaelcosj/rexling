@@ -154,7 +154,7 @@ internal fun carouselPages(count: Int,index: Int,neighborSide: Int,slideTarget: 
                 (frame?.scroll?.below ?: 0)>0
             }
         }
-        val chromeClearance = wideTypingInset ?: if(keyboardOpen) 106.dp else navigationInsets.asPaddingValues().calculateBottomPadding() + 60.dp
+        val chromeClearance = wideTypingInset ?: if(keyboardOpen) 106.dp else maxOf(bottomOverlayInset, navigationInsets.asPaddingValues().calculateBottomPadding() + 60.dp)
         val scrollbackBottomExtension=with(density) { chromeClearance.toPx() }
         val slideTarget=if(slideSide==0) -1 else blocks.indexOfFirst {it.id==settlingTarget}
         val pages=carouselPages(blocks.size,index,neighborSide,slideTarget,slideSide).map {(page,offset)->blocks[page] to offset}
@@ -238,7 +238,7 @@ internal fun carouselPages(count: Int,index: Int,neighborSide: Int,slideTarget: 
                                         if(view.keyboardPan==null) keyboardPan.followCursor()
                                     }
                                     view.onDimensions=if(center && block.id==liveBlock) onDimensions else {_,_->}
-                                    view.setTerminalPaddingDp(12, 0, chromeClearance.value.roundToInt(), headerGutter=scrollbackHeaderPx)
+                                    view.setTerminalPaddingDp(12, 0, chromeClearance.value.roundToInt(), headerGutter=scrollbackHeaderPx,bottomDensity=density.density)
                                     view.drawUnderHeader=drawUnderHeader && center
                                     view.scrollbackBottomExtension=scrollbackBottomExtension
                                     view.palette=palette;view.textSp=fontSize;view.typography=typography

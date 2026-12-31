@@ -162,6 +162,7 @@ private val SidebarGroupEnd=RoundedCornerShape(7.dp,22.dp,22.dp,7.dp)
     tabId: String,actions: SessionTreeActions,filters: SidebarNavigationState,activity: Boolean,unreadCount: Int,
     working: Map<ServerProfile,Map<Pair<String,String>,SidebarTabActivity>>,onActivity: (Boolean)->Unit,
     onClose: ()->Unit,onMore: ()->Unit,onNew: (ServerProfile?)->Unit,onMarkAllSeen: ()->Unit={},pinned: Boolean=false,onTogglePin: (() -> Unit)?=null,
+    latestActivity: Map<String,Long> = emptyMap(),
     footerClearance: androidx.compose.ui.unit.Dp=0.dp,onHide: (() -> Unit)?=null,onKeyboard: (() -> Unit)?=null,onCompose: (() -> Unit)?=null,floatingButton: (@Composable (Modifier)->Unit)?=null,hostsLoadingTabs: Set<String> = emptySet(),
     hostsLoadingSessions: Set<String> = emptySet(),activityList: @Composable (String,PaddingValues,Set<ActivityFilter>)->Unit={_,_,_->}) {
     val colors=MaterialTheme.colorScheme
@@ -276,6 +277,21 @@ private val SidebarGroupEnd=RoundedCornerShape(7.dp,22.dp,22.dp,7.dp)
                                 else ServerGlyph(h.icon,Modifier.size(21.dp),colors.onSurface)
                             }
                         }
+                        if(!activity) {
+                            SettingsDivider()
+                            for(order in SidebarSort.entries) {
+                                val checked=filters.sort==order
+                                DropdownMenuItem(text={Text(order.label,style=ExpressiveType.row)},
+                                    modifier=Modifier.semantics {selected=checked;role=Role.RadioButton},
+                                    trailingIcon=if(checked) ({FilterCheckmark()}) else null,
+                                    onClick={filters.sort=order;filtering=false})
+                            }
+                            SettingsDivider()
+                            DropdownMenuItem(text={Text("Group by host",style=ExpressiveType.row)},
+                                modifier=Modifier.semantics {selected=filters.groupByHost;role=Role.Checkbox},
+                                trailingIcon=if(filters.groupByHost) ({FilterCheckmark()}) else null,
+                                onClick={filters.groupByHost=!filters.groupByHost;filtering=false})
+                        }
                 }
             }
         }
@@ -289,16 +305,25 @@ private val SidebarGroupEnd=RoundedCornerShape(7.dp,22.dp,22.dp,7.dp)
                 bottom=footerHeight + footerGapAbove)
             Box(Modifier.fillMaxSize()) {
                 if(activity) activityList(query,listPadding,filters.activityFilters) else {
-                    val groups=SessionCatalog.sidebarGroups(hosts,targets,current,query)
-                        .filter {selectedHosts.isEmpty() || it.server.id in filters.expressiveHosts}
+                    val groups=remember(hosts,targets,current,query,filters.expressiveHosts) {
+                        SessionCatalog.sidebarGroups(hosts,targets,current,query)
+                            .filter {selectedHosts.isEmpty() || it.server.id in filters.expressiveHosts}
+                    }
+                    val sections=remember(groups,filters.groupByHost,filters.sort,latestActivity) {
+                        SessionCatalog.sidebarSections(groups,filters.groupByHost,filters.sort,latestActivity)
+                    }
                     SidebarList(Modifier.fillMaxSize(),contentPadding=listPadding) {
-                        if(groups.isEmpty()) item { Text("Nothing matches.",Modifier.padding(12.dp),color=colors.onSurfaceVariant,style=ExpressiveType.row) }
                         val allLoading=groups.isNotEmpty() && groups.all {it.sessions.isEmpty() && it.server.id in hostsLoadingSessions}
-                        if(allLoading) item(key="sessions-loading") {
+                        val flatLoading=!filters.groupByHost && groups.any {it.server.id in hostsLoadingSessions || it.server.id in hostsLoadingTabs}
+                        if(groups.isEmpty() || (!filters.groupByHost && !flatLoading && sections.all {it.sessions.isEmpty()}))
+                            item {Text("Nothing matches.",Modifier.padding(12.dp),color=colors.onSurfaceVariant,style=ExpressiveType.row)}
+                        if(allLoading || flatLoading) item(key="sessions-loading") {
                             Row(Modifier.fillMaxWidth().height(48.dp),horizontalArrangement=Arrangement.Center,
                                 verticalAlignment=Alignment.CenterVertically) { HostLoadingWave("Loading sessions") }
-                        } else for(group in groups) {
-                            item(key="host:${group.server.id}") {
+                        }
+                        if(!allLoading) for(section in sections) {
+                            val sectionHost=section.host
+                            if(sectionHost!=null) item(key="host:${sectionHost.id}") {
                                 var menu by remember { mutableStateOf(false) }
                                 val create = actions.newSession
                                 Box {
@@ -307,24 +332,24 @@ private val SidebarGroupEnd=RoundedCornerShape(7.dp,22.dp,22.dp,7.dp)
                                         onLongClickLabel = "Host actions", onLongClick = { menu = true })
                                     Row(Modifier.fillMaxWidth().then(openMenu).padding(start=8.dp,end=8.dp,top=7.dp),
                                         verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                                        if(group.sessions.isEmpty() && group.server.id in hostsLoadingSessions) {
+                                        if(section.sessions.isEmpty() && sectionHost.id in hostsLoadingSessions) {
                                             Box(Modifier.fillMaxWidth(),contentAlignment=Alignment.Center) {
-                                                HostLoadingWave("Loading sessions for ${group.server.label}")
+                                                HostLoadingWave("Loading sessions for ${sectionHost.label}")
                                             }
                                         } else {
-                                            ServerGlyph(group.server.icon,Modifier.size(15.dp),colors.secondary)
-                                            Text(group.server.label,Modifier.weight(1f,fill=false),color=colors.secondary,
+                                            ServerGlyph(sectionHost.icon,Modifier.size(15.dp),colors.secondary)
+                                            Text(sectionHost.label,Modifier.weight(1f,fill=false),color=colors.secondary,
                                                 style=ExpressiveType.detail.copy(fontSize=12.sp,lineHeight=16.sp),
                                                 maxLines=1,overflow=TextOverflow.Ellipsis)
-                                            if(group.server.id in hostsLoadingTabs) HostLoadingWave("Loading tabs for ${group.server.label}")
+                                            if(sectionHost.id in hostsLoadingTabs) HostLoadingWave("Loading tabs for ${sectionHost.label}")
                                         }
                                     }
                                     if (menu && create != null) RowOptions(true, { menu = false }, listOf(
-                                        CustomAccessibilityAction("New session") { create(group.server); true }
+                                        CustomAccessibilityAction("New session") { create(sectionHost); true }
                                     ))
                                 }
                             }
-                            for(target in group.sessions) {
+                            for(target in section.sessions) {
                                 item(key="session:${target.key}") {
                                     LaunchedEffect(target.key,target.tabItems==null) {if(target.tabItems==null) actions.refreshTabs(target)}
                                     var rowMenu by remember {mutableStateOf(false)}
@@ -335,14 +360,30 @@ private val SidebarGroupEnd=RoundedCornerShape(7.dp,22.dp,22.dp,7.dp)
                                     }
                                     Box {
                                     Row(Modifier.fillMaxWidth().padding(start=8.dp,end=3.dp),verticalAlignment=Alignment.CenterVertically) {
-                                        Row(Modifier.weight(1f).heightIn(min=44.dp).combinedClickable(onLongClick={rowMenu=true},onClick={
-                                            collapsed=if(target.key in collapsed) collapsed-target.key else collapsed+target.key
-                                        }).semantics {customActions=options},verticalAlignment=Alignment.CenterVertically,
-                                            horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-                                            Text(target.session.label,Modifier.weight(1f,fill=false),color=colors.onSurface,
-                                                style=ExpressiveType.group,maxLines=1,overflow=TextOverflow.Ellipsis)
-                                            ChromeSymbol(ChromeIcon.CHEVRON,
-                                                Modifier.size(16.dp).rotate(if(target.key in collapsed) -90f else 0f),colors.onSurfaceVariant)
+                                        FlowRow(
+                                            Modifier.weight(1f).heightIn(min=44.dp).combinedClickable(onLongClick={rowMenu=true},onClick={
+                                                collapsed=if(target.key in collapsed) collapsed-target.key else collapsed+target.key
+                                            }).semantics {customActions=options},
+                                            horizontalArrangement=Arrangement.spacedBy(8.dp),
+                                            verticalArrangement=Arrangement.Center,
+                                            itemVerticalAlignment=Alignment.CenterVertically,
+                                        ) {
+                                            val chevron: @Composable () -> Unit = {
+                                                ChromeSymbol(ChromeIcon.CHEVRON,
+                                                    Modifier.size(16.dp).rotate(if(target.key in collapsed) -90f else 0f),colors.onSurfaceVariant)
+                                            }
+                                            Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                                                Text(target.session.label,Modifier.weight(1f,fill=false),color=colors.onSurface,
+                                                    style=ExpressiveType.group,maxLines=1,overflow=TextOverflow.Ellipsis)
+                                                if(sectionHost!=null) chevron()
+                                            }
+                                            if(sectionHost==null) Row(verticalAlignment=Alignment.CenterVertically,
+                                                horizontalArrangement=Arrangement.spacedBy(4.dp)) {
+                                                ServerGlyph(target.server.icon,Modifier.size(15.dp),colors.onSurfaceVariant)
+                                                Text(target.server.label,Modifier.weight(1f,fill=false),
+                                                    style=ExpressiveType.detail,color=colors.onSurfaceVariant)
+                                                chevron()
+                                            }
                                         }
                                         actions.newTab?.let { create ->
                                             ChromeButton(ChromeIcon.ADD, "New tab in ${target.session.label}",

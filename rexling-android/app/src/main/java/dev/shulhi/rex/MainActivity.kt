@@ -1169,6 +1169,7 @@ private val settingsSections=SettingsCategory.entries.map {category->
                             client::type,client::scroll,client::wheel,client::takeControl,client::scrollToBottom,client::resize,{id->if(model.minimizeFloatingPanes && activeFloating!=null) openPane(id) else client.selectBlock(id)},{pushDrawer(WorkspaceDrawer.PANES)},onView,
                             Modifier.fillMaxSize().then(terminalReveal)
                                 .then(if(liquidOverlayBackdrop!=null) Modifier.layerBackdrop(liquidOverlayBackdrop) else Modifier),
+                            bottomOverlayInset=floatingControlsHeight + 4.dp,
                             dockSwipeMap=dockSwipeMap,floatingDock=dockedFloats.isNotEmpty(),paneLayout=window?.layout.orEmpty(),titles=state.titles,directories=state.directories,
                             hazeState=terminalHaze,captureBackdrop=captureTerminal,onImage=imageCommit,onPaste=::pasteClipboard,imeEnterSubmits=model.enterSubmits,
                             keyboardChrome={0},extendsUnderNavigation=false,
@@ -1302,7 +1303,9 @@ private val settingsSections=SettingsCategory.entries.map {category->
                 val sidebarActivityVisible=if(fullSidebarOpen || pinnedSidebar) model.activityVisible else lastActivityVisible
                 ExpressiveSessions(model.sessionTargets,model.servers,currentSessionKey,activeWindowId,
                 sessionTreeActions,sidebarNavigation,sidebarActivityVisible,model.attentionCount,
-                sidebarActivity,hostsLoadingSessions=model.hostsLoadingSessions,hostsLoadingTabs=model.hostsLoadingTabs,onMarkAllSeen=model::markAllActivitySeen,onActivity={sidebarOpen=true;model.showActivity(it)},onClose={sidebarOpen=false;model.showActivity(false)},
+                sidebarActivity,latestActivity=if(sidebarNavigation.sort==SidebarSort.LATEST) remember(model.activitySources) {
+                    SessionCatalog.latestActivity(model.activitySources)
+                } else emptyMap(),hostsLoadingSessions=model.hostsLoadingSessions,hostsLoadingTabs=model.hostsLoadingTabs,onMarkAllSeen=model::markAllActivitySeen,onActivity={sidebarOpen=true;model.showActivity(it)},onClose={sidebarOpen=false;model.showActivity(false)},
                 onMore={sidebarOpen=false;model.showActivity(false);pushDrawer(WorkspaceDrawer.ACTIONS)},
                 onHide=if(showPinnedPanel) ({
                     restoreActivity=model.activityVisible

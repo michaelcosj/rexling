@@ -257,7 +257,7 @@ internal fun MultiPaneLayout(
     }
     val paneInset=0.dp
     @OptIn(ExperimentalLayoutApi::class) val keyboardOpen=WindowInsets.isImeVisible
-    val bottomChrome=wideTypingInset ?: if(keyboardOpen) 106.dp else if(closedDockVisible) 60.dp else 0.dp
+    val bottomChrome=wideTypingInset ?: if(keyboardOpen) 106.dp else if(closedDockVisible) maxOf(60.dp,floatingControlsHeight + 4.dp) else 0.dp
     val statusGutter=WindowInsets.statusBars.getTop(density)
     val captureFloatingGrip=selectedFloat!=null && selectedFloat.id==menuFor
     val resizeBackdrop=rememberPaneControlBackdrop(captureFloatingGrip,Color(palette.background))
@@ -448,7 +448,7 @@ internal fun MultiPaneLayout(
                         view.typography=typography
                         val gutter=if(y<=0.5.dp) statusGutter else 0
                         view.setTerminalPaddingDp(12,if(gutter==0) 8 else 0,
-                            if(touchesBottom) bottomChrome.value.roundToInt() else 6,headerGutter=gutter)
+                            if(touchesBottom) bottomChrome.value.roundToInt() else 6,headerGutter=gutter,bottomDensity=density.density)
                         view.drawUnderHeader=gutter>0
                         view.scrollbackBottomExtension=if(touchesBottom) with(density){bottomChrome.toPx()} else 0f
                         view.interactive=live

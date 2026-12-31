@@ -15,6 +15,24 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class TerminalBackgroundTest {
+    @Test fun liveGridLeavesRoomForZoomedDock() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        instrumentation.runOnMainSync {
+            val context = instrumentation.targetContext
+            val grid = TerminalFonts(context).configure(android.graphics.Paint(), 10f)
+            val chromeDensity = context.resources.displayMetrics.density * 1.2f
+            val dockPixels = (84 * chromeDensity).roundToInt()
+            val height = ceil(20 * grid.cellHeight).toInt() + dockPixels
+            var reportedRows = 0
+            TerminalView(context).apply {
+                onDimensions = { _, rows -> reportedRows = rows }
+                setTerminalPaddingDp(0, 0, 84, bottomDensity = chromeDensity)
+                layout(0, 0, 640, height)
+            }
+            assertEquals(20, reportedRows)
+        }
+    }
+
     @Test fun changingThemeKeepsExistingTextReadableOnAnExplicitPromptBackground() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         instrumentation.runOnMainSync {
