@@ -64,9 +64,8 @@ class ActivitySheetTest {
         option("All activity").performClick()
         captureExpressiveScreen("activity-$dark")
         ui.onNodeWithText("Reply").assertIsDisplayed()
-        val eye=ui.onNodeWithContentDescription("Activity").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
-        val dot=ui.onNodeWithTag("Activity unread dot",useUnmergedTree=true).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
-        assertTrue(dot.center.x>eye.center.x && dot.center.y<eye.center.y && eye.contains(dot.center))
+        ui.onNodeWithContentDescription("Activity").assertIsSelected()
+        ui.onNodeWithText("1",useUnmergedTree=true).assertIsDisplayed()
         ui.onNodeWithContentDescription("Sessions").assertIsDisplayed()
         ui.onNodeWithContentDescription("New session").assertDoesNotExist()
         ui.onNodeWithContentDescription("Mark all seen").performClick()

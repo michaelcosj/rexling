@@ -169,6 +169,10 @@ pub async fn scan(endpoint: Endpoint)->Result<Value> {
     tokio::time::timeout(Duration::from_secs(15),async {
         let (mut control,sessions)=open(endpoint).await?;
         let mut items=Vec::new();let mut panes=Vec::new();let mut partial=false;
+        // A session stays unresolved until its complete pane list has been visited.
+        let mut unresolved: std::collections::BTreeSet<_> = sessions.as_array().into_iter().flatten()
+            .filter_map(|s| s["session_id"].as_str()).collect();
+        let mut failed_panes=Vec::new();
         let deadline=tokio::time::Instant::now()+Duration::from_secs(10);
         'sessions: for (index,session) in sessions.as_array().into_iter().flatten().enumerate() {
             if index>=64 || panes.len()>=256 || tokio::time::Instant::now()>deadline {partial=true;break;}
@@ -181,14 +185,38 @@ pub async fn scan(endpoint: Endpoint)->Result<Value> {
                     let pane=json!({"session":{"session_id":sid,"label":plain(&session["label"],256)},
                         "window":{"window_id":window["window_id"],"number":index+1,"label":plain(&window["label"],256)},
                         "block":{"block_id":block["block_id"],"label":plain(&block["label"],256)}});
-                    match read(&mut control,&pane).await {Ok(records)=>items.extend(records.into_iter().take(1024-items.len())),Err(_)=>partial=true}
+                    match read(&mut control,&pane).await {
+                        Ok(records)=>items.extend(records.into_iter().take(1024-items.len())),
+                        Err(_)=>{partial=true;failed_panes.push(pane_key(sid,block["block_id"].as_str().unwrap_or("")));}
+                    }
                     panes.push(pane);
                 }
             }
+            unresolved.remove(sid);
         }
         let _=control.close().await;
-        Ok::<_,anyhow::Error>(json!({"full":true,"items":items,"panes":panes,"partial":partial}))
+        Ok::<_,anyhow::Error>(json!({"unresolved":unresolved,"failed":failed_panes,"full":true,"items":items,"panes":panes,"partial":partial}))
     }).await.context("Activity refresh timed out")?
+}
+/// A failed read is not evidence that the pane's unread activity was cleared.
+pub fn full_scan_items(scan: &Value, previous: &Value)->Value {
+    if scan["partial"]!=true {return scan["items"].clone();}
+    use std::collections::BTreeSet;
+    let ids=|field: &str| scan[field].as_array().into_iter().flatten().filter_map(Value::as_str).collect::<BTreeSet<_>>();
+    let unresolved=ids("unresolved");
+    let failed=ids("failed");
+    let visited: BTreeSet<_>=scan["panes"].as_array().into_iter().flatten().map(|p|
+        pane_key(p["session"]["session_id"].as_str().unwrap_or(""),p["block"]["block_id"].as_str().unwrap_or(""))).collect();
+    let mut items=scan["items"].as_array().cloned().unwrap_or_default();
+    for record in previous.as_array().into_iter().flatten() {
+        if items.len()>=1024 {break;}
+        let session=record["session"].as_str().unwrap_or("");
+        let key=pane_key(session,record["block"].as_str().unwrap_or(""));
+        if failed.contains(key.as_str()) || (unresolved.contains(session) && !visited.contains(&key)) {
+            items.push(record.clone());
+        }
+    }
+    Value::Array(items)
 }
 pub async fn refresh(endpoint: Endpoint,panes: Vec<Value>)->Result<Value> {
     tokio::time::timeout(Duration::from_secs(15),async {
@@ -206,6 +234,16 @@ pub async fn refresh(endpoint: Endpoint,panes: Vec<Value>)->Result<Value> {
 }
 #[cfg(test)] mod tests {
     use super::*;
+    #[test]
+    fn partial_scan_preserves_unread_only_for_unreadable_panes() {
+        let previous=json!([{"session":"s","block":"failed"},{"session":"s","block":"cleared"},
+            {"session":"s","block":"unvisited"},{"session":"deleted","block":"old"}]);
+        let scan=json!({"partial":true,"unresolved":["s"],"failed":[pane_key("s","failed")],"items":[],
+            "panes":[{"session":{"session_id":"s"},"block":{"block_id":"failed"}},
+                     {"session":{"session_id":"s"},"block":{"block_id":"cleared"}}]});
+        assert_eq!(full_scan_items(&scan,&previous),json!([previous[0],previous[2]]));
+        assert_eq!(full_scan_items(&json!({"partial":false,"items":[]}),&previous),json!([]));
+    }
     #[test]
     fn codex_preview_skips_tools_and_prior_turns() {
         let turn="› ask me anything\n\n• Which dinosaur should be\n  Rexling’s mascot?\n\n  Worked for 1s · 8:09 AM\n\n› Ask Codex to do anything\n";

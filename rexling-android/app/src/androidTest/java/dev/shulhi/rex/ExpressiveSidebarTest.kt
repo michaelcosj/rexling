@@ -209,7 +209,7 @@ class ExpressiveSidebarTest {
             swipe(center,center.copy(x=center.x-100.dp.toPx()))
         }
         ui.runOnIdle {assertEquals(ExpressiveSidebarMinWidth,savedWidth.value);assertEquals(false,hidden.value)}
-        val footer=listOf("Hide sidebar","Sessions","Activity","Show keyboard","New session").map {
+        val footer=listOf("Hide sidebar","Show keyboard","New session").map {
             ui.onNodeWithContentDescription(it).assertIsDisplayed().getUnclippedBoundsInRoot()
         }
         val headerButton=ui.onNodeWithContentDescription("Filter").getUnclippedBoundsInRoot()
@@ -217,11 +217,9 @@ class ExpressiveSidebarTest {
             assertEquals(footer.first().width.value,button.width.value,.5f)
             assertEquals(headerButton.height.value,button.height.value,.5f)
         }
-        assertEquals(footer[0].top,footer[3].top)
-        for((first,second) in listOf(0 to 1,1 to 2,3 to 4)) {
-            assertEquals(footer[first].top,footer[second].top)
-            assertEquals(2f,(footer[second].left-footer[first].right).value,.5f)
-        }
+        assertEquals(footer[0].top,footer[1].top)
+        assertEquals(footer[1].top,footer[2].top)
+        assertEquals(4f,(footer[2].left-footer[1].right).value,.5f)
         ui.onNodeWithContentDescription("Hide sidebar").performTouchInput {click()}
         ui.onNodeWithContentDescription("Unpin sidebar").assertDoesNotExist()
         val restore=ui.onNodeWithContentDescription("Show pinned sidebar").assertIsDisplayed()
@@ -303,7 +301,7 @@ class ExpressiveSidebarTest {
         }
     }
 
-    @Test fun sidebarHeaderStacksOnlyWhenTheTitleAndGroupCannotFit() {
+    @Test fun sidebarTabsMoveBelowActionsWhenBothLabelsCannotFit() {
         var width by androidx.compose.runtime.mutableStateOf(240.dp)
         ui.setContent {
             androidx.compose.foundation.layout.Box(Modifier.width(width)) {
@@ -313,12 +311,12 @@ class ExpressiveSidebarTest {
             }
         }
         for(narrow in listOf(true,false,true)) {
-            ui.runOnIdle {width=if(narrow) 240.dp else 360.dp}
+            ui.runOnIdle {width=if(narrow) 240.dp else 405.dp}
             val title=ui.onNodeWithText("Sessions").getUnclippedBoundsInRoot()
             val pin=ui.onNodeWithContentDescription("Unpin sidebar").getUnclippedBoundsInRoot()
             val more=ui.onNodeWithContentDescription("More").getUnclippedBoundsInRoot()
             if(narrow) {
-                org.junit.Assert.assertTrue(title.bottom<=pin.top)
+                org.junit.Assert.assertTrue(title.top>=pin.bottom)
                 assertEquals((width-16.dp).value,(more.right-pin.left).value,.6f)
             } else {
                 org.junit.Assert.assertTrue(title.top<more.bottom && title.right<=pin.left)

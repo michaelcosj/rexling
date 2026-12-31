@@ -951,7 +951,7 @@ impl Actor {
                     match result {
                         Ok(value)=>{
                             let next=if value["full"]==true {
-                                self.activity_panes=value["panes"].clone();value["items"].clone()
+                                self.activity_panes=value["panes"].clone();crate::activity::full_scan_items(&value,&self.activity)
                             } else {
                                 let replaced:BTreeSet<_>=value["replace"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
                                 let mut items:Vec<_>=self.activity.as_array().into_iter().flatten().filter(|item|

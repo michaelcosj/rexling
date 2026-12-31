@@ -16,7 +16,6 @@ import kotlin.math.roundToInt
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -37,7 +36,6 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.semantics.*
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.ui.text.rememberTextMeasurer
-import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -127,6 +125,39 @@ private val SidebarGroupEnd=RoundedCornerShape(7.dp,22.dp,22.dp,7.dp)
     }
 }
 
+@Composable private fun SidebarTabs(activity: Boolean, unread: Int, onActivity: (Boolean)->Unit, bottomGap: androidx.compose.ui.unit.Dp, modifier: Modifier) {
+    val colors = MaterialTheme.colorScheme
+    val selectedLabel = if (activity) "Activity" else "Sessions"
+    val labelPixels = rememberTextMeasurer().measure(selectedLabel, style = ExpressiveType.selected).size.width
+    val indicatorWidth = with(LocalDensity.current) { labelPixels.toDp() }
+    PrimaryTabRow(selectedTabIndex = if (activity) 1 else 0, modifier = modifier,
+        containerColor = colors.background, contentColor = colors.onSurface, divider = {},
+        indicator = {
+            TabRowDefaults.PrimaryIndicator(Modifier.tabIndicatorOffset(if (activity) 1 else 0, matchContentSize = false),
+                width = indicatorWidth, color = colors.onSurface)
+        }) {
+        for (isActivity in listOf(false, true)) {
+            val label = if (isActivity) "Activity" else "Sessions"
+            val selected = activity == isActivity
+            Tab(selected = selected, onClick = { onActivity(isActivity) },
+                modifier = Modifier.height(48.dp + bottomGap).semantics {
+                    contentDescription = label
+                    if (isActivity && unread > 0) stateDescription = "Unread activity: $unread"
+                }) {
+                Row(Modifier.padding(bottom=bottomGap), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(label, style = ExpressiveType.selected, maxLines = 1,
+                        color = if (selected) colors.onSurface else colors.onSurfaceVariant)
+                    if (isActivity && unread > 0) {
+                        Badge(containerColor = colors.secondaryContainer, contentColor = colors.onSecondaryContainer) {
+                            Text(if (unread > 99) "99+" else unread.toString())
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 @Composable internal fun ExpressiveSessions(targets: List<SessionTarget>,hosts: List<ServerProfile>,current: String,
     tabId: String,actions: SessionTreeActions,filters: SidebarNavigationState,activity: Boolean,unreadCount: Int,
     working: Map<ServerProfile,Map<Pair<String,String>,SidebarTabActivity>>,onActivity: (Boolean)->Unit,
@@ -142,8 +173,6 @@ private val SidebarGroupEnd=RoundedCornerShape(7.dp,22.dp,22.dp,7.dp)
     var revealed by remember {mutableStateOf<String?>(null)}
     val selectedHosts=hosts.filter {it.id in filters.expressiveHosts}
     val host=selectedHosts.singleOrNull()
-    val hostLabel=if(selectedHosts.size>1) "${selectedHosts.size} hosts" else host?.label
-    val title=if(activity) "Activity" else hostLabel ?: "Sessions"
     fun back() {
         when {
             filtering -> filtering=false
@@ -158,23 +187,32 @@ private val SidebarGroupEnd=RoundedCornerShape(7.dp,22.dp,22.dp,7.dp)
         val showPin=onTogglePin!=null && !searching
         val showFilter=!(pinned && searching)
         val showBack=!pinned || searching
-        val filterActive=if(activity) filters.activityFilters.isNotEmpty() else hostLabel!=null
+        val filterActive=if(activity) filters.activityFilters.isNotEmpty() else selectedHosts.isNotEmpty()
         val groupWidth=46.dp*2+gap+(if(showPin) 44.dp+gap else 0.dp)+(if(showFilter) 46.dp+gap else 0.dp)
-        val titlePadding=20.dp+(if(showBack) 48.dp else 0.dp)
-        val density=LocalDensity.current
-        val measure=rememberTextMeasurer()
-        val textWidth=with(density) {measure.measure(title,style=ExpressiveType.header,maxLines=1).size.width.toDp()}
-        val stack=!searching && textWidth+titlePadding+groupWidth>maxWidth
-        val progress by animateFloatAsState(if(stack) 1f else 0f,MaterialTheme.motionScheme.fastSpatialSpec(),label="Sidebar header layout")
-        val fraction=if(searching) 0f else progress.coerceIn(0f,1f)
-        val wrapped=measure.measure(title,style=ExpressiveType.header,
-            constraints=Constraints(maxWidth=with(density) {(maxWidth-titlePadding).coerceAtLeast(1.dp).roundToPx()}))
-        val titleHeight=maxOf(44.dp,with(density) {wrapped.size.height.toDp()}+8.dp)
-        val groupY=titleHeight*fraction
-        val actionsWidth=androidx.compose.ui.unit.lerp(groupWidth.coerceAtMost(maxWidth),maxWidth,fraction)
-        val labelWidth=(maxWidth-groupWidth*(1f-fraction)).coerceAtLeast(0.dp)
-        Box(Modifier.fillMaxWidth().height(48.dp+groupY)) {
-        Row(Modifier.width(labelWidth).height(androidx.compose.ui.unit.lerp(48.dp,titleHeight,fraction)),
+        val backWidth = if(showBack) 48.dp else 0.dp
+        val tabsStart = backWidth + if(showBack) 8.dp else 0.dp
+        val measure = rememberTextMeasurer()
+        val density = LocalDensity.current
+        val badgeWidth = if(unreadCount > 0) with(density) {
+            val count = if(unreadCount > 99) "99+" else unreadCount.toString()
+            measure.measure(count, style=MaterialTheme.typography.labelSmall).size.width.toDp().coerceAtLeast(8.dp) + 14.dp
+        } else 0.dp
+        val tabsWidth = with(density) {
+            val sessions = measure.measure("Sessions",style=ExpressiveType.selected).size.width.toDp()
+            val activityLabel = measure.measure("Activity",style=ExpressiveType.selected).size.width.toDp()
+            (maxOf(sessions, activityLabel + badgeWidth) + 24.dp) * 2
+        }
+        val stacked = searching || tabsStart + tabsWidth + 8.dp + groupWidth > maxWidth
+        val progress by animateFloatAsState(if(stacked) 1f else 0f,MaterialTheme.motionScheme.fastSpatialSpec(),label="Sidebar tabs layout")
+        val fraction = progress.coerceIn(0f,1f)
+        val actionsWidth = if(pinned && !searching) androidx.compose.ui.unit.lerp(groupWidth,maxWidth,fraction) else groupWidth
+        val availableWidth = maxWidth
+        val tabsTop = 48.dp * fraction
+        val bottomGap = 4.dp * (1f - fraction)
+        Box(Modifier.fillMaxWidth().height(48.dp + tabsTop + bottomGap)) {
+        SidebarTabs(activity, unreadCount, onActivity, bottomGap, Modifier.offset(x=tabsStart*(1f-fraction),y=tabsTop)
+            .width(androidx.compose.ui.unit.lerp(tabsWidth.coerceAtMost(availableWidth),availableWidth,fraction)))
+        Row(Modifier.width(if(searching) (availableWidth-actionsWidth).coerceAtLeast(0.dp) else backWidth).height(48.dp),
             verticalAlignment=Alignment.CenterVertically) {
             if(showBack) NavigationBackButton({back()})
             if(searching) {
@@ -183,10 +221,9 @@ private val SidebarGroupEnd=RoundedCornerShape(7.dp,22.dp,22.dp,7.dp)
                     .semantics {contentDescription="Search"},singleLine=true,textStyle=ExpressiveType.row.copy(color=colors.onSurface),
                     decorationBox={field->Box {if(query.isEmpty()) Text("Search",style=ExpressiveType.row,color=colors.onSurfaceVariant);field()}})
                 LaunchedEffect(Unit) {focus.requestFocus()}
-            } else Text(title,Modifier.weight(1f).padding(horizontal=10.dp),color=colors.onSurface,style=ExpressiveType.header,
-                maxLines=if(stack) Int.MAX_VALUE else 1,overflow=TextOverflow.Ellipsis)
+            }
         }
-        Row(Modifier.align(Alignment.TopEnd).offset(y=groupY).width(actionsWidth).height(48.dp),
+        Row(Modifier.align(Alignment.TopEnd).width(actionsWidth).height(48.dp),
             verticalAlignment=Alignment.CenterVertically) {
             if(showPin && onTogglePin!=null) {
                 ExpressiveIcon(ChromeIcon.PIN,if(pinned) "Unpin sidebar" else "Pin sidebar",onTogglePin,Modifier.weight(44f).height(44.dp).semantics {selected=pinned},
@@ -242,14 +279,12 @@ private val SidebarGroupEnd=RoundedCornerShape(7.dp,22.dp,22.dp,7.dp)
         }
         }
         }
-        Box(Modifier.padding(top=6.dp).fillMaxSize().clip(RoundedCornerShape(topStart=32.dp,topEnd=32.dp)).background(colors.surface)) {
+        Box(Modifier.fillMaxSize().clip(RoundedCornerShape(topStart=32.dp,topEnd=32.dp)).background(colors.surface)) {
             var footerHeightPx by remember { mutableIntStateOf(0) }
             val footerHeight=with(LocalDensity.current) { footerHeightPx.toDp() }
-            val fadeHeight=56.dp
             val footerGapAbove=8.dp
-            val listEndClearance=fadeHeight + footerGapAbove
             val listPadding = PaddingValues(start=12.dp,end=12.dp,top=8.dp,
-                bottom=footerHeight + listEndClearance)
+                bottom=footerHeight + footerGapAbove)
             Box(Modifier.fillMaxSize()) {
                 if(activity) activityList(query,listPadding,filters.activityFilters) else {
                     val groups=SessionCatalog.sidebarGroups(hosts,targets,current,query)
@@ -318,10 +353,14 @@ private val SidebarGroupEnd=RoundedCornerShape(7.dp,22.dp,22.dp,7.dp)
                                 if(target.key !in collapsed) itemsIndexed(target.tabItems.orEmpty(),key={_,tab->sidebarTabKey(target,tab)}) {i,tab->
                                     val key=sidebarTabKey(target,tab)
                                     val active=target.key==current && tab.id==tabId
+                                    val tabActivity=working[target.server]?.get(target.session.id to tab.id)
                                     WorkspaceMenuRow(tab.program.displayNameForTitle(tab.displayTitle(i+1)),active,revealed==key,{revealed=if(it) key else null},
                                         {actions.openTab(target,tab)},actions.tabActions(SidebarTabTarget(target,tab)),icon={bg->
-                                            FannedPrograms(List((tab.blocks?.size ?: 1).coerceIn(1,2)){tab.program},0,bg,
-                                                working[target.server]?.get(target.session.id to tab.id)?.working==true,active,useProgramColors=true,iconSize=16.dp,tileSize=32.dp)
+                                            Box {
+                                                FannedPrograms(List((tab.blocks?.size ?: 1).coerceIn(1,2)){tab.program},0,bg,
+                                                    tabActivity?.working==true,active,useProgramColors=true,iconSize=16.dp,tileSize=32.dp)
+                                                if((tabActivity?.unread ?: 0)>0) ExpressiveUnreadDot("Sidebar unread dot $key")
+                                            }
                                         },options=reorderRowActions(target.tabItems.orEmpty().map {it.id},tab.id, actions.moveTab?.let {move->
                                             {_,before->move(SidebarTabTarget(target,tab),before)}
                                         }))
@@ -331,43 +370,11 @@ private val SidebarGroupEnd=RoundedCornerShape(7.dp,22.dp,22.dp,7.dp)
                     }
                 }
             }
-            Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
-                Spacer(Modifier.fillMaxWidth().height(fadeHeight).background(
-                    androidx.compose.ui.graphics.Brush.verticalGradient(listOf(colors.surface.copy(alpha=0f),colors.surface))))
-                Spacer(Modifier.fillMaxWidth().height(footerHeight + footerGapAbove).background(colors.surface))
-            }
             BoxWithConstraints(Modifier.align(Alignment.BottomCenter).onSizeChanged {footerHeightPx=it.height}
                 .navigationBarsPadding().fillMaxWidth().padding(bottom=8.dp)) {
                 val pinnedControls=pinned && onHide!=null && onKeyboard!=null
                 val inset=if(pinned) 4.dp else 12.dp
-                val groupSpace=if(pinned) 12.dp else 4.dp
-                val fiveButtons=46.dp*5+gap*3+inset*2+groupSpace
-                val compact=pinnedControls && maxWidth<fiveButtons
-                val footerGap=if(compact) 2.dp else gap
-                val separation=if(compact) 6.dp else groupSpace
-                val buttonSize=if(compact) Modifier.size((maxWidth-inset*2-separation-footerGap*3)/5,44.dp) else SidebarButtonSize
-                val navigationButtons: @Composable ()->Unit = {
-                    if(onHide!=null) ExpressiveIcon(ChromeIcon.SIDEBAR,"Hide sidebar",onHide,buttonSize,fill=colors.surfaceVariant,shape=SidebarGroupStart)
-                    Row(Modifier.selectableGroup(), horizontalArrangement=Arrangement.spacedBy(footerGap)) {
-                        for (isActivity in listOf(false, true)) {
-                            val selected = isActivity == activity
-                            val shape=if(isActivity) SidebarGroupEnd else if(onHide!=null) SidebarGroupMiddle else SidebarGroupStart
-                            Box(buttonSize.clip(shape)
-                                .background(if (selected) colors.surfaceContainerHighest else colors.surfaceVariant)
-                                .selectable(selected=selected, role=Role.Tab, onClick={onActivity(isActivity)})
-                                .semantics {
-                                    contentDescription=if (isActivity) "Activity" else "Sessions"
-                                    if (isActivity && unreadCount>0) stateDescription="Unread activity: $unreadCount"
-                                },
-                                contentAlignment=Alignment.Center) {
-                                ChromeSymbol(if (isActivity) ChromeIcon.EYE else ChromeIcon.WINDOW_STACK,
-                                    Modifier.size(24.dp),colors.onSurface)
-                                if (isActivity && unreadCount>0) ExpressiveUnreadDot("Activity unread dot")
-
-                            }
-                        }
-                    }
-                }
+                val buttonSize=SidebarButtonSize
                 val sessionActions: @Composable ()->Unit = {
                     if(onKeyboard!=null) ExpressiveIcon(ChromeIcon.KEYBOARD,"Show keyboard",onKeyboard,buttonSize
                         .then(if(onCompose!=null) Modifier.upwardFlick("sidebar keyboard","Compose",onCompose) else Modifier),fill=colors.surfaceVariant,shape=SidebarGroupStart)
@@ -405,16 +412,16 @@ private val SidebarGroupEnd=RoundedCornerShape(7.dp,22.dp,22.dp,7.dp)
                         }
                     }
                 }
-                Column(Modifier.fillMaxWidth().padding(horizontal=inset),verticalArrangement=Arrangement.spacedBy(footerGap)) {
+                Column(Modifier.fillMaxWidth().padding(horizontal=inset),verticalArrangement=Arrangement.spacedBy(gap)) {
                     if(pinnedControls && floatingButton!=null) {
                         CompositionLocalProvider(LocalSidebarFloatingPanes provides true) {
                             floatingButton(Modifier.fillMaxWidth())
                         }
                     }
                     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
-                        Row(horizontalArrangement=Arrangement.spacedBy(footerGap)) {navigationButtons()}
+                        if(onHide!=null) ExpressiveIcon(ChromeIcon.SIDEBAR,"Hide sidebar",onHide,buttonSize,fill=colors.surfaceVariant,shape=CircleShape)
                         Spacer(Modifier.weight(1f))
-                        Row(Modifier.padding(start=separation),horizontalArrangement=Arrangement.spacedBy(footerGap)) {sessionActions()}
+                        Row(horizontalArrangement=Arrangement.spacedBy(gap)) {sessionActions()}
                     }
                 }
             }
