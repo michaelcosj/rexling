@@ -370,7 +370,7 @@ private val SidebarGroupEnd=RoundedCornerShape(7.dp,22.dp,22.dp,7.dp)
                     }
                 }
             }
-            BoxWithConstraints(Modifier.align(Alignment.BottomCenter).onSizeChanged {footerHeightPx=it.height}
+            Box(Modifier.align(Alignment.BottomCenter).onSizeChanged {footerHeightPx=it.height}
                 .navigationBarsPadding().fillMaxWidth().padding(bottom=8.dp)) {
                 val pinnedControls=pinned && onHide!=null && onKeyboard!=null
                 val inset=if(pinned) 4.dp else 12.dp
