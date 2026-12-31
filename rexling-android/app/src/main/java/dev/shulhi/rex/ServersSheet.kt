@@ -253,7 +253,7 @@ import java.net.URI
     val tailnetConnected=tailnetState=="Running"
     val savedKey=remember(server?.endpoint) {NetworkSettings.selectedKey(server?.endpoint.orEmpty())}
     var name by rememberSaveable(server?.id) {mutableStateOf(server?.label.orEmpty())}
-    var endpoint by rememberSaveable(server?.id) {mutableStateOf(server?.endpoint.orEmpty())}
+    var endpoint by remember(server?.id) {mutableStateOf(server?.endpoint.orEmpty())}
     var icon by rememberSaveable(server?.id) {mutableStateOf(server?.icon ?: ServerIcon.GLOBE)}
     var error by remember {mutableStateOf<String?>(null)}
     var nameError by remember {mutableStateOf<String?>(null)}
@@ -273,8 +273,12 @@ import java.net.URI
     val colors=MaterialTheme.colorScheme
     val address=remember(endpoint) {runCatching {ServerProfile.normalizeEndpoint(endpoint)}}
     val normalized=address.getOrNull()
+    val invitation=adding && endpoint.trim().startsWith("rex://pair?")
+    val paired=normalized?.startsWith("pair://")==true
+    var pairCode by remember {mutableStateOf<String?>(null)}
+    var pairJob by remember {mutableStateOf<kotlinx.coroutines.Job?>(null)}
     val addressError=address.exceptionOrNull()?.message
-        ?.takeIf {addressEdited && !addressFocused && endpoint.isNotBlank()}
+        ?.takeIf {!invitation && addressEdited && !addressFocused && endpoint.isNotBlank()}
     val ssh=normalized?.startsWith("ssh://")==true
     val reachable=status.connected && normalized!=null && normalized==server?.endpoint &&
         route==savedRoute && (route!=ServerNetworkRoute.BUILTIN || tailnet==savedTailnet) && (!ssh || selectedKey==savedKey)
@@ -346,13 +350,60 @@ import java.net.URI
         }
     }
 
+    fun pair(raw: String) {
+        if(busy) return
+        busy=true
+        error=null
+        pairJob=scope.launch {
+            try {
+                val reply=NetworkSettings.requestPair(raw.trim())
+                reply.optString("error").takeIf {it.isNotBlank()}?.let {throw IllegalArgumentException(it)}
+                val target=reply.getString("endpoint")
+                validateEndpoint(target)?.let {throw IllegalArgumentException(it)}
+                val label=name.ifBlank {reply.optString("name").take(64).filterNot(Char::isISOControl).ifBlank {"Rex host"}}
+                val profile=ServerProfile.create(label,target,icon=icon)
+                val credential=reply.getJSONObject("credential")
+                if(name.isBlank()) name=profile.label
+                pairCode=reply.getString("code")
+                val approved=kotlinx.coroutines.withTimeoutOrNull(120_000L) {
+                    while(!NetworkSettings.pairApproved(credential)) delay(1500)
+                    true
+                } ?: false
+                check(approved) {"Pairing timed out. Create a fresh invitation and try again."}
+                kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+                    NetworkSettings.storePair(target,credential)
+                    try {
+                        onSave(profile.label,target,icon)?.let {throw IllegalStateException(it)}
+                    } catch(failure: Exception) {
+                        NetworkSettings.storePair(target,null)
+                        throw failure
+                    }
+                }
+                onClose()
+            } catch(cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch(failure: Exception) {
+                error=failure.message ?: "Pairing failed"
+            } finally {
+                pairCode=null
+                busy=false
+                pairJob=null
+            }
+        }
+    }
+
     val canScan=adding && hasQrCamera()
     val focus=LocalFocusManager.current
     val scanner=rememberLauncherForActivityResult(ScanContract()) {result->
         val payload=result.contents ?: return@rememberLauncherForActivityResult
+        if(payload.trim().startsWith("rex://pair?")) {
+            endpoint=payload.trim()
+            pair(endpoint)
+            return@rememberLauncherForActivityResult
+        }
         val address=scannedServerAddress(payload)
         if(address==null) {
-            error="Use the address QR code from Rex’s Tailscale settings."
+            error="Scan a Rex pairing invitation or a host address QR code."
         } else {
             val host=URI(address).host
             if(name.isBlank()) name=host.substringBefore('.').take(64)
@@ -365,7 +416,7 @@ import java.net.URI
         focus.clearFocus()
         error=null
         scanner.launch(ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE)
-            .setPrompt("Scan the Rex Tailscale QR code").setBeepEnabled(false).setOrientationLocked(false))
+            .setPrompt("Scan a Rex host QR code").setBeepEnabled(false).setOrientationLocked(false))
     }
     var openedScanner by rememberSaveable {mutableStateOf(false)}
     LaunchedEffect(scanOnOpen,canScan) {
@@ -393,7 +444,7 @@ import java.net.URI
         Column(Modifier.fillMaxWidth().weight(1f,fill=false).heightIn(max=560.dp).settingsVerticalScroll(scroll)
             .padding(horizontal=16.dp).padding(top=6.dp,bottom=12.dp),
             verticalArrangement=Arrangement.spacedBy(16.dp)) {
-            if(adding) Text("Connect to Rex with a host address.",Modifier.fillMaxWidth(),
+            if(adding) Text("Paste a host address or a Rex pairing invitation.",Modifier.fillMaxWidth(),
                 style=PreferenceType.body,color=colors.onSurfaceVariant,textAlign=TextAlign.Center)
 
             val fieldColors=TextFieldDefaults.colors(
@@ -406,7 +457,8 @@ import java.net.URI
                 Column {
                     TextField(endpoint,{endpoint=it;addressEdited=true;error=null},
                         Modifier.fillMaxWidth().onFocusChanged {addressFocused=it.isFocused},
-                        label={Text("Host address")},enabled=!busy,singleLine=true,colors=fieldColors,
+                        visualTransformation=if(invitation) androidx.compose.ui.text.input.PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
+                        label={Text(if(invitation) "Pairing invitation" else "Host address")},enabled=!busy && (adding || !paired),singleLine=true,colors=fieldColors,
                         isError=addressError!=null || urlState is ServerUrlCheck.Error || urlState==ServerUrlCheck.SshHostKeyChanged,
                         textStyle=PreferenceType.body.copy(fontFamily=MonoUi),
                         keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Uri),
@@ -415,6 +467,10 @@ import java.net.URI
                     Column(Modifier.fillMaxWidth().padding(horizontal=16.dp,vertical=10.dp)) {
                         val formError=error ?: addressError
                         if(formError!=null) HostFormError(formError)
+                        else if(pairCode!=null) {
+                            Text(pairCode.orEmpty(),style=MaterialTheme.typography.headlineMedium,fontFamily=MonoUi)
+                            Text("Match this code in Rex on the host and approve this device.",style=PreferenceType.body)
+                        } else if(invitation) Text(if(busy) "Contacting Rex…" else "Ready to pair",style=PreferenceType.body)
                         else ServerUrlStatus(urlState,onRetry={
                             urlCheck=ServerUrlCheck.Checking
                             retryCheck++
@@ -444,7 +500,7 @@ import java.net.URI
                 }
             }
 
-            SettingsCard(Modifier.fillMaxWidth(),compact=false) {
+            if(!invitation && !paired) SettingsCard(Modifier.fillMaxWidth(),compact=false) {
                 Column {
                     SettingsDisclosureHeader("Advanced",advanced,!busy,subtitle=route.label) {advanced=!advanced}
                     if(advanced) {
@@ -504,9 +560,9 @@ import java.net.URI
                 }
             }
         }
-        Button(onClick={save()},enabled=normalized!=null && !busy,
+        Button(onClick={if(invitation && busy) pairJob?.cancel() else if(invitation) {focus.clearFocus();pair(endpoint)} else save()},enabled=invitation || (normalized!=null && !busy && (!paired || server?.endpoint==normalized)),
             modifier=Modifier.fillMaxWidth().padding(horizontal=16.dp).padding(top=4.dp,bottom=16.dp).heightIn(min=48.dp)) {
-            Text(if(adding) {
+            Text(if(invitation) {if(busy) "Cancel pairing" else "Pair"} else if(adding) {
                 if(busy) "Connecting…" else "Connect"
             } else if(busy) "Saving…" else "Save",style=PreferenceType.row)
         }

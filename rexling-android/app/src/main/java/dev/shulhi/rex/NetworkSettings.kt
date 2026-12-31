@@ -121,6 +121,22 @@ internal object NetworkSettings {
         val bytes=Base64.decode(text,Base64.NO_WRAP)
         return String(Cipher.getInstance("AES/GCM/NoPadding").apply {init(Cipher.DECRYPT_MODE,vaultKey(),GCMParameterSpec(128,bytes.copyOfRange(0,12)))}.doFinal(bytes.copyOfRange(12,bytes.size)))
     }
+    suspend fun requestPair(invite: String)=withContext(Dispatchers.IO) {
+        command("pair_start",JSONObject().put("endpoint",invite).put("name","Rexling · "+android.os.Build.MODEL))
+    }
+    suspend fun pairApproved(credential: JSONObject)=withContext(Dispatchers.IO) {
+        command("pair_verify",JSONObject().put("credential",credential)).optBoolean("approved")
+    }
+    private fun pairedSecrets()=JSONObject(preferences.getString("paired_hosts","{}")!!)
+    suspend fun storePair(endpoint: String,credential: JSONObject?)=withContext(Dispatchers.IO) {mutex.withLock {
+        val hosts=pairedSecrets()
+        if(credential==null) hosts.remove(endpoint) else {
+            require(!hosts.has(endpoint)) {"This host is already paired"}
+            hosts.put(endpoint,encrypt(credential.toString()))
+        }
+        check(preferences.edit().putString("paired_hosts",hosts.toString()).commit()) {"Could not save paired host"}
+        configure(notify=false)?.let {error(it)}
+    }}
     private fun keyLibrary()=SshKeyLibrary(preferences.getString("ssh_library",null))
     fun selectedKey(endpoint: String)=keyLibrary().selected(endpoint)
     suspend fun checkServer(endpoint: String,route: ServerNetworkRoute,keyId: String?,tailnet: String=tailnetProfile(endpoint)): ServerUrlCheck =
@@ -188,7 +204,7 @@ internal object NetworkSettings {
 
     // Runs on IO so the editor and saved-server connections use the same hostname check.
     suspend fun requiresLocalNetworkPermission(endpoint: String,route: ServerNetworkRoute): Boolean {
-        if(android.os.Build.VERSION.SDK_INT<37 || route!=ServerNetworkRoute.PHONE || LocalNetworkPermission.available(context)) return false
+        if(endpoint.startsWith("pair://") || android.os.Build.VERSION.SDK_INT<37 || route!=ServerNetworkRoute.PHONE || LocalNetworkPermission.available(context)) return false
         return withContext(Dispatchers.IO) {isLocalNetworkServer(context,endpoint)}
     }
     private fun interfaces() {
@@ -208,7 +224,10 @@ internal object NetworkSettings {
     private fun configure(notify: Boolean=true): String? {
         val ssh=JSONObject();val library=keyLibrary()
         library.assigned().forEach {(endpoint,id)->runCatching {ssh.put(endpoint,JSONObject().put("key",decrypt(library.secret(id))))}}
-        val config=JSONObject().put("built_in",builtIn).put("control_url",controlUrl).put("hostname",hostname).put("directory",context.filesDir.resolve("tailscale").absolutePath)
+        val paired=JSONObject()
+        val hosts=pairedSecrets()
+        hosts.keys().forEach {endpoint->runCatching {paired.put(endpoint,JSONObject(decrypt(hosts.getString(endpoint))))}}
+        val config=JSONObject().put("paired",paired).put("built_in",builtIn).put("control_url",controlUrl).put("hostname",hostname).put("directory",context.filesDir.resolve("tailscale").absolutePath)
             .put("built_in_suspended",preferences.getBoolean("tailscale_suspended",false)).put("built_in_enabled",tailscaleEnabled).put("routes",JSONObject(preferences.getString("routes","{}")!!))
             .put("tailnets",tailnetProfiles()).put("tailnet_routes",tailnetRoutes())
             .put("ssh",ssh).put("trusted",JSONObject(preferences.getString("trusted","{}")!!))
@@ -359,6 +378,9 @@ internal object NetworkSettings {
         }
         val preserveLegacy=routes.optString(endpoint)=="builtin" && bindings.optString(endpoint).isEmpty() && tailscaleEnabled
         if(endpoint !in remaining) {
+            val hosts=pairedSecrets()
+            hosts.remove(endpoint)
+            preferences.edit().putString("paired_hosts",hosts.toString()).commit()
             routes.remove(endpoint)
             bindings.remove(endpoint)
         }
