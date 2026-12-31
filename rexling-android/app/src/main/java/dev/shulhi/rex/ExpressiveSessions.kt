@@ -125,7 +125,7 @@ private val SidebarGroupEnd=RoundedCornerShape(7.dp,22.dp,22.dp,7.dp)
     }
 }
 
-@Composable private fun SidebarTabs(activity: Boolean, unread: Int, onActivity: (Boolean)->Unit, bottomGap: androidx.compose.ui.unit.Dp, modifier: Modifier) {
+@Composable private fun SidebarTabs(activity: Boolean, unread: Int, countLabel: String, badgeDiameter: Dp, onActivity: (Boolean)->Unit, bottomGap: androidx.compose.ui.unit.Dp, modifier: Modifier) {
     val colors = MaterialTheme.colorScheme
     val selectedLabel = if (activity) "Activity" else "Sessions"
     val labelPixels = rememberTextMeasurer().measure(selectedLabel, style = ExpressiveType.selected).size.width
@@ -148,9 +148,9 @@ private val SidebarGroupEnd=RoundedCornerShape(7.dp,22.dp,22.dp,7.dp)
                     Text(label, style = ExpressiveType.selected, maxLines = 1,
                         color = if (selected) colors.onSurface else colors.onSurfaceVariant)
                     if (isActivity && unread > 0) {
-                        Badge(containerColor = colors.secondaryContainer, contentColor = colors.onSecondaryContainer) {
-                            Text(if (unread > 99) "99+" else unread.toString())
-                        }
+                        Text(countLabel, Modifier.size(badgeDiameter).background(colors.secondaryContainer, CircleShape)
+                            .wrapContentSize(Alignment.Center), style = MaterialTheme.typography.labelSmall,
+                            color = colors.onSecondaryContainer, maxLines = 1, softWrap = false)
                     }
                 }
             }
@@ -193,10 +193,12 @@ private val SidebarGroupEnd=RoundedCornerShape(7.dp,22.dp,22.dp,7.dp)
         val tabsStart = backWidth + if(showBack) 8.dp else 0.dp
         val measure = rememberTextMeasurer()
         val density = LocalDensity.current
-        val badgeWidth = if(unreadCount > 0) with(density) {
-            val count = if(unreadCount > 99) "99+" else unreadCount.toString()
-            measure.measure(count, style=MaterialTheme.typography.labelSmall).size.width.toDp().coerceAtLeast(8.dp) + 14.dp
+        val countLabel = if (unreadCount > 99) "99+" else unreadCount.toString()
+        val badgeDiameter = if (unreadCount > 0) with(density) {
+            val text = measure.measure(countLabel, style = MaterialTheme.typography.labelSmall).size
+            maxOf(16.dp, text.height.toDp(), text.width.toDp() + 4.dp)
         } else 0.dp
+        val badgeWidth = if (unreadCount > 0) badgeDiameter + 6.dp else 0.dp
         val tabsWidth = with(density) {
             val sessions = measure.measure("Sessions",style=ExpressiveType.selected).size.width.toDp()
             val activityLabel = measure.measure("Activity",style=ExpressiveType.selected).size.width.toDp()
@@ -210,7 +212,7 @@ private val SidebarGroupEnd=RoundedCornerShape(7.dp,22.dp,22.dp,7.dp)
         val tabsTop = 48.dp * fraction
         val bottomGap = 4.dp * (1f - fraction)
         Box(Modifier.fillMaxWidth().height(48.dp + tabsTop + bottomGap)) {
-        SidebarTabs(activity, unreadCount, onActivity, bottomGap, Modifier.offset(x=tabsStart*(1f-fraction),y=tabsTop)
+        SidebarTabs(activity, unreadCount, countLabel, badgeDiameter, onActivity, bottomGap, Modifier.offset(x=tabsStart*(1f-fraction),y=tabsTop)
             .width(androidx.compose.ui.unit.lerp(tabsWidth.coerceAtMost(availableWidth),availableWidth,fraction)))
         Row(Modifier.width(if(searching) (availableWidth-actionsWidth).coerceAtLeast(0.dp) else backWidth).height(48.dp),
             verticalAlignment=Alignment.CenterVertically) {

@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -298,6 +299,33 @@ class ExpressiveSidebarTest {
             ui.onNodeWithContentDescription("Activity").performClick()
             ui.onNodeWithContentDescription("Mark all seen").performClick()
             ui.runOnIdle {assertEquals("seen",chosen)}
+        }
+    }
+
+    @Test fun activityCountHasCircularBoundsAcrossDigitCounts() {
+        var count by androidx.compose.runtime.mutableIntStateOf(1)
+        var fill = Color.Transparent
+        ui.setContent {
+            RexTheme(false,ThemeCatalog.defaults[1]) {
+                fill = androidx.compose.material3.MaterialTheme.colorScheme.secondaryContainer
+                ExpressiveSessions(emptyList(),emptyList(),"","",SessionTreeActions({},{_,_->}),
+                    androidx.compose.runtime.remember {SidebarNavigationState()},false,count,emptyMap(),{},{},{},{})
+            }
+        }
+        for (value in listOf(1,12,100)) {
+            ui.runOnIdle { count=value }
+            val pixels=ui.onNodeWithContentDescription("Activity").captureToImage().toPixelMap()
+            val points=buildList {
+                for (y in 0 until pixels.height) for (x in 0 until pixels.width) {
+                    if (pixels[x,y].toArgb()==fill.toArgb()) add(x to y)
+                }
+            }
+            val left=points.minOf {it.first}
+            val top=points.minOf {it.second}
+            val width=points.maxOf {it.first}-left+1
+            val height=points.maxOf {it.second}-top+1
+            assertEquals(width.toFloat(),height.toFloat(),1f)
+            org.junit.Assert.assertFalse((left to top) in points)
         }
     }
 

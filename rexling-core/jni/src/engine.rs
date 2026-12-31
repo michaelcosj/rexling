@@ -804,7 +804,7 @@ impl Actor {
                 },
                 result=async {match &mut self.connect_task {Some(task)=>task.await,None=>pending().await}}=>{
                     self.connect_task=None;
-                    match result {Ok(control)=>if let Err(error)=self.connected(control).await {self.recover(error);},Err(error)=>self.recover(error)}
+                    match result {Ok(control)=>if let Err(error)=self.connected(control).await {self.recover(error);},Err(error)=>self.recover(error.context("workspace control connection"))}
                 },
                 source=async {match &mut self.host_subscription {
                     Some(subscription)=>subscription.changed().await,None=>pending().await
@@ -1310,9 +1310,9 @@ impl Actor {
         self.control_token = control.token().map(str::to_owned);
         self.sessions = control
             .call("session.attach_all", json!({"event_scope":"all"}))
-            .await?["sessions"]
+            .await.context("workspace session list")?["sessions"]
             .clone();
-        let who = control.call("server.whoami", json!({})).await?;
+        let who = control.call("server.whoami", json!({})).await.context("workspace identity lookup")?;
         self.identity = who["principal"]["display"]
             .as_str()
             .unwrap_or("Connected")
@@ -1934,16 +1934,8 @@ impl Actor {
                     .context("server required")?
                     .trim()
                     .to_owned();
-                ensure!(
-                    (cfg!(test) && server.starts_with("unix:///"))
-                        || server.starts_with("https://")
-                        || server.starts_with("http://")
-                        || server.starts_with("wss://")
-                        || server.starts_with("ws://")
-                        || server.starts_with("ssh://"),
-                    "Enter a complete HTTP(S), WS(S), or SSH server URL"
-                );
                 let endpoint = Endpoint::new(&server, Duration::from_secs(10))?;
+                ensure!(cfg!(test) || !endpoint.is_unix(), "Use a network endpoint in the Android app");
                 self.disconnect().await;
                 self.endpoint = Some(endpoint);
                 self.server = server;

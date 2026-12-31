@@ -37,6 +37,8 @@ pub struct Endpoint {
 }
 
 impl Endpoint {
+    pub fn is_unix(&self) -> bool { self.url.scheme() == "unix" }
+
     pub fn new(server: &str, timeout: Duration) -> Result<Self> {
         let url = Url::parse(server).context("use an explicit unix://, https://, http://, wss://, or ws:// URL (host labels are CLI-only)")?;
         ensure!(

@@ -4,6 +4,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.test.platform.app.InstrumentationRegistry
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Assume.assumeTrue
@@ -29,14 +30,15 @@ class ServerPairTest {
         val raw=invitation.readText().trim()
         invitation.delete()
         var saved:String?=null
-        ui.setContent {MaterialTheme {ServerEditor(null,onClose={}) {_,endpoint,_->saved=endpoint;null}}}
+        ui.setContent {RexTheme(false,ThemeCatalog.defaults[1]) {ServerEditor(null,onClose={}) {_,endpoint,_->saved=endpoint;null}}}
         try {
             ui.onNodeWithText("Host address").performTextInput(raw)
             ui.onNodeWithText("Pair").performClick()
             val code=hasTextExactlySixDigits()
             ui.waitUntil(40000) {ui.onAllNodes(code).fetchSemanticsNodes().isNotEmpty()}
             assertNull(saved)
-            File(cache,"interop-pair-code").writeText(ui.onNode(code).fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.Text].single().text)
+            captureExpressiveScreen("pair-approval")
+            File(cache,"interop-pair-code").writeText(ui.onNode(code).fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.Text].single().text.replace("\u00a0",""))
             ui.waitUntil(90000) {ui.runOnUiThread {saved!=null}}
             val target=requireNotNull(saved)
             assertTrue(runBlocking {NetworkSettings.checkServer(target,ServerNetworkRoute.PHONE,null)} is ServerUrlCheck.Reachable)
@@ -48,7 +50,7 @@ class ServerPairTest {
 
     private fun hasTextExactlySixDigits()=SemanticsMatcher("six-digit approval code") {
         it.config.getOrElseNullable(androidx.compose.ui.semantics.SemanticsProperties.Text) {null}?.any {text->
-            text.text.matches(Regex("[0-9]{6}"))
+            text.text.matches(Regex("[0-9]{3}\u00a0[0-9]{3}"))
         }==true
     }
 }
@@ -74,7 +76,21 @@ class PairTransportTest {
                 }
                 NetworkSettings.storePair(target,credential)
                 try {
-                    assertTrue(runBlocking {NetworkSettings.checkServer(target,ServerNetworkRoute.PHONE,null)} is ServerUrlCheck.Reachable)
+                    assertTrue(NetworkSettings.checkServer(target,ServerNetworkRoute.PHONE,null) is ServerUrlCheck.Reachable)
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                        val app=InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as android.app.Application
+                        val prefs=app.getSharedPreferences("interop-pair-workspace",0)
+                        val workspace=RexConnection(app,this,target,prefs)
+                        try {
+                            workspace.connect(target)
+                            kotlinx.coroutines.withTimeout(20000) {
+                                workspace.state.first {state->state.connected && state.sessions.any {it.label=="Rexling-interoperability"}}
+                            }
+                        } finally {
+                            workspace.close()
+                            prefs.edit().clear().apply()
+                        }
+                    }
                 } finally {NetworkSettings.storePair(target,null)}
             } finally {code.delete()}
         }

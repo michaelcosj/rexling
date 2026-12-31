@@ -468,7 +468,10 @@ import java.net.URI
                         val formError=error ?: addressError
                         if(formError!=null) HostFormError(formError)
                         else if(pairCode!=null) {
-                            Text(pairCode.orEmpty(),style=MaterialTheme.typography.headlineMedium,fontFamily=MonoUi)
+                            Text(pairCode.orEmpty().chunked(3).joinToString("\u00a0"),
+                                modifier=Modifier.fillMaxWidth().padding(bottom=4.dp),textAlign=TextAlign.Center,
+                                fontFamily=MonoUi,fontSize=24.sp,
+                                lineHeight=30.sp,letterSpacing=1.sp,fontWeight=FontWeight.Medium)
                             Text("Match this code in Rex on the host and approve this device.",style=PreferenceType.body)
                         } else if(invitation) Text(if(busy) "Contacting Rex…" else "Ready to pair",style=PreferenceType.body)
                         else ServerUrlStatus(urlState,onRetry={
