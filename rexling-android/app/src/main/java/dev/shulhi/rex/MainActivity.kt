@@ -527,6 +527,7 @@ private val settingsSections=SettingsCategory.entries.map {category->
     }
     var quickHeight by remember(model.activeServerId, displayedSession, chosen, drawer, sidebarOpen, panelShown) { mutableIntStateOf(0) }
     val quickOpen=quickHeight>0
+    var quickOverKeyboard by remember {mutableStateOf(false)}
     var restoringIme by remember(quickOpen) { mutableStateOf(false) }
     val extraKeys=remember(keyTarget,composer!=null) {mutableStateOf(false)}
     LaunchedEffect(keyboardVisible) {if(!keyboardVisible && !quickOpen) extraKeys.value=false}
@@ -974,8 +975,9 @@ private val settingsSections=SettingsCategory.entries.map {category->
             onQuickActions={
                     when {
                         composer!=null -> closeComposer()
-                        quickOpen -> returnToKeyboard()
+                        quickOpen -> if(quickOverKeyboard) returnToKeyboard() else quickHeight=0
                         else -> {
+                            quickOverKeyboard=keyboardShown
                             quickHeight=keyboardInsets.getBottom(keyboardDensity).coerceAtLeast(with(keyboardDensity){200.dp.roundToPx()})
                             workspaceView.hideWorkspaceIme()
                         }

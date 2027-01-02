@@ -481,7 +481,7 @@ private fun toolbarKeysJoin(left: ToolbarKey?,right: ToolbarKey?): Boolean =
         else (toolbarKeys+listOf(ToolbarKey.ARROWS,ToolbarKey.ENTER)).distinct()
     val terminalKeys=controlled && composer==null
     val toolbar=when {
-        (!keyboardVisible && composer==null) || onQuickActions==null -> configuredKeys.filterNot {it==ToolbarKey.QUICK_ACTIONS}
+        onQuickActions==null -> configuredKeys.filterNot {it==ToolbarKey.QUICK_ACTIONS}
         ToolbarKey.QUICK_ACTIONS !in configuredKeys -> listOf(ToolbarKey.QUICK_ACTIONS)+configuredKeys
         else -> configuredKeys
     }

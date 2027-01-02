@@ -21,7 +21,7 @@ import org.junit.Test
 
 class KeyboardToolbarTest {
     @get:Rule val ui=createComposeRule()
-    @Test fun escapeStaysAvailableAndQuickActionsOnlyAppearsWithTheKeyboard() {
+    @Test fun escapeAndQuickActionsStayAvailableWithoutTheKeyboard() {
         var keyboardVisible by mutableStateOf(false)
         var open by mutableStateOf(false)
         var photos=0
@@ -31,7 +31,7 @@ class KeyboardToolbarTest {
                 onQuickActions={open=true},onKeyboard=null)
             if(open) QuickActionPanel(true,true,true,false,emptyList(),{},{},{photos++},{},{},null,{menus++},{open=false})
         }}
-        ui.onNodeWithContentDescription("Quick actions").assertDoesNotExist()
+        ui.onNodeWithContentDescription("Quick actions").assertIsDisplayed()
         ui.onNodeWithContentDescription("Escape").assertIsDisplayed()
         ui.runOnIdle {keyboardVisible=true}
         ui.onNodeWithContentDescription("Escape").assertIsDisplayed()

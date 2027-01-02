@@ -65,6 +65,7 @@ class ExpressiveViewportTest {
             val control=ui.onNodeWithContentDescription("Control").assertIsDisplayed().getUnclippedBoundsInRoot()
             ui.onNodeWithContentDescription("Show keyboard").assertIsDisplayed()
             ui.onNodeWithContentDescription("Hide keyboard").assertDoesNotExist()
+            ui.onNodeWithContentDescription("Quick actions").assertIsDisplayed()
             val window=ui.onRoot().getUnclippedBoundsInRoot()
             ui.runOnIdle {
                 val inset=with(ui.density) {terminal.scrollbackBottomExtension.toDp()}
