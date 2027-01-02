@@ -344,7 +344,7 @@ internal val DockActionHeight = 52.dp
     }
 }
 
-@Composable internal fun TypingControls(onKeyboard: ()->Unit, ready: Boolean, onPaste: (() -> Unit)?, tabTitle: String="",
+@Composable internal fun TypingControls(onKeyboard: ()->Unit, keyboardOpen: Boolean, ready: Boolean, onPaste: (() -> Unit)?, tabTitle: String="",
     program: ProgramIdentity=ProgramIdentity.Terminal, onTabs: ()->Unit={}, onSessions: (() -> Unit)?=null, onLatest: (() -> Unit)?=null, onCompose: (() -> Unit)?=null,onRestoreSidebar: (() -> Unit)?=null,onPrevious: (() -> Unit)?=null,floatingButton: (@Composable (Modifier)->Unit)?=null, haze: HazeState?=null, panes: (@Composable () -> Unit)? = null) {
     Row(Modifier.fillMaxWidth().padding(horizontal=DockHorizontalInset).padding(bottom=6.dp),
         verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.End) {
@@ -353,7 +353,7 @@ internal val DockActionHeight = 52.dp
             if(tabTitle.isNotBlank() || panes!=null)
                 TypingTabTitle(tabTitle,program,onTabs,onSessions,onPrevious=onPrevious,haze=haze,panes=panes)
         }
-        TypingKeyboardButtons(onKeyboard,ready,onPaste,onLatest,onCompose,floatingButton,tabTitle)
+        TypingKeyboardButtons(onKeyboard,keyboardOpen,ready,onPaste,onLatest,onCompose,floatingButton,tabTitle)
     }
 }
 
@@ -401,7 +401,7 @@ internal val DockActionHeight = 52.dp
     }
 }
 
-@Composable internal fun RowScope.TypingKeyboardButtons(onKeyboard: ()->Unit,ready: Boolean,onPaste: (() -> Unit)?,
+@Composable internal fun RowScope.TypingKeyboardButtons(onKeyboard: ()->Unit,keyboardOpen: Boolean,ready: Boolean,onPaste: (() -> Unit)?,
     onLatest: (() -> Unit)?,onCompose: (() -> Unit)?,floatingButton: (@Composable (Modifier)->Unit)?=null,tabTitle: String="") {
     val colors=MaterialTheme.colorScheme
     if(floatingButton!=null) {
@@ -414,7 +414,8 @@ internal val DockActionHeight = 52.dp
             fill=colors.surfaceContainer,shape=if(floatingButton==null) RoundedCornerShape(22.dp,7.dp,7.dp,22.dp) else RoundedCornerShape(7.dp))
         Spacer(Modifier.width(2.dp))
     }
-    ExpressiveIcon(ChromeIcon.HIDE_KEYBOARD,"Hide keyboard",onKeyboard,Modifier.dockMorph(DockPart.Keyboard).size(50.dp,44.dp)
+    ExpressiveIcon(if(keyboardOpen) ChromeIcon.HIDE_KEYBOARD else ChromeIcon.KEYBOARD,
+        if(keyboardOpen) "Hide keyboard" else "Show keyboard",onKeyboard,Modifier.dockMorph(DockPart.Keyboard).size(50.dp,44.dp)
         .then(if(ready && onCompose!=null) Modifier.upwardFlick("keyboard","Compose",onCompose) else Modifier),
         fill=colors.surfaceContainer,enabled=ready,onHold=onPaste,
         shape=if(onLatest!=null || floatingButton!=null) RoundedCornerShape(7.dp,22.dp,22.dp,7.dp) else CircleShape)

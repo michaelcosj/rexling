@@ -28,7 +28,7 @@ class TerminalTabImeTest {
                 androidx.compose.ui.viewinterop.AndroidView(factory={context->
                     TerminalView(context).also {it.controlled=true;editor=it}
                 },modifier=Modifier.weight(1f))
-                Row {TypingKeyboardButtons({workspace.hideWorkspaceIme()},true,null,null,{})}
+                Row {TypingKeyboardButtons({workspace.hideWorkspaceIme()},true,true,null,null,{})}
             }
         }
         fun visible()=editor?.let {ViewCompat.getRootWindowInsets(it)?.isVisible(WindowInsetsCompat.Type.ime())}==true

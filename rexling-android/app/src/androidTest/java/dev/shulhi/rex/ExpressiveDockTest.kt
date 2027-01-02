@@ -80,7 +80,7 @@ class ExpressiveDockTest {
                         AndroidView(factory = { android.view.View(it) }, modifier = Modifier.fillMaxSize(),
                             update = { it.setBackgroundColor(backdrop.toArgb()) })
                     }
-                    if(mini) TypingControls({},true,null,tabTitle="Editor",haze=haze,panes={})
+                    if(mini) TypingControls({},true,true,null,tabTitle="Editor",haze=haze,panes={})
                     else ExpressiveDock("Editor", "Session", 1, false, false, {}, {}, null, {}, haze = haze) {}
                 }
             }

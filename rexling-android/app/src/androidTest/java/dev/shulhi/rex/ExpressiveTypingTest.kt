@@ -144,7 +144,7 @@ class ExpressiveTypingTest {
         var openedList=false
         ui.setContent {
             Box(Modifier.width(390.dp)) {
-                TypingControls({},true,null,tabTitle="Editor") {
+                TypingControls({},true,true,null,tabTitle="Editor") {
                     ExpressivePanePill(blocks.take(count),chosen,emptyMap(),emptySet(),
                         {chosen=it},{openedList=true},compactWhenNeeded=true,miniDock=true)
                 }
@@ -251,7 +251,7 @@ class ExpressiveTypingTest {
                     }
                 }
                 Spacer(Modifier.width(48.dp))
-                TypingKeyboardButtons({},true,null,null,null)
+                TypingKeyboardButtons({},true,true,null,null,null)
             }
         }
         for(open in listOf(false,true)) {
@@ -282,7 +282,7 @@ class ExpressiveTypingTest {
                     emptyMap(),emptyMap(),emptyMap(),emptyMap(),true,{},{},modifier)
             }
             Box(Modifier.width(420.dp)) {
-                if(typing) TypingControls({},true,null,tabTitle=mainTitle,floatingButton=floating)
+                if(typing) TypingControls({},true,true,null,tabTitle=mainTitle,floatingButton=floating)
                 else ExpressiveDock(mainTitle,"Work",1,false,false,{},{},null,{},floatingButton=floating,
                     contextProgram=ProgramIdentity.Terminal) {}
             }
@@ -310,7 +310,7 @@ class ExpressiveTypingTest {
             }
             Box(Modifier.fillMaxSize(),contentAlignment=Alignment.BottomCenter) {
                 if(typing) Box(Modifier.testTag("Typing controls preview").background(Color.White)) {
-                    TypingControls({},true,null,tabTitle="Build: Rescript",floatingButton=button)
+                    TypingControls({},true,true,null,tabTitle="Build: Rescript",floatingButton=button)
                 }
                 else ExpressiveDock("Tab","Session",1,false,false,{},{},null,{},floatingButton=button) {}
             }
@@ -371,7 +371,7 @@ class ExpressiveTypingTest {
                         false,{last="activity"},{},Modifier.align(Alignment.TopEnd))
                     Column(Modifier.width(360.dp).navigationBarsPadding()) {
                         Box {
-                            TypingControls({last="keyboard"},true,null,tabTitle="Rexling client | rexling",onTabs={last="tabs"},onSessions={last="sessions"},onLatest={last="latest"},onCompose={last="compose"},onPrevious={last="previous"})
+                            TypingControls({last="keyboard"},true,true,null,tabTitle="Rexling client | rexling",onTabs={last="tabs"},onSessions={last="sessions"},onLatest={last="latest"},onCompose={last="compose"},onPrevious={last="previous"})
                         }
                         KeyboardBar(true,true,ControlKeyState.OFF,false,false,true,{},{},{},{},{},{last=it},
                             onQuickActions={last="actions"},onKeyboard=null,onSettings={last="settings"})

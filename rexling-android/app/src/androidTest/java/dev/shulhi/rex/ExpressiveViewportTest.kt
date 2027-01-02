@@ -52,6 +52,31 @@ class ExpressiveViewportTest {
         }
     }
 
+    @Test fun closedKeyboardKeepsTheToolbarUnlessItAutoHides() {
+        val app=InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as Application
+        val prefs=app.getSharedPreferences("expressive-persistent-keys",0)
+        prefs.edit().clear().putString("endpoint","ws://127.0.0.1:1").putBoolean("keyboard_toolbar_auto_hide",false).commit()
+        lateinit var model:RexModel
+        lateinit var terminal:TerminalView
+        ui.runOnUiThread {model=RexModel(app,"expressive-persistent-keys");model.previewServer(model.activeServerId)}
+        try {
+            ui.setContent {RexTheme(true,model.theme(true)) {RexApp(model) {terminal=it}}}
+            ui.waitUntil(10000) {model.activeClient.state.value.phase=="preview"}
+            val control=ui.onNodeWithContentDescription("Control").assertIsDisplayed().getUnclippedBoundsInRoot()
+            ui.onNodeWithContentDescription("Show keyboard").assertIsDisplayed()
+            ui.onNodeWithContentDescription("Hide keyboard").assertDoesNotExist()
+            val window=ui.onRoot().getUnclippedBoundsInRoot()
+            ui.runOnIdle {
+                val inset=with(ui.density) {terminal.scrollbackBottomExtension.toDp()}
+                assertTrue("Toolbar covers the terminal: reserved $inset", inset>=window.bottom-control.top)
+            }
+            captureExpressiveScreen("persistent-key-toolbar")
+            ui.runOnIdle {model.changeToolbarWithKeyboardOnly(true)}
+            ui.waitUntil(5000) {ui.onAllNodes(hasContentDescription("Control")).fetchSemanticsNodes().isEmpty()}
+            ui.onNodeWithContentDescription("Show keyboard").assertIsDisplayed()
+        } finally {ui.runOnUiThread {model.activeClient.close()};prefs.edit().clear().commit()}
+    }
+
     @Test fun pinnedKeysReachAcrossBothColumns() {
         val app=InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as Application
         org.junit.Assume.assumeTrue(app.resources.configuration.smallestScreenWidthDp>=600)

@@ -416,10 +416,8 @@ private val settingsSections=SettingsCategory.entries.map {category->
     @OptIn(ExperimentalLayoutApi::class) val keyboardShown=WindowInsets.isImeVisible
     val tabWidth=currentTabWidth()
     val fontSize=model.fontSizes.getValue(tabWidth.first)
-    // Whether the bottom panel shows (it then takes the bottom inset), and whether the terminal row
-    // instead extends under the gesture handle: side tabs with the key toolbar hidden.
+    // Whether the bottom panel shows (it then takes the bottom inset).
     val panelShown=state.connected || state.phase=="preview" || client.hasScreen
-    if(!panelShown || model.toolbarWithKeyboardOnly) AppGestureBarContrast(!palette.dark)
     val unfoldedFullScreen=isUnfoldedFullScreen()
     val paneOrientation=currentPaneOrientation()
     val wideSidebar = unfoldedFullScreen
@@ -887,11 +885,14 @@ private val settingsSections=SettingsCategory.entries.map {category->
     val floatingControls = panelShown
     val safeTop = if(floatingControls) WindowInsets.safeDrawing.getTop(keyboardDensity) else 0
     val overlayTop = { safeTop }
-    val groupedLatestPane = chosen.takeIf { floatingControls && (!hideTiledDock || keyboardShown || composer!=null) && ready && chosen==liveBlock && headerScrollback }
-    val groupedLatest = if(groupedLatestPane!=null) client::scrollToBottom else null
     val dockHaze = if (floatingControls && model.glassEffects) remember { HazeState() } else null
     val typing=keyboardShown || composer!=null || quickOpen
     LaunchedEffect(client,typing) {client.typing(typing)}
+    // A files pane takes no terminal keys, and its actions live in the dock.
+    val keysShown=typing || (!model.toolbarWithKeyboardOnly && !filesFocused)
+    if(!panelShown || !keysShown || model.toolbarWithKeyboardOnly) AppGestureBarContrast(!palette.dark)
+    val groupedLatestPane = chosen.takeIf { floatingControls && (!hideTiledDock || keysShown) && ready && chosen==liveBlock && headerScrollback }
+    val groupedLatest = if(groupedLatestPane!=null) client::scrollToBottom else null
     val sharedKeyHost=pinnedSidebar && panelShown && model.servers.isNotEmpty()
     var measuredKeyHeight by remember {mutableIntStateOf(0)}
     val sharedKeyHeight=if(sharedKeyHost) with(keyboardDensity) {measuredKeyHeight.toDp()} else 0.dp
@@ -902,7 +903,7 @@ private val settingsSections=SettingsCategory.entries.map {category->
         windows.indexOfFirst { it.id == activeWindowId } + 1, state).orEmpty()
     val dockSwipeMap=remember(displayedSession,activeWindowId) {mutableStateOf<SwipeMap?>(null)}
     val wideKeyRow=unfoldedFullScreen
-    val wideTyping=wideKeyRow && typing
+    val wideTyping=wideKeyRow && keysShown
     val paneIndicators: @Composable () -> Unit = {
         val indicatorPanes=when {
             !model.minimizeFloatingPanes -> blocks
@@ -917,7 +918,7 @@ private val settingsSections=SettingsCategory.entries.map {category->
             exit=shrinkHorizontally(animationSpec=MaterialTheme.motionScheme.fastSpatialSpec())) {
             ExpressivePanePill(indicatorPanes,chosen,panePrograms,state.workingBlocks,
             ::openPane,
-            {pushDrawer(WorkspaceDrawer.PANES)},activityBadges.panes,dockSwipeMap.value,compactWhenNeeded=typing,miniDock=typing && !wideKeyRow)
+            {pushDrawer(WorkspaceDrawer.PANES)},activityBadges.panes,dockSwipeMap.value,compactWhenNeeded=keysShown,miniDock=keysShown && !wideKeyRow)
         }
     }
     val buttonPanes=dockedFloats
@@ -991,7 +992,7 @@ private val settingsSections=SettingsCategory.entries.map {category->
             }) else null,
             inlineKeyboard=if(wideKeyRow) ({
                 // Hiding the local IME does not depend on the destination pane acknowledging focus.
-                TypingKeyboardButtons(::toggleKeyboard,
+                TypingKeyboardButtons(::toggleKeyboard,quickOpen || keyboardShown,
                     quickOpen || keyboardShown || ready,if(controlled) ({pasteClipboard()}) else null,groupedLatest,keyboardCompose)
             }) else null) {
             if(quickOpen) {
@@ -1043,7 +1044,7 @@ private val settingsSections=SettingsCategory.entries.map {category->
                             fileAction={joined->fileTargets[chosen]?.let {BrowserActionButton(it,model.downloads,uploadToFolder,joined)}},panes=paneIndicators)
                     } else {
                         if(!unfoldedFullScreen) {
-                            TypingControls(::toggleKeyboard,quickOpen || keyboardShown || ready,haze=dockHaze,
+                            TypingControls(::toggleKeyboard,quickOpen || keyboardShown,quickOpen || keyboardShown || ready,haze=dockHaze,
                                 onPaste=if(controlled) ({pasteClipboard()}) else null, tabTitle=tabTitle,
                                 program=dockProgram,
                                 onTabs={expressiveTabs=true},onSessions=::openSessionsSidebar,onLatest=groupedLatest,onCompose=keyboardCompose,onRestoreSidebar=restoreSidebar,onPrevious=switchWorkspace,floatingButton=floatingButton,
@@ -1056,7 +1057,7 @@ private val settingsSections=SettingsCategory.entries.map {category->
                 }
             } }
             val workspaceControls: @Composable () -> Unit = {
-                ExpressiveKeyboardTransition(typing, bounceOnClose=!hideTiledDock, content=controlRow)
+                ExpressiveKeyboardTransition(keysShown, bounceOnClose=!hideTiledDock, content=controlRow)
             }
         if(model.servers.isEmpty()) {
             Box(Modifier.fillMaxSize().imePadding()) {
@@ -1313,7 +1314,7 @@ private val settingsSections=SettingsCategory.entries.map {category->
                     sidebarOpen=false
                     temporarilyHidden=true
                 }) else null,
-                onKeyboard=if(!filesFocused && hideTiledDock && panelShown && !keyboardShown && !quickOpen && composer==null) ::toggleKeyboard else null,
+                onKeyboard=if(!filesFocused && hideTiledDock && panelShown && !keysShown) ::toggleKeyboard else null,
                 onCompose=if(canCompose && composer==null) ::openPrompt else null,
                 floatingButton=floatingButton,
                 footerClearance=sharedKeyHeight,pinned=showPinnedPanel,onTogglePin=if(wideSidebar) ({
@@ -1338,7 +1339,7 @@ private val settingsSections=SettingsCategory.entries.map {category->
     if(sharedKeyHost) Box(Modifier.fillMaxSize()
         .windowInsetsPadding(contentInsets.only(WindowInsetsSides.Horizontal)).imePadding(),contentAlignment=Alignment.BottomCenter) {
         Box(Modifier.fillMaxWidth().onSizeChanged {measuredKeyHeight=it.height}) {
-            ExpressiveKeyboardTransition(typing, bounceOnClose=wideKeyRow && !hideTiledDock) {showKeys->if(showKeys) workspaceKeyRow()}
+            ExpressiveKeyboardTransition(keysShown, bounceOnClose=wideKeyRow && !hideTiledDock) {showKeys->if(showKeys) workspaceKeyRow()}
         }
     }
     }
