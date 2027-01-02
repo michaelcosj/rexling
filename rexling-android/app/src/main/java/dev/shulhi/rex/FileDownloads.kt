@@ -1,5 +1,6 @@
 package dev.shulhi.rex
 
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -21,6 +22,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -42,8 +44,25 @@ internal data class FileDownloadTarget(val server: ServerProfile,val session: St
     val name=path.substringAfterLast('/').takeUnless {it.isBlank() || it=="." || it==".."} ?: "Download"
 }
 
+private fun downloadMimeType(name: String): String? =
+    MimeTypeMap.getSingleton().getMimeTypeFromExtension(name.substringAfterLast('.',"").lowercase())
+
+internal data class SavedDownload(val uri: Uri,val name: String) {
+    fun viewIntent(context: Context): Intent {
+        val reported=context.contentResolver.getType(uri)
+        val type=reported?.takeUnless { it=="application/octet-stream" }
+            ?: downloadMimeType(name) ?: reported ?: "application/octet-stream"
+        return Intent(Intent.ACTION_VIEW).setDataAndType(uri,type)
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    }
+}
+
 internal class FileDownloads(private val context: Context,private val scope: CoroutineScope) {
     var prompt by mutableStateOf<FileDownloadTarget?>(null)
+    var savedDownload by mutableStateOf<SavedDownload?>(null)
+        private set
+    fun dismissSaved() { savedDownload=null }
+
     var pendingSave: FileDownloadTarget?=null
     var notice by mutableStateOf("")
     var active by mutableStateOf<FileDownloadTarget?>(null)
@@ -60,6 +79,7 @@ internal class FileDownloads(private val context: Context,private val scope: Cor
 
     fun start(target: FileDownloadTarget,destination: Uri) {
         if(active!=null) return
+        savedDownload=null
         active=target
         fraction=null
         job=scope.launch {
@@ -67,7 +87,7 @@ internal class FileDownloads(private val context: Context,private val scope: Cor
             try {
                 withContext(Dispatchers.IO) {saveFile(target,destination)}
                 saved=true
-                showRexMessage(context,"Saved ${target.name}")
+                savedDownload=SavedDownload(destination,target.name)
             } catch(canceled: CancellationException) {
                 throw canceled
             } catch(error: Exception) {
@@ -153,7 +173,7 @@ internal class FileDownloads(private val context: Context,private val scope: Cor
                 downloads.prompt=null
                 beforePicker {
                     downloads.pendingSave=target
-                    val mime=MimeTypeMap.getSingleton().getMimeTypeFromExtension(target.name.substringAfterLast('.',"").lowercase())
+                    val mime=downloadMimeType(target.name)
                     val destination=Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
                         .setType(mime ?: "application/octet-stream").putExtra(Intent.EXTRA_TITLE,target.name)
                     runCatching {save.launch(destination)}.onFailure {
@@ -175,6 +195,22 @@ internal class FileDownloads(private val context: Context,private val scope: Cor
                 }
             },
             confirmButton={TextButton(onClick=downloads::cancel) {Text("Cancel")}})
+    }
+    downloads.savedDownload?.let { file ->
+        val context=LocalContext.current
+        RexAlertDialog(onDismissRequest=downloads::dismissSaved,title={Text("File saved")},
+            text={Text(file.name)},
+            confirmButton={Button(onClick={
+                downloads.dismissSaved()
+                try {
+                    context.startActivity(file.viewIntent(context))
+                } catch (_: ActivityNotFoundException) {
+                    downloads.notice="File saved. No app is available to open it."
+                } catch (_: SecurityException) {
+                    downloads.notice="File saved. Android couldn’t grant access to the viewer."
+                }
+            }) {Text("Open")}},
+            dismissButton={TextButton(onClick=downloads::dismissSaved) {Text("Done")}})
     }
     if(downloads.notice.isNotBlank()) RexAlertDialog(onDismissRequest={downloads.notice=""},title={Text("File download")},
         text={Text(downloads.notice)},confirmButton={TextButton(onClick={downloads.notice=""}) {Text("OK")}})
