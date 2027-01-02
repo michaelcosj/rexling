@@ -97,6 +97,12 @@ class ExpressiveViewportTest {
                     scroll=TerminalScroll(200,20,rows.toLong()),below=List(16) { line(rows+it) })
             }
             captureExpressiveScreen("persistent-key-toolbar-$dark")
+            ui.runOnIdle {model.changeCompactFloatingDock(true)}
+            val mini=ui.onNodeWithContentDescription("Show keyboard").getUnclippedBoundsInRoot()
+            assertTrue("Compact keyboard button", kotlin.math.abs((MiniDockFaceHeight-mini.height).value)<1f)
+            val miniEnter=ui.onNodeWithContentDescription("Enter").getUnclippedBoundsInRoot()
+            assertTrue("Compact Enter lines up with the dock", kotlin.math.abs((miniEnter.left-mini.left).value)<1f)
+            captureExpressiveScreen("compact-floating-toolbar-$dark")
             ui.runOnIdle {model.changeToolbarWithKeyboardOnly(true)}
             ui.waitUntil(5000) {ui.onAllNodes(hasContentDescription("Control")).fetchSemanticsNodes().isEmpty()}
             ui.onNodeWithContentDescription("Show keyboard").assertIsDisplayed()

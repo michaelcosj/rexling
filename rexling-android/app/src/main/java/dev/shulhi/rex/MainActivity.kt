@@ -908,7 +908,7 @@ private val settingsSections=SettingsCategory.entries.map {category->
     val dockSwipeMap=remember(displayedSession,activeWindowId) {mutableStateOf<SwipeMap?>(null)}
     val wideKeyRow=unfoldedFullScreen
     val wideTyping=wideKeyRow && compactControls
-    val paneIndicators: @Composable () -> Unit = {
+    @Composable fun PaneIndicators(compact: Boolean=false, mini: Boolean=false) {
         val indicatorPanes=when {
             !model.minimizeFloatingPanes -> blocks
             activeFloating!=null -> window.tiledPanes()
@@ -922,7 +922,7 @@ private val settingsSections=SettingsCategory.entries.map {category->
             exit=shrinkHorizontally(animationSpec=MaterialTheme.motionScheme.fastSpatialSpec())) {
             ExpressivePanePill(indicatorPanes,chosen,panePrograms,state.workingBlocks,
             ::openPane,
-            {pushDrawer(WorkspaceDrawer.PANES)},activityBadges.panes,dockSwipeMap.value,compactWhenNeeded=compactControls,miniDock=compactControls && !wideKeyRow)
+            {pushDrawer(WorkspaceDrawer.PANES)},activityBadges.panes,dockSwipeMap.value,compactWhenNeeded=compact,miniDock=mini)
         }
     }
     val buttonPanes=dockedFloats
@@ -992,7 +992,7 @@ private val settingsSections=SettingsCategory.entries.map {category->
             inlineTitle=if(!floating && wideKeyRow && (tabTitle.isNotBlank() || floatingButton!=null)) ({
                 DockedTabGroup(tabTitle,floatingButton) {
                     TypingTabTitle(tabTitle,dockProgram,{expressiveTabs=true},::openSessionsSidebar,docked=true,onPrevious=switchWorkspace,
-                    panes=paneIndicators.takeIf {blocks.isNotEmpty()})
+                    panes=if(blocks.isEmpty()) null else ({ PaneIndicators(compact=true) }))
                 }
             }) else null,
             inlineKeyboard=if(!floating && wideKeyRow) ({
@@ -1039,28 +1039,32 @@ private val settingsSections=SettingsCategory.entries.map {category->
         color=MaterialTheme.colorScheme.background) {
         // The workspace leaves the navigation inset to the lowest element. imePadding consumes
         // the keyboard first so that element's navigation padding shrinks when the keyboard opens.
+            @Composable fun MiniDock() {
+                TypingControls(::toggleKeyboard,!quickOpen && keyboardShown,quickOpen || keyboardShown || ready || !compactControls,haze=dockHaze,
+                    onPaste=if(controlled) ({pasteClipboard()}) else null, tabTitle=tabTitle,
+                    program=dockProgram,
+                    onTabs={expressiveTabs=true},onSessions=::openSessionsSidebar,onLatest=groupedLatest,onCompose=keyboardCompose,onRestoreSidebar=restoreSidebar,onPrevious=switchWorkspace,floatingButton=floatingButton,
+                    panes=if(blocks.isEmpty()) null else ({ PaneIndicators(compact=true,mini=true) }))
+            }
             val controlRow: @Composable (Boolean) -> Unit = { showKeys -> Box(Modifier.fillMaxWidth()) {
                 var dockHeight by remember { mutableIntStateOf(0) }
+                val mini=persistentToolbar && model.compactFloatingDock
                 val fade=if(!showKeys && persistentToolbar) Modifier.floatingToolbarFade(
-                    MaterialTheme.colorScheme.surface,sidebarGap) { if(hideTiledDock) 0 else dockHeight } else Modifier
+                    MaterialTheme.colorScheme.surface,sidebarGap,if(mini) CompactDockActionHeight else DockActionHeight) { if(hideTiledDock) 0 else dockHeight } else Modifier
                 Column(fade) {
                     if(!showKeys) {
                         if(!hideTiledDock) Box(Modifier.onSizeChanged { dockHeight=it.height }) {
-                            ExpressiveDock(tabTitle,sessionLabel ?: displayedSession,windows.size,
+                            if(mini) MiniDock() else ExpressiveDock(tabTitle,sessionLabel ?: displayedSession,windows.size,
                             expressiveTabs,windows.any { it.id!=activeWindowId && it.blocks.any { block->block.id in state.workingBlocks } },
                             onTabs={expressiveTabs=!expressiveTabs},onSessions=::openSessionsSidebar,
                             onPrevious=switchWorkspace,onKeyboard=::toggleKeyboard,wide=unfoldedFullScreen,haze=dockHaze,onLatest=groupedLatest,onCompose=keyboardCompose,onRestoreSidebar=restoreSidebar,floatingButton=floatingButton,contextProgram=dockProgram.takeIf {floatingFocused},filesFocused=filesFocused,
                             fileAction={joined->fileTargets[chosen]?.let {BrowserActionButton(it,model.downloads,uploadToFolder,joined)}},
-                            toolbarBelow=persistentToolbar,panes=paneIndicators)
+                            toolbarBelow=persistentToolbar,panes={ PaneIndicators() })
                         }
                         if(persistentToolbar) workspaceKeyRow(true)
                     } else {
                         if(!unfoldedFullScreen) {
-                            TypingControls(::toggleKeyboard,!quickOpen && keyboardShown,quickOpen || keyboardShown || ready,haze=dockHaze,
-                                onPaste=if(controlled) ({pasteClipboard()}) else null, tabTitle=tabTitle,
-                                program=dockProgram,
-                                onTabs={expressiveTabs=true},onSessions=::openSessionsSidebar,onLatest=groupedLatest,onCompose=keyboardCompose,onRestoreSidebar=restoreSidebar,onPrevious=switchWorkspace,floatingButton=floatingButton,
-                                panes=paneIndicators.takeIf {blocks.isNotEmpty()})
+                            MiniDock()
                         }
                         if(pinnedSidebar) Spacer(Modifier.height(sharedKeyHeight))
                         else if(unfoldedFullScreen) workspaceKeyRow(false)
@@ -1396,6 +1400,7 @@ private val settingsSections=SettingsCategory.entries.map {category->
                     enterSubmits=model.enterSubmits,onEnterSubmits=model::changeEnterSubmits,
                     hideKeyboardAfterSending=model.hideKeyboardAfterSending,onHideKeyboardAfterSending=model::changeHideKeyboardAfterSending,
                     separateSendAndNewline=model.separateSendAndNewline,onSeparateSendAndNewline=model::changeSeparateSendAndNewline,
+                    compactFloatingDock=model.compactFloatingDock,onCompactFloatingDock=model::changeCompactFloatingDock,
                     toolbarWithKeyboardOnly=model.toolbarWithKeyboardOnly,onToolbarWithKeyboardOnly=model::changeToolbarWithKeyboardOnly,
                     toolbarSystemColors=model.toolbarSystemColors,onToolbarSystemColors=model::changeToolbarSystemColors,
 
@@ -1659,7 +1664,7 @@ internal fun android.view.View.hideWorkspaceIme() {
                 toolbarKeys=model.toolbarKeys,controlItems=model.controlItems,showTopDivider=false,onKeyboard=null,
                 enterAction=enterAction,onEnter={if(composer==null) client.toolbarEnter(it,keyTarget) else onSendPrompt()},
                 extraKeys=extraKeys,composer=composer,quickOpen=quickOpen,onQuickActions=onQuickActions,onCompose=onCompose,onSettings=onSettings,
-                onShowSidebar=onShowSidebar,inlineTitle=inlineTitle,dockColors=workspaceColors,inlineKeyboard=inlineKeyboard,floatingHaze=floatingHaze)
+                onShowSidebar=onShowSidebar,inlineTitle=inlineTitle,dockColors=workspaceColors,inlineKeyboard=inlineKeyboard,floatingHaze=floatingHaze,compactFloatingDock=floating && model.compactFloatingDock)
             panel()
         }
     }
@@ -1671,9 +1676,9 @@ internal fun android.view.View.hideWorkspaceIme() {
 
 internal val DockFadeLeadIn = 16.dp
 
-internal fun Modifier.floatingToolbarFade(surface: Color,startInset: Dp=0.dp,dockHeight: ()->Int): Modifier = drawWithCache {
+internal fun Modifier.floatingToolbarFade(surface: Color,startInset: Dp=0.dp,keyHeight: Dp=DockActionHeight,dockHeight: ()->Int): Modifier = drawWithCache {
     val lead=DockFadeLeadIn.toPx()
-    val end=lead+dockHeight()+(FloatingKeyRowHeight-ToolbarKeyVerticalPadding).toPx()
+    val end=lead+dockHeight()+(keyHeight+ToolbarKeyVerticalPadding).toPx()
     val border=lead/end
     val fade=Brush.verticalGradient(
         0f to surface.copy(alpha=0f), border to surface.copy(alpha=.70f),

@@ -388,6 +388,12 @@ class RexModel @JvmOverloads constructor(application: Application, preferenceNam
     internal var toolbarWithKeyboardOnly by mutableStateOf(preferences.getBoolean("keyboard_toolbar_auto_hide",true))
         private set
     internal fun changeToolbarWithKeyboardOnly(value: Boolean) {toolbarWithKeyboardOnly=value;preferences.edit {putBoolean("keyboard_toolbar_auto_hide",value)}}
+    internal var compactFloatingDock by mutableStateOf(preferences.getBoolean("compact_floating_dock",false))
+        private set
+    internal fun changeCompactFloatingDock(value: Boolean) {
+        compactFloatingDock=value
+        preferences.edit { putBoolean("compact_floating_dock",value) }
+    }
     internal var toolbarSystemColors by mutableStateOf(preferences.getBoolean("keyboard_toolbar_system_colors",true))
         private set
     internal fun changeToolbarSystemColors(value: Boolean) {toolbarSystemColors=value;preferences.edit {putBoolean("keyboard_toolbar_system_colors",value)}}

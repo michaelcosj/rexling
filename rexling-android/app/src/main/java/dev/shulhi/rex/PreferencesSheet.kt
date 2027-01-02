@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.dp
     paneIndicatorStyle: PaneIndicatorStyle=PaneIndicatorStyle.DOTS,onPaneIndicatorStyle: (PaneIndicatorStyle)->Unit={},
     keepScreenAwake: KeepScreenAwake=KeepScreenAwake.SYSTEM,onKeepScreenAwake: (KeepScreenAwake)->Unit={},onToolbar: ()->Unit={},onControlItems: ()->Unit={},onSshKeys: ()->Unit={},
     immersiveStatusBar: Boolean=false,onImmersiveStatusBar: (Boolean)->Unit={},
+    compactFloatingDock: Boolean=false,onCompactFloatingDock: (Boolean)->Unit={},
     toolbarSystemColors: Boolean=false,onToolbarSystemColors: (Boolean)->Unit={},
     hideKeyboardAfterSending: Boolean=false,onHideKeyboardAfterSending: (Boolean)->Unit={},
     separateSendAndNewline: Boolean=false,onSeparateSendAndNewline: (Boolean)->Unit={},
@@ -119,6 +120,17 @@ import androidx.compose.ui.unit.dp
                         Text("Hide the key row when the keyboard closes.",style=PreferenceType.detail,color=MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     Switch(checked=toolbarWithKeyboardOnly,onCheckedChange=null)
+                }
+                if(!toolbarWithKeyboardOnly) {
+                    SettingsDivider()
+                    Row(Modifier.fillMaxWidth().toggleable(compactFloatingDock,role=androidx.compose.ui.semantics.Role.Switch,onValueChange=onCompactFloatingDock)
+                        .padding(horizontal=16.dp,vertical=10.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+                        Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)) {
+                            Text("Compact dock",style=WorkspaceType.row)
+                            Text("Use a smaller dock above the floating toolbar.",style=PreferenceType.detail,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Switch(checked=compactFloatingDock,onCheckedChange=null)
+                    }
                 }
                 if(Build.VERSION.SDK_INT>=Build.VERSION_CODES.S) {
                     SettingsDivider()

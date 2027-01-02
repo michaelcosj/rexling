@@ -480,7 +480,7 @@ private fun toolbarKeysJoin(left: ToolbarKey?,right: ToolbarKey?): Boolean =
     composer: PromptDraft?=null,onCompose: (() -> Unit)?=null,
     onSettings: (() -> Unit)?=null,onShowSidebar: (() -> Unit)?=null,inlineTitle: (@Composable ()->Unit)?=null,dockColors: androidx.compose.material3.ColorScheme=MaterialTheme.colorScheme,inlineKeyboard: (@Composable RowScope.()->Unit)?=null,
     quickOpen: Boolean=false,extraKeys: androidx.compose.runtime.MutableState<Boolean> = remember(composer) {mutableStateOf(false)},
-    floatingHaze: HazeState?=null) {
+    floatingHaze: HazeState?=null,compactFloatingDock: Boolean=false) {
     val configuredKeys=if(composer==null) ToolbarLayout.normalize(toolbarKeys)
         else (toolbarKeys+listOf(ToolbarKey.ARROWS,ToolbarKey.ENTER)).distinct()
     val terminalKeys=controlled && composer==null
@@ -585,11 +585,12 @@ private fun toolbarKeysJoin(left: ToolbarKey?,right: ToolbarKey?): Boolean =
             }
             BoxWithConstraints(Modifier.weight(1f).fillMaxHeight()) {
                 val gaps=6.dp*(groups.size-1).coerceAtLeast(0)
-                val fitsDockAction=maxWidth >= DockActionWidth+gaps+32.dp*(toolbar.size-1)
+                val enterWidth=if(compactFloatingDock) CompactDockActionWidth else DockActionWidth
+                val fitsDockAction=maxWidth >= enterWidth+gaps+32.dp*(toolbar.size-1)
                 Row(Modifier.fillMaxSize(),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
                     groups.forEach { group ->
                         val single=group.singleOrNull()
-                        val width=if(single==ToolbarKey.ENTER && fitsDockAction) Modifier.width(DockActionWidth)
+                        val width=if(single==ToolbarKey.ENTER && fitsDockAction) Modifier.width(enterWidth)
                             else Modifier.weight(group.size.toFloat())
                         val capsule=if(quickOpen && single==ToolbarKey.QUICK_ACTIONS) Modifier
                             else Modifier.dockSurface(dockColors,floatingHaze)
@@ -618,7 +619,7 @@ private fun toolbarKeysJoin(left: ToolbarKey?,right: ToolbarKey?): Boolean =
     }
     Column(Modifier.fillMaxWidth()) {
 
-        val rowModifier=Modifier.fillMaxWidth().padding(top=if(LocalFloatingKeyRow.current) 0.dp else 2.dp).height(if(LocalFloatingKeyRow.current) FloatingKeyRowHeight else 44.dp)
+        val rowModifier=Modifier.fillMaxWidth().padding(top=if(LocalFloatingKeyRow.current) 0.dp else 2.dp).height(if(compactFloatingDock) CompactDockActionHeight+ToolbarKeyVerticalPadding*2 else if(LocalFloatingKeyRow.current) FloatingKeyRowHeight else 44.dp)
             .padding(horizontal=if(LocalFloatingKeyRow.current) DockHorizontalInset else KeyRowHorizontalInset,vertical=ToolbarKeyVerticalPadding)
         Row(rowModifier,horizontalArrangement=Arrangement.spacedBy(4.dp),verticalAlignment=Alignment.CenterVertically) {
             if(onShowSidebar!=null) {

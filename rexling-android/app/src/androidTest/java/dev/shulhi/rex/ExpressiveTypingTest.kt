@@ -48,6 +48,25 @@ class ExpressiveTypingTest {
         ui.runOnIdle { assertEquals(true,finished) }
     }
 
+    @Test fun compactFloatingDockLinesUpWithKeyboardButton() {
+        var open by mutableStateOf(false)
+        ui.setContent {
+            RexTheme(false,ThemeCatalog.defaults[1]) {
+                TypingControls({},open,true,null,tabTitle="Editor")
+            }
+        }
+        for (keyboardOpen in listOf(false,true)) {
+            ui.runOnIdle {open=keyboardOpen}
+            val dock=ui.onNodeWithText("Editor").getUnclippedBoundsInRoot()
+            val button=ui.onNodeWithContentDescription(if(keyboardOpen) "Hide keyboard" else "Show keyboard")
+            val face=button.getUnclippedBoundsInRoot()
+            assertEquals(dock.bottom,face.bottom)
+            assertEquals(dock.height,face.height)
+            val touch=button.fetchSemanticsNode().touchBoundsInRoot
+            org.junit.Assert.assertTrue(touch.height >= with(ui.density) {44.dp.toPx()})
+        }
+    }
+
     @Test fun disabledIconUsesMutedInkInBothThemes() {
         var dark by mutableStateOf(false)
         var enabled by mutableStateOf(true)

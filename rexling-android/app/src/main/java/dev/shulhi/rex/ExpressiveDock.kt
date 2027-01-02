@@ -227,6 +227,9 @@ internal val DockKeyboardShape=RoundedCornerShape(18.dp)
 internal val DockHorizontalInset = 12.dp
 internal val KeyRowHorizontalInset = 10.dp
 
+internal val MiniDockFaceHeight = 34.dp
+internal val CompactDockActionWidth = 50.dp
+internal val CompactDockActionHeight = 44.dp
 internal val DockActionWidth = 56.dp
 internal val DockActionHeight = 52.dp
 
@@ -347,13 +350,13 @@ internal val DockActionHeight = 52.dp
 @Composable internal fun TypingControls(onKeyboard: ()->Unit, keyboardOpen: Boolean, ready: Boolean, onPaste: (() -> Unit)?, tabTitle: String="",
     program: ProgramIdentity=ProgramIdentity.Terminal, onTabs: ()->Unit={}, onSessions: (() -> Unit)?=null, onLatest: (() -> Unit)?=null, onCompose: (() -> Unit)?=null,onRestoreSidebar: (() -> Unit)?=null,onPrevious: (() -> Unit)?=null,floatingButton: (@Composable (Modifier)->Unit)?=null, haze: HazeState?=null, panes: (@Composable () -> Unit)? = null) {
     Row(Modifier.fillMaxWidth().padding(horizontal=DockHorizontalInset).padding(bottom=6.dp),
-        verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.End) {
-        if(onRestoreSidebar!=null) SidebarVisibilityButton(true,onRestoreSidebar,Modifier.padding(end=4.dp).size(50.dp,44.dp),shape=CircleShape)
+        verticalAlignment=Alignment.Bottom,horizontalArrangement=Arrangement.End) {
+        if(onRestoreSidebar!=null) SidebarVisibilityButton(true,onRestoreSidebar,Modifier.padding(end=4.dp).size(50.dp,MiniDockFaceHeight),shape=CircleShape)
         Box(Modifier.weight(1f).padding(end=6.dp),contentAlignment=Alignment.CenterStart) {
             if(tabTitle.isNotBlank() || panes!=null)
                 TypingTabTitle(tabTitle,program,onTabs,onSessions,onPrevious=onPrevious,haze=haze,panes=panes)
         }
-        TypingKeyboardButtons(onKeyboard,keyboardOpen,ready,onPaste,onLatest,onCompose,floatingButton,tabTitle)
+        TypingKeyboardButtons(onKeyboard,keyboardOpen,ready,onPaste,onLatest,onCompose,floatingButton,tabTitle,MiniDockFaceHeight)
     }
 }
 
@@ -377,7 +380,7 @@ internal val DockActionHeight = 52.dp
     val colors=MaterialTheme.colorScheme
     val surface=Modifier.dockMorph(DockPart.Title).dockSurface(colors,haze,
         if(LocalDockedTabGroup.current) DockGroupLeadingShape else CircleShape)
-    val minHeight=if(docked) 28.dp else 34.dp
+    val minHeight=if(docked) 28.dp else MiniDockFaceHeight
     val title: @Composable (Modifier)->Unit = {modifier->
         Row(modifier.then(if(onPrevious!=null) Modifier.upwardFlick("tabs","Previous tab",onPrevious) else Modifier)
             .combinedClickable(role=Role.Button,onClickLabel="Open tabs",onClick=onTabs,
@@ -402,20 +405,20 @@ internal val DockActionHeight = 52.dp
 }
 
 @Composable internal fun RowScope.TypingKeyboardButtons(onKeyboard: ()->Unit,keyboardOpen: Boolean,ready: Boolean,onPaste: (() -> Unit)?,
-    onLatest: (() -> Unit)?,onCompose: (() -> Unit)?,floatingButton: (@Composable (Modifier)->Unit)?=null,tabTitle: String="") {
+    onLatest: (() -> Unit)?,onCompose: (() -> Unit)?,floatingButton: (@Composable (Modifier)->Unit)?=null,tabTitle: String="",buttonHeight: androidx.compose.ui.unit.Dp=CompactDockActionHeight) {
     val colors=MaterialTheme.colorScheme
     if(floatingButton!=null) {
-        floatingButton(Modifier.height(44.dp).widthIn(min=50.dp).reserveDockTitle(tabTitle,true,
+        floatingButton(Modifier.height(buttonHeight).widthIn(min=50.dp).reserveDockTitle(tabTitle,true,
             58.dp+if(onLatest!=null) 52.dp else 0.dp))
         Spacer(Modifier.width(2.dp))
     }
     if(onLatest!=null) {
-        ExpressiveIcon(ChromeIcon.CHEVRONS_DOWN,"Scroll to latest",onLatest,Modifier.size(50.dp,44.dp),
+        ExpressiveIcon(ChromeIcon.CHEVRONS_DOWN,"Scroll to latest",onLatest,Modifier.size(50.dp,buttonHeight),
             fill=colors.surfaceContainer,shape=if(floatingButton==null) RoundedCornerShape(22.dp,7.dp,7.dp,22.dp) else RoundedCornerShape(7.dp))
         Spacer(Modifier.width(2.dp))
     }
     ExpressiveIcon(if(keyboardOpen) ChromeIcon.HIDE_KEYBOARD else ChromeIcon.KEYBOARD,
-        if(keyboardOpen) "Hide keyboard" else "Show keyboard",onKeyboard,Modifier.dockMorph(DockPart.Keyboard).size(50.dp,44.dp)
+        if(keyboardOpen) "Hide keyboard" else "Show keyboard",onKeyboard,Modifier.dockMorph(DockPart.Keyboard).size(CompactDockActionWidth,buttonHeight)
         .then(if(ready && onCompose!=null) Modifier.upwardFlick("keyboard","Compose",onCompose) else Modifier),
         fill=colors.surfaceContainer,enabled=ready,onHold=onPaste,
         shape=if(onLatest!=null || floatingButton!=null) RoundedCornerShape(7.dp,22.dp,22.dp,7.dp) else CircleShape)
