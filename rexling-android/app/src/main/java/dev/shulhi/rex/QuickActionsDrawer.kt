@@ -17,7 +17,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -50,9 +49,10 @@ private val wideKeyRows=listOf(
     }
     val colors=MaterialTheme.colorScheme
     fun run(action: ()->Unit) {onDismiss();action()}
+    val actionColors=LocalKeyboardPopupColors.current ?: colors
     val compose: @Composable (Modifier)->Unit = {size->
-        QuickTile("Compose",ChromeIcon.COMPOSE,size,canCompose,colors.inverseSurface,
-            ink=if(colors.inverseSurface.luminance()>.179f) Color.Black else Color.White,showLabel=true,emphasized=true){run(onCompose)}
+        QuickTile("Compose",ChromeIcon.COMPOSE,size,canCompose,actionColors.primary,
+            ink=actionColors.onPrimary,showLabel=true,emphasized=true){run(onCompose)}
     }
     val attachments: @Composable RowScope.()->Unit = {
         QuickTile("Paste",ChromeIcon.PASTE,Modifier.weight(1f),allowInput && pasteAvailable,colors.surfaceContainerHighest){run(onPaste)}

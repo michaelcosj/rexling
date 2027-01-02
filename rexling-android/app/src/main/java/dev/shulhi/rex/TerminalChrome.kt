@@ -457,11 +457,14 @@ internal val MonoUi = FontFamily(Font(R.font.jetbrains_mono_regular),Font(R.font
         .background(fill,CircleShape).testTag(tag))
 }
 
+internal val ToolbarKeyVerticalPadding = 3.dp
+internal val FloatingKeyRowHeight = DockActionHeight + ToolbarKeyVerticalPadding * 2
+internal val LocalFloatingKeyRow = compositionLocalOf { false }
 private val LocalToolbarKeyShape = compositionLocalOf { RoundedCornerShape(11.dp) }
 
 @Composable internal fun Modifier.toolbarKeySurface(active: Boolean): Modifier =
-    clip(LocalToolbarKeyShape.current).background(
-        if(active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant)
+    clip(if(LocalFloatingKeyRow.current) CircleShape else LocalToolbarKeyShape.current).background(
+        if(active) MaterialTheme.colorScheme.primary else if(LocalFloatingKeyRow.current) Color.Transparent else MaterialTheme.colorScheme.surfaceVariant)
 
 private fun ToolbarKey?.isGroupedControl() =
     this != null && this != ToolbarKey.QUICK_ACTIONS && this != ToolbarKey.ENTER
@@ -476,7 +479,8 @@ private fun toolbarKeysJoin(left: ToolbarKey?,right: ToolbarKey?): Boolean =
     enterAction: ToolbarEnterAction=ToolbarEnterAction.ENTER,onEnter: (ToolbarEnterAction)->Unit={onKey("enter")},onQuickActions: (() -> Unit)?=null,onKeyboard: (() ->Unit)?,
     composer: PromptDraft?=null,onCompose: (() -> Unit)?=null,
     onSettings: (() -> Unit)?=null,onShowSidebar: (() -> Unit)?=null,inlineTitle: (@Composable ()->Unit)?=null,dockColors: androidx.compose.material3.ColorScheme=MaterialTheme.colorScheme,inlineKeyboard: (@Composable RowScope.()->Unit)?=null,
-    quickOpen: Boolean=false,extraKeys: androidx.compose.runtime.MutableState<Boolean> = remember(composer) {mutableStateOf(false)}) {
+    quickOpen: Boolean=false,extraKeys: androidx.compose.runtime.MutableState<Boolean> = remember(composer) {mutableStateOf(false)},
+    floatingHaze: HazeState?=null) {
     val configuredKeys=if(composer==null) ToolbarLayout.normalize(toolbarKeys)
         else (toolbarKeys+listOf(ToolbarKey.ARROWS,ToolbarKey.ENTER)).distinct()
     val terminalKeys=controlled && composer==null
@@ -514,6 +518,30 @@ private fun toolbarKeysJoin(left: ToolbarKey?,right: ToolbarKey?): Boolean =
         val config=androidx.compose.ui.platform.LocalConfiguration.current
         val landscapeTitle=inlineTitle!=null && config.screenWidthDp>config.screenHeightDp &&
             config.screenWidthDp>=toolbar.size*48+260
+        val renderKey: @Composable (ToolbarKey,Modifier)->Unit = { item,keySize ->
+            when(item) {
+                ToolbarKey.FUNCTION_KEYS->DockKey("Fn",terminalKeys,expanded,description="Function keys",modifier=keySize,icon=item.icon,readable=readable) {expanded=!expanded}
+                ToolbarKey.CONTROL->ControlDockKey(terminalKeys,control,readable,keySize,onControl,onControlShortcut,controlItems,inputKey)
+                ToolbarKey.ALT->DockKey("alt",terminalKeys,alt,description="Alt",modifier=keySize,icon=ChromeIcon.ALT,readable=readable,onClick=onAlt)
+                ToolbarKey.SHIFT->ShiftDockKey(terminalKeys,shift,keySize,onShift,onShiftPress,onShiftRelease,readable=readable)
+                ToolbarKey.ARROWS->ArrowJoystickDockKey(controlled,keySize,onKey,readable,inputKey,keyboardVisible,arrowJoystickEnabled,onPrompt)
+                ToolbarKey.QUICK_ACTIONS->DockKey(if(composer!=null) "Save draft" else item.label,
+                    enabled && onQuickActions!=null,active=quickOpen,
+                    modifier=keySize.then(if(enabled && terminalKeys && onCompose!=null)
+                        Modifier.upwardFlick(inputKey,"Compose",onCompose) else Modifier),
+                    icon=item.icon,readable=readable,onHold=onSettings,onHoldLabel="Open settings") {onQuickActions?.invoke()}
+                ToolbarKey.PASTE->DockKey("paste",controlled && onPaste!=null,description="Paste",modifier=keySize,icon=ChromeIcon.PASTE,readable=readable) {onPaste?.invoke()}
+                ToolbarKey.ENTER->DockKey(enterAction.label,controlled && (composer==null || composer.hasContent),modifier=keySize,icon=enterAction.icon,readable=readable) {
+                    onEnter(enterAction)
+                }
+                else->DockKey(item.label,terminalKeys || (controlled && item in listOf(
+                    ToolbarKey.ESCAPE,ToolbarKey.UP,ToolbarKey.DOWN,ToolbarKey.LEFT,ToolbarKey.RIGHT)),description=if(item==ToolbarKey.TAB) "Tab key" else item.label,
+                    modifier=keySize,icon=item.icon,readable=readable,
+                    repeat=item in listOf(ToolbarKey.BACKSPACE,ToolbarKey.DELETE,ToolbarKey.UP,ToolbarKey.DOWN,ToolbarKey.LEFT,ToolbarKey.RIGHT),inputKey=inputKey) {
+                    if(item.controlLetter.isNotBlank()) onControlShortcut(item.controlLetter) else onKey(item.terminal)
+                }
+            }
+        }
         val keyButtons: @Composable RowScope.(Modifier)->Unit = { keySize ->
             // With the default eight keys this grows the portrait title from 30% to 42% of weighted space.
             val titleWeight=if(config.screenHeightDp>config.screenWidthDp) 5.9f else if(config.screenWidthDp>config.screenHeightDp) 2.2f else 3.5f
@@ -535,33 +563,43 @@ private fun toolbarKeysJoin(left: ToolbarKey?,right: ToolbarKey?): Boolean =
                 val end=if(joinsNext) 6.dp else 24.dp
                 CompositionLocalProvider(LocalToolbarKeyShape provides
                     RoundedCornerShape(start,end,end,start)) {
-                    when(item) {
-                        ToolbarKey.FUNCTION_KEYS->DockKey("Fn",terminalKeys,expanded,description="Function keys",modifier=keySize,icon=item.icon,readable=readable) {expanded=!expanded}
-                        ToolbarKey.CONTROL->ControlDockKey(terminalKeys,control,readable,keySize,onControl,onControlShortcut,controlItems,inputKey)
-                        ToolbarKey.ALT->DockKey("alt",terminalKeys,alt,description="Alt",modifier=keySize,icon=ChromeIcon.ALT,readable=readable,onClick=onAlt)
-                        ToolbarKey.SHIFT->ShiftDockKey(terminalKeys,shift,keySize,onShift,onShiftPress,onShiftRelease,readable=readable)
-                        ToolbarKey.ARROWS->ArrowJoystickDockKey(controlled,keySize,onKey,readable,inputKey,keyboardVisible,arrowJoystickEnabled,onPrompt)
-                        ToolbarKey.QUICK_ACTIONS->DockKey(if(composer!=null) "Save draft" else item.label,
-                            enabled && onQuickActions!=null,active=quickOpen,
-                            modifier=keySize.then(if(enabled && terminalKeys && onCompose!=null)
-                                Modifier.upwardFlick(inputKey,"Compose",onCompose) else Modifier),
-                            icon=item.icon,readable=readable,onHold=onSettings,onHoldLabel="Open settings") {onQuickActions?.invoke()}
-                        ToolbarKey.PASTE->DockKey("paste",controlled && onPaste!=null,description="Paste",modifier=keySize,icon=ChromeIcon.PASTE,readable=readable) {onPaste?.invoke()}
-                        ToolbarKey.ENTER->DockKey(enterAction.label,controlled && (composer==null || composer.hasContent),modifier=keySize,icon=enterAction.icon,readable=readable) {
-                            onEnter(enterAction)
-                        }
-                        else->DockKey(item.label,terminalKeys || (controlled && item in listOf(
-                            ToolbarKey.ESCAPE,ToolbarKey.UP,ToolbarKey.DOWN,ToolbarKey.LEFT,ToolbarKey.RIGHT)),description=if(item==ToolbarKey.TAB) "Tab key" else item.label,
-                            modifier=keySize,icon=item.icon,readable=readable,
-                            repeat=item in listOf(ToolbarKey.BACKSPACE,ToolbarKey.DELETE,ToolbarKey.UP,ToolbarKey.DOWN,ToolbarKey.LEFT,ToolbarKey.RIGHT),inputKey=inputKey) {
-                            if(item.controlLetter.isNotBlank()) onControlShortcut(item.controlLetter) else onKey(item.terminal)
-                        }
-                    }
+                    renderKey(item,keySize)
                 }
             }}
             if(titleIndex==toolbar.size) titleSlot()
         }
-        if(landscapeTitle && toolbar.isNotEmpty()) {
+        if(LocalFloatingKeyRow.current) {
+            // Preserve the configured order. Quick actions and Enter each get their own capsule.
+            val groups=remember(toolbar) {
+                buildList<List<ToolbarKey>> {
+                    var middle=mutableListOf<ToolbarKey>()
+                    for(item in toolbar) {
+                        if(item==ToolbarKey.QUICK_ACTIONS || item==ToolbarKey.ENTER) {
+                            if(middle.isNotEmpty()) add(middle)
+                            middle=mutableListOf()
+                            add(listOf(item))
+                        } else middle.add(item)
+                    }
+                    if(middle.isNotEmpty()) add(middle)
+                }
+            }
+            BoxWithConstraints(Modifier.weight(1f).fillMaxHeight()) {
+                val gaps=6.dp*(groups.size-1).coerceAtLeast(0)
+                val fitsDockAction=maxWidth >= DockActionWidth+gaps+32.dp*(toolbar.size-1)
+                Row(Modifier.fillMaxSize(),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                    groups.forEach { group ->
+                        val single=group.singleOrNull()
+                        val width=if(single==ToolbarKey.ENTER && fitsDockAction) Modifier.width(DockActionWidth)
+                            else Modifier.weight(group.size.toFloat())
+                        val capsule=if(quickOpen && single==ToolbarKey.QUICK_ACTIONS) Modifier
+                            else Modifier.dockSurface(dockColors,floatingHaze)
+                        Row(width.fillMaxHeight().then(capsule)) {
+                            group.forEach { item -> key(item.id) { renderKey(item,Modifier.weight(1f)) } }
+                        }
+                    }
+                }
+            }
+        } else if(landscapeTitle && toolbar.isNotEmpty()) {
             BoxWithConstraints(Modifier.weight(1f).fillMaxHeight()) {
                 val gaps=toolbar.zipWithNext().sumOf { (left,right) ->
                     if(toolbarKeysJoin(left,right)) 2L else 8L
@@ -580,8 +618,8 @@ private fun toolbarKeysJoin(left: ToolbarKey?,right: ToolbarKey?): Boolean =
     }
     Column(Modifier.fillMaxWidth()) {
 
-        val rowModifier=Modifier.fillMaxWidth().padding(top=2.dp).height(44.dp)
-            .padding(horizontal=KeyRowHorizontalInset,vertical=3.dp)
+        val rowModifier=Modifier.fillMaxWidth().padding(top=if(LocalFloatingKeyRow.current) 0.dp else 2.dp).height(if(LocalFloatingKeyRow.current) FloatingKeyRowHeight else 44.dp)
+            .padding(horizontal=if(LocalFloatingKeyRow.current) DockHorizontalInset else KeyRowHorizontalInset,vertical=ToolbarKeyVerticalPadding)
         Row(rowModifier,horizontalArrangement=Arrangement.spacedBy(4.dp),verticalAlignment=Alignment.CenterVertically) {
             if(onShowSidebar!=null) {
                 ExpressiveIcon(ChromeIcon.SIDEBAR,"Show sidebar",onShowSidebar,Modifier.width(48.dp).fillMaxHeight(),

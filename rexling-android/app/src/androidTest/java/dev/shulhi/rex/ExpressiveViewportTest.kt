@@ -1,5 +1,7 @@
 package dev.shulhi.rex
 
+import androidx.compose.ui.unit.height
+
 import android.app.Application
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.performClick
@@ -52,7 +54,11 @@ class ExpressiveViewportTest {
         }
     }
 
-    @Test fun closedKeyboardKeepsTheToolbarUnlessItAutoHides() {
+    @Test fun closedKeyboardKeepsTheToolbarUnlessItAutoHides() = checkFloatingToolbar(true)
+
+    @Test fun lightFloatingToolbar() = checkFloatingToolbar(false)
+
+    private fun checkFloatingToolbar(dark: Boolean) {
         val app=InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as Application
         val prefs=app.getSharedPreferences("expressive-persistent-keys",0)
         prefs.edit().clear().putString("endpoint","ws://127.0.0.1:1").putBoolean("keyboard_toolbar_auto_hide",false).commit()
@@ -60,18 +66,37 @@ class ExpressiveViewportTest {
         lateinit var terminal:TerminalView
         ui.runOnUiThread {model=RexModel(app,"expressive-persistent-keys");model.previewServer(model.activeServerId)}
         try {
-            ui.setContent {RexTheme(true,model.theme(true)) {RexApp(model) {terminal=it}}}
+            ui.setContent {RexTheme(dark,model.theme(dark)) {RexApp(model) {terminal=it}}}
             ui.waitUntil(10000) {model.activeClient.state.value.phase=="preview"}
             val control=ui.onNodeWithContentDescription("Control").assertIsDisplayed().getUnclippedBoundsInRoot()
-            ui.onNodeWithContentDescription("Show keyboard").assertIsDisplayed()
+            val keyboardButton=ui.onNodeWithContentDescription("Show keyboard").assertIsDisplayed().getUnclippedBoundsInRoot()
+            assertTrue("The full dock should sit above the bottom toolbar", keyboardButton.bottom <= control.top)
+            val enter=ui.onNodeWithContentDescription("Enter").getUnclippedBoundsInRoot()
+            assertTrue("Enter aligns with keyboard button: $enter vs $keyboardButton",
+                kotlin.math.abs((enter.left-keyboardButton.left).value)<1f &&
+                kotlin.math.abs((enter.right-keyboardButton.right).value)<1f &&
+                kotlin.math.abs((enter.height-keyboardButton.height).value)<1f)
+            assertTrue("Full-size keyboard button", kotlin.math.abs((DockActionHeight-keyboardButton.height).value)<1f)
             ui.onNodeWithContentDescription("Hide keyboard").assertDoesNotExist()
             ui.onNodeWithContentDescription("Quick actions").assertIsDisplayed()
             val window=ui.onRoot().getUnclippedBoundsInRoot()
             ui.runOnIdle {
                 val inset=with(ui.density) {terminal.scrollbackBottomExtension.toDp()}
-                assertTrue("Toolbar covers the terminal: reserved $inset", inset>=window.bottom-control.top)
+                assertTrue("Toolbar covers the terminal: reserved $inset", inset>=window.bottom-keyboardButton.top)
             }
-            captureExpressiveScreen("persistent-key-toolbar")
+            // A full scrollback frame exercises the rows drawn behind the floating controls.
+            ui.runOnIdle {
+                val grid = TerminalFonts(terminal.context).configure(android.graphics.Paint(), terminal.textSp, terminal.typography)
+                val columns = ((terminal.width - 24 * terminal.resources.displayMetrics.density) / grid.cellWidth).toInt()
+                val rows = ((terminal.height - terminal.scrollbackBottomExtension -
+                    androidx.core.view.ViewCompat.getRootWindowInsets(terminal)!!.getInsets(androidx.core.view.WindowInsetsCompat.Type.statusBars()).top) / grid.cellHeight).toInt()
+                fun line(y: Int) = ("  [%03d]  Running workspace checks".format(y+1)).take(columns).mapIndexed { x, c ->
+                    TerminalCell(x,y,c.toString(),-1,0,0,1)
+                }
+                terminal.screen = TerminalScreen(columns,rows,null,null,-1,0,(0 until rows).flatMap(::line),
+                    scroll=TerminalScroll(200,20,rows.toLong()),below=List(16) { line(rows+it) })
+            }
+            captureExpressiveScreen("persistent-key-toolbar-$dark")
             ui.runOnIdle {model.changeToolbarWithKeyboardOnly(true)}
             ui.waitUntil(5000) {ui.onAllNodes(hasContentDescription("Control")).fetchSemanticsNodes().isEmpty()}
             ui.onNodeWithContentDescription("Show keyboard").assertIsDisplayed()

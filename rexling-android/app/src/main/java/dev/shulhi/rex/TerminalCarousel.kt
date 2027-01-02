@@ -279,6 +279,7 @@ internal fun carouselPages(count: Int,index: Int,neighborSide: Int,slideTarget: 
                                 if(center) OpeningTerminalLabel(color)
                                 else Text(block.label,fontFamily=MonoUi,style=ChromeType.row,color=color)
                             }
+                            if(!keyboardOpen && bottomOverlayInset>4.dp) DockContentFade(Color(palette.background),chromeClearance)
                         }
                     }
                 }

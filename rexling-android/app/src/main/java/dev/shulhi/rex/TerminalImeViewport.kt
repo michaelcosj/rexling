@@ -1,6 +1,10 @@
 package dev.shulhi.rex
 
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.ui.unit.Density
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -97,13 +101,20 @@ internal fun Modifier.terminalImeViewport(ime: WindowInsets,navigation: WindowIn
 }
 
 /** Keep the full grid during the inset animation, then let the terminal claim the visible grid. */
+private fun keyboardAtDestination(ime: WindowInsets,target: WindowInsets,density: Density): Boolean {
+    val bottom=ime.getBottom(density)
+    return bottom>0 && bottom==target.getBottom(density)
+}
+
+internal suspend fun awaitQuickPanelKeyboard(ime: WindowInsets,target: WindowInsets,density: Density) {
+    // Some input methods never present an on-screen keyboard after a show request.
+    withTimeoutOrNull(800) { snapshotFlow { keyboardAtDestination(ime,target,density) }.first { it } }
+}
+
 @Composable internal fun keyboardViewportFits(ime: WindowInsets,target: WindowInsets): Boolean {
     val density=androidx.compose.ui.platform.LocalDensity.current
     return remember(ime,target,density) {
-        derivedStateOf {
-            val bottom=ime.getBottom(density)
-            bottom>0 && bottom==target.getBottom(density)
-        }
+        derivedStateOf { keyboardAtDestination(ime,target,density) }
     }.value
 }
 

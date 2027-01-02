@@ -48,7 +48,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
@@ -409,7 +408,8 @@ private val settingsSections=SettingsCategory.entries.map {category->
     DisposableEffect(client) {onDispose {model.setVisibleActivityPanes(null)}}
     val keyboardDensity=LocalDensity.current
     val keyboardInsets=WindowInsets.ime
-    @OptIn(ExperimentalLayoutApi::class) val fitKeyboardViewport=keyboardViewportFits(keyboardInsets,WindowInsets.imeAnimationTarget)
+    @OptIn(ExperimentalLayoutApi::class) val keyboardTarget=WindowInsets.imeAnimationTarget
+    val fitKeyboardViewport=keyboardViewportFits(keyboardInsets,keyboardTarget)
     val keyboardVisible by remember(keyboardInsets,keyboardDensity) {derivedStateOf {keyboardInsets.getBottom(keyboardDensity)>0}}
     // Follow where the keyboard is heading, not its animated inset: the inset stays above zero until
     // the hide animation ends, which left the toolbar showing after the keyboard was gone.
@@ -545,8 +545,9 @@ private val settingsSections=SettingsCategory.entries.map {category->
     }
     fun toggleKeyboard() {
         sidebarOpen=false
-        if(quickOpen || keyboardShown || keyboardVisible) {
-            quickHeight=0
+        if(quickOpen) {
+            restoringIme=true
+        } else if(keyboardShown || keyboardVisible) {
             workspaceView.hideWorkspaceIme()
         } else showKeyboard()
     }
@@ -884,15 +885,17 @@ private val settingsSections=SettingsCategory.entries.map {category->
     val liquidSource=if(captureLiquidBackdrop && LocalGlassEffects.current && !LocalThemeTransition.current)
         windowLiquidBackdrop?.source() ?: Modifier else Modifier
     val floatingControls = panelShown
+    val sidebarGap=if(pinnedSidebar) PinnedSidebarGap else 0.dp
     val safeTop = if(floatingControls) WindowInsets.safeDrawing.getTop(keyboardDensity) else 0
     val overlayTop = { safeTop }
     val dockHaze = if (floatingControls && model.glassEffects) remember { HazeState() } else null
     val typing=keyboardShown || composer!=null || quickOpen
     LaunchedEffect(client,typing) {client.typing(typing)}
     // A files pane takes no terminal keys, and its actions live in the dock.
-    val keysShown=typing || (!model.toolbarWithKeyboardOnly && !filesFocused)
-    if(!panelShown || !keysShown || model.toolbarWithKeyboardOnly) AppGestureBarContrast(!palette.dark)
-    val groupedLatestPane = chosen.takeIf { floatingControls && (!hideTiledDock || keysShown) && ready && chosen==liveBlock && headerScrollback }
+    val persistentToolbar=!model.toolbarWithKeyboardOnly && !filesFocused
+    val compactControls=keyboardShown || composer!=null || (quickOpen && quickOverKeyboard)
+    if(!panelShown || !compactControls || model.toolbarWithKeyboardOnly) AppGestureBarContrast(!palette.dark)
+    val groupedLatestPane = chosen.takeIf { floatingControls && (!hideTiledDock || compactControls) && ready && chosen==liveBlock && headerScrollback }
     val groupedLatest = if(groupedLatestPane!=null) client::scrollToBottom else null
     val sharedKeyHost=pinnedSidebar && panelShown && model.servers.isNotEmpty()
     var measuredKeyHeight by remember {mutableIntStateOf(0)}
@@ -904,7 +907,7 @@ private val settingsSections=SettingsCategory.entries.map {category->
         windows.indexOfFirst { it.id == activeWindowId } + 1, state).orEmpty()
     val dockSwipeMap=remember(displayedSession,activeWindowId) {mutableStateOf<SwipeMap?>(null)}
     val wideKeyRow=unfoldedFullScreen
-    val wideTyping=wideKeyRow && keysShown
+    val wideTyping=wideKeyRow && compactControls
     val paneIndicators: @Composable () -> Unit = {
         val indicatorPanes=when {
             !model.minimizeFloatingPanes -> blocks
@@ -919,7 +922,7 @@ private val settingsSections=SettingsCategory.entries.map {category->
             exit=shrinkHorizontally(animationSpec=MaterialTheme.motionScheme.fastSpatialSpec())) {
             ExpressivePanePill(indicatorPanes,chosen,panePrograms,state.workingBlocks,
             ::openPane,
-            {pushDrawer(WorkspaceDrawer.PANES)},activityBadges.panes,dockSwipeMap.value,compactWhenNeeded=keysShown,miniDock=keysShown && !wideKeyRow)
+            {pushDrawer(WorkspaceDrawer.PANES)},activityBadges.panes,dockSwipeMap.value,compactWhenNeeded=compactControls,miniDock=compactControls && !wideKeyRow)
         }
     }
     val buttonPanes=dockedFloats
@@ -950,7 +953,7 @@ private val settingsSections=SettingsCategory.entries.map {category->
         val navBelowPanes=(WindowInsets.navigationBars.getBottom(this)-WindowInsets.ime.getBottom(this)).coerceAtLeast(0)
         (floatingControlsHeight-navBelowPanes.toDp()).coerceAtLeast(0.dp)
     } else floatingControlsHeight
-    val wideTypingInset=tiledControlsHeight.takeIf {wideTyping && floatingControls}
+    val wideTypingInset=tiledControlsHeight.takeIf {floatingControls && (wideTyping || (persistentToolbar && !compactControls && hideTiledDock))}
     val quickExit = remember(quickOpen) { Animatable(0f) }
     fun returnToKeyboard() {
         restoringIme=true
@@ -959,18 +962,18 @@ private val settingsSections=SettingsCategory.entries.map {category->
         if(restoringIme) {
             quickExit.animateTo(1f, tween(170, easing = androidx.compose.animation.core.FastOutLinearInEasing))
             showKeyboard()
-            // Keep the toolbar mounted while the IME takes over the space below it.
-            kotlinx.coroutines.withTimeoutOrNull(800) {
-                snapshotFlow { keyboardInsets.getBottom(keyboardDensity) }.first { it >= quickHeight }
-            }
+            awaitQuickPanelKeyboard(keyboardInsets,keyboardTarget,keyboardDensity)
             quickHeight=0
         }
     }
-    BackHandler(quickOpen) {toggleKeyboard()}
-    val workspaceKeyRow: @Composable ()->Unit = {
+    BackHandler(quickOpen) {
+        quickHeight=0
+        workspaceView.hideWorkspaceIme()
+    }
+    val workspaceKeyRow: @Composable (Boolean)->Unit = { floating ->
         WorkspaceBottomBar(model,client,state,changingSession,
             controlled,ready,keyboardVisible || quickOpen,keyTarget,extraKeys,
-            onPaste=::pasteClipboard,quickOpen=quickOpen,
+            floating=floating,floatingHaze=dockHaze,onPaste=::pasteClipboard,quickOpen=quickOpen,
             onSettings=if(composer==null) ::openSettings else null,
             onQuickActions={
                     when {
@@ -985,16 +988,16 @@ private val settingsSections=SettingsCategory.entries.map {category->
                 },
             composer=composer,onSendPrompt=::sendPrompt,onCompose=null,
 
-            onShowSidebar=if(wideKeyRow) restoreSidebar else null,
-            inlineTitle=if(wideKeyRow && (tabTitle.isNotBlank() || floatingButton!=null)) ({
+            onShowSidebar=if(wideKeyRow && !floating) restoreSidebar else null,
+            inlineTitle=if(!floating && wideKeyRow && (tabTitle.isNotBlank() || floatingButton!=null)) ({
                 DockedTabGroup(tabTitle,floatingButton) {
                     TypingTabTitle(tabTitle,dockProgram,{expressiveTabs=true},::openSessionsSidebar,docked=true,onPrevious=switchWorkspace,
                     panes=paneIndicators.takeIf {blocks.isNotEmpty()})
                 }
             }) else null,
-            inlineKeyboard=if(wideKeyRow) ({
+            inlineKeyboard=if(!floating && wideKeyRow) ({
                 // Hiding the local IME does not depend on the destination pane acknowledging focus.
-                TypingKeyboardButtons(::toggleKeyboard,quickOpen || keyboardShown,
+                TypingKeyboardButtons(::toggleKeyboard,!quickOpen && keyboardShown,
                     quickOpen || keyboardShown || ready,if(controlled) ({pasteClipboard()}) else null,groupedLatest,keyboardCompose)
             }) else null) {
             if(quickOpen) {
@@ -1004,8 +1007,8 @@ private val settingsSections=SettingsCategory.entries.map {category->
                 }) else null
                 QuickActionPanel(allowInput=controlled && chosen==liveBlock,canAttach=model.images.state==null,
                     canCompose=canCompose,keysOpen=extraKeys.value,layout=paneLayoutActions().filter {it.icon!=ChromeIcon.MINIMIZE},
-                    onCompose=::openPrompt,onPaste={pasteClipboard();showKeyboard()},onPhoto=::chooseImage,onFile=::chooseFile,
-                    onKeys={requestedFunctionKeys=!extraKeys.value;showKeyboard()},onClosePane=closePane,
+                    onCompose=::openPrompt,onPaste={pasteClipboard();if(quickOverKeyboard) showKeyboard()},onPhoto=::chooseImage,onFile=::chooseFile,
+                    onKeys={if(quickOverKeyboard) {requestedFunctionKeys=!extraKeys.value;showKeyboard()} else extraKeys.value=!extraKeys.value},onClosePane=closePane,
                     onMenu={pushDrawer(WorkspaceDrawer.ACTIONS)},onDismiss={quickHeight=0},
                     modifier=Modifier.clipToBounds().layout { measurable,constraints ->
                         // The panel slides within its slot. The incoming IME consumes the slot from below.
@@ -1037,29 +1040,36 @@ private val settingsSections=SettingsCategory.entries.map {category->
         // The workspace leaves the navigation inset to the lowest element. imePadding consumes
         // the keyboard first so that element's navigation padding shrinks when the keyboard opens.
             val controlRow: @Composable (Boolean) -> Unit = { showKeys -> Box(Modifier.fillMaxWidth()) {
-                Column {
+                var dockHeight by remember { mutableIntStateOf(0) }
+                val fade=if(!showKeys && persistentToolbar) Modifier.floatingToolbarFade(
+                    MaterialTheme.colorScheme.surface,sidebarGap) { if(hideTiledDock) 0 else dockHeight } else Modifier
+                Column(fade) {
                     if(!showKeys) {
-                        if(!hideTiledDock) ExpressiveDock(tabTitle,sessionLabel ?: displayedSession,windows.size,
+                        if(!hideTiledDock) Box(Modifier.onSizeChanged { dockHeight=it.height }) {
+                            ExpressiveDock(tabTitle,sessionLabel ?: displayedSession,windows.size,
                             expressiveTabs,windows.any { it.id!=activeWindowId && it.blocks.any { block->block.id in state.workingBlocks } },
                             onTabs={expressiveTabs=!expressiveTabs},onSessions=::openSessionsSidebar,
                             onPrevious=switchWorkspace,onKeyboard=::toggleKeyboard,wide=unfoldedFullScreen,haze=dockHaze,onLatest=groupedLatest,onCompose=keyboardCompose,onRestoreSidebar=restoreSidebar,floatingButton=floatingButton,contextProgram=dockProgram.takeIf {floatingFocused},filesFocused=filesFocused,
-                            fileAction={joined->fileTargets[chosen]?.let {BrowserActionButton(it,model.downloads,uploadToFolder,joined)}},panes=paneIndicators)
+                            fileAction={joined->fileTargets[chosen]?.let {BrowserActionButton(it,model.downloads,uploadToFolder,joined)}},
+                            toolbarBelow=persistentToolbar,panes=paneIndicators)
+                        }
+                        if(persistentToolbar) workspaceKeyRow(true)
                     } else {
                         if(!unfoldedFullScreen) {
-                            TypingControls(::toggleKeyboard,quickOpen || keyboardShown,quickOpen || keyboardShown || ready,haze=dockHaze,
+                            TypingControls(::toggleKeyboard,!quickOpen && keyboardShown,quickOpen || keyboardShown || ready,haze=dockHaze,
                                 onPaste=if(controlled) ({pasteClipboard()}) else null, tabTitle=tabTitle,
                                 program=dockProgram,
                                 onTabs={expressiveTabs=true},onSessions=::openSessionsSidebar,onLatest=groupedLatest,onCompose=keyboardCompose,onRestoreSidebar=restoreSidebar,onPrevious=switchWorkspace,floatingButton=floatingButton,
                                 panes=paneIndicators.takeIf {blocks.isNotEmpty()})
                         }
                         if(pinnedSidebar) Spacer(Modifier.height(sharedKeyHeight))
-                        else if(unfoldedFullScreen) workspaceKeyRow()
-                        else Box(Modifier.dockLandingSpace()) { workspaceKeyRow() }
+                        else if(unfoldedFullScreen) workspaceKeyRow(false)
+                        else Box(Modifier.dockLandingSpace()) { workspaceKeyRow(false) }
                     }
                 }
             } }
             val workspaceControls: @Composable () -> Unit = {
-                ExpressiveKeyboardTransition(keysShown, bounceOnClose=!hideTiledDock, content=controlRow)
+                ExpressiveKeyboardTransition(compactControls, bounceOnClose=!hideTiledDock, persistentToolbar=persistentToolbar, content=controlRow)
             }
         if(model.servers.isEmpty()) {
             Box(Modifier.fillMaxSize().imePadding()) {
@@ -1072,7 +1082,7 @@ private val settingsSections=SettingsCategory.entries.map {category->
             Column(Modifier.fillMaxSize()) {
 
             Box(Modifier.weight(1f).fillMaxWidth()
-                .padding(start=if(pinnedSidebar) PinnedSidebarGap else 0.dp)
+                .padding(start=sidebarGap)
                 .then(if(dockHaze != null) Modifier.captureHaze(dockHaze) else Modifier)) {
                 Column(Modifier.fillMaxSize()) {
                     if(!connectionRequested && state.phase=="disconnected" && !client.hasScreen) {
@@ -1147,40 +1157,42 @@ private val settingsSections=SettingsCategory.entries.map {category->
                         }
                         val captureTerminal=composer!=null || dockedFloats.isNotEmpty() || wheelBackdrop || ownerBackdrop || showConnectionNotice ||
                             model.images.state!=null || PortForwards.linkNotice!=null || undoClose!=null || showSinglePaneActions
-                        if(carouselBlocks.isEmpty()) Box(Modifier.fillMaxSize(),contentAlignment=Alignment.Center) {
-                            Text("Floating panes minimized",style=SettingsType.detail,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                        CompositionLocalProvider(LocalFooterDrawsFade provides (floatingControls && persistentToolbar && !compactControls)) {
+                            if(carouselBlocks.isEmpty()) Box(Modifier.fillMaxSize(),contentAlignment=Alignment.Center) {
+                                Text("Floating panes minimized",style=SettingsType.detail,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            else if(tiles!=null && window!=null) MultiPaneLayout(
+                                client,displayedSession,window.id,tiles,chosen,liveBlock,controlled,state.programs,state.mirrorWaiting,
+                                fontSize,onFocus={id,grid->client.selectBlock(id,grid,keepTiled=true)},
+                                onView=onView,onImage=imageCommit,onPaste=::pasteClipboard,imeEnterSubmits=model.enterSubmits,
+                                keyboardChrome={0},extendsUnderNavigation=false,
+                                fitToKeyboard=fitKeyboardViewport,groupedLatestPane=groupedLatestPane,wideTypingInset=wideTypingInset,
+                                hazeState=terminalHaze,captureBackdrop=captureTerminal,
+                                bottomPaddingDp=if(dockedFloats.isNotEmpty()) 28 else 6,
+                                floatingControlsHeight=tiledControlsHeight,splits=window.splits,zoomed=window.zoomed,paneActionsEnabled=ready,closedDockVisible=!hideTiledDock,topActionsClearance=topActionsClearance,
+                                paneMenuState=tiledPaneMenu,onPaneToolbarVisible=({tiledToolbarVisible.value=it}),
+                                otherOwnedBlocks=state.otherOwnedBlocks,
+                                floatingPanes=floatingOverlay,allowFloat=allowFloatingOverlay && tiles.size>1,
+                                onSwipeFloating=if(dockedFloats.size>1) ({step->client.swipePane(step,keepTiled=true)}) else null,
+                                onMinimizeFloating=::minimizeFloating,onDockFloating={dockFloatingPane=it},
+                                onClosePane={id->blocks.firstOrNull {it.id==id}?.let {closeTarget=closePaneTarget(it)}},
+                                floatingMotion=floatingMotion,tabOutlineOpacity={tabFade.value},typography=model.terminalTypography,
+                                overlayLayer=liquidOverlayBackdrop,composer=promptOverlay,
+                            )
+                            else LiveTerminal(client,carouselBlocks,chosen,liveBlock,state.programs,controlled,fontSize,
+                                client::type,client::scroll,client::wheel,client::takeControl,client::scrollToBottom,client::resize,{id->if(model.minimizeFloatingPanes && activeFloating!=null) openPane(id) else client.selectBlock(id)},{pushDrawer(WorkspaceDrawer.PANES)},onView,
+                                Modifier.fillMaxSize().then(terminalReveal)
+                                    .then(if(liquidOverlayBackdrop!=null) Modifier.layerBackdrop(liquidOverlayBackdrop) else Modifier),
+                                bottomOverlayInset=floatingControlsHeight + 4.dp,
+                                dockSwipeMap=dockSwipeMap,floatingDock=dockedFloats.isNotEmpty(),paneLayout=window?.layout.orEmpty(),titles=state.titles,directories=state.directories,
+                                hazeState=terminalHaze,captureBackdrop=captureTerminal,onImage=imageCommit,onPaste=::pasteClipboard,imeEnterSubmits=model.enterSubmits,
+                                keyboardChrome={0},extendsUnderNavigation=false,
+                                fitToKeyboard=fitKeyboardViewport,groupedLatestPane=groupedLatestPane,wideTypingInset=wideTypingInset,
+                                squareCorners=squarePaneCorners || floatingControls,
+                                floatingMotion=floatingMotion,
+                                paneIndicatorStyle=model.paneIndicatorStyle,scrollbackHeaderPx=if(floatingControls) WindowInsets.statusBars.getTop(keyboardDensity) else 0,typography=model.terminalTypography,
+                                slideToChosen=true)
                         }
-                        else if(tiles!=null && window!=null) MultiPaneLayout(
-                            client,displayedSession,window.id,tiles,chosen,liveBlock,controlled,state.programs,state.mirrorWaiting,
-                            fontSize,onFocus={id,grid->client.selectBlock(id,grid,keepTiled=true)},
-                            onView=onView,onImage=imageCommit,onPaste=::pasteClipboard,imeEnterSubmits=model.enterSubmits,
-                            keyboardChrome={0},extendsUnderNavigation=false,
-                            fitToKeyboard=fitKeyboardViewport,groupedLatestPane=groupedLatestPane,wideTypingInset=wideTypingInset,
-                            hazeState=terminalHaze,captureBackdrop=captureTerminal,
-                            bottomPaddingDp=if(dockedFloats.isNotEmpty()) 28 else 6,
-                            floatingControlsHeight=tiledControlsHeight,splits=window.splits,zoomed=window.zoomed,paneActionsEnabled=ready,closedDockVisible=!hideTiledDock,topActionsClearance=topActionsClearance,
-                            paneMenuState=tiledPaneMenu,onPaneToolbarVisible=({tiledToolbarVisible.value=it}),
-                            otherOwnedBlocks=state.otherOwnedBlocks,
-                            floatingPanes=floatingOverlay,allowFloat=allowFloatingOverlay && tiles.size>1,
-                            onSwipeFloating=if(dockedFloats.size>1) ({step->client.swipePane(step,keepTiled=true)}) else null,
-                            onMinimizeFloating=::minimizeFloating,onDockFloating={dockFloatingPane=it},
-                            onClosePane={id->blocks.firstOrNull {it.id==id}?.let {closeTarget=closePaneTarget(it)}},
-                            floatingMotion=floatingMotion,tabOutlineOpacity={tabFade.value},typography=model.terminalTypography,
-                            overlayLayer=liquidOverlayBackdrop,composer=promptOverlay,
-                        )
-                        else LiveTerminal(client,carouselBlocks,chosen,liveBlock,state.programs,controlled,fontSize,
-                            client::type,client::scroll,client::wheel,client::takeControl,client::scrollToBottom,client::resize,{id->if(model.minimizeFloatingPanes && activeFloating!=null) openPane(id) else client.selectBlock(id)},{pushDrawer(WorkspaceDrawer.PANES)},onView,
-                            Modifier.fillMaxSize().then(terminalReveal)
-                                .then(if(liquidOverlayBackdrop!=null) Modifier.layerBackdrop(liquidOverlayBackdrop) else Modifier),
-                            bottomOverlayInset=floatingControlsHeight + 4.dp,
-                            dockSwipeMap=dockSwipeMap,floatingDock=dockedFloats.isNotEmpty(),paneLayout=window?.layout.orEmpty(),titles=state.titles,directories=state.directories,
-                            hazeState=terminalHaze,captureBackdrop=captureTerminal,onImage=imageCommit,onPaste=::pasteClipboard,imeEnterSubmits=model.enterSubmits,
-                            keyboardChrome={0},extendsUnderNavigation=false,
-                            fitToKeyboard=fitKeyboardViewport,groupedLatestPane=groupedLatestPane,wideTypingInset=wideTypingInset,
-                            squareCorners=squarePaneCorners || floatingControls,
-                            floatingMotion=floatingMotion,
-                            paneIndicatorStyle=model.paneIndicatorStyle,scrollbackHeaderPx=if(floatingControls) WindowInsets.statusBars.getTop(keyboardDensity) else 0,typography=model.terminalTypography,
-                            slideToChosen=true)
                         if(floatingControls && pinnedSidebar && tiles!=null && tiles.size>1) {
                             Spacer(Modifier.align(Alignment.TopCenter).fillMaxWidth()
                                 .windowInsetsTopHeight(WindowInsets.statusBars)
@@ -1316,7 +1328,7 @@ private val settingsSections=SettingsCategory.entries.map {category->
                     sidebarOpen=false
                     temporarilyHidden=true
                 }) else null,
-                onKeyboard=if(!filesFocused && hideTiledDock && panelShown && !keysShown) ::toggleKeyboard else null,
+                onKeyboard=if(!filesFocused && hideTiledDock && panelShown && !compactControls) ::toggleKeyboard else null,
                 onCompose=if(canCompose && composer==null) ::openPrompt else null,
                 floatingButton=floatingButton,
                 footerClearance=sharedKeyHeight,pinned=showPinnedPanel,onTogglePin=if(wideSidebar) ({
@@ -1341,7 +1353,7 @@ private val settingsSections=SettingsCategory.entries.map {category->
     if(sharedKeyHost) Box(Modifier.fillMaxSize()
         .windowInsetsPadding(contentInsets.only(WindowInsetsSides.Horizontal)).imePadding(),contentAlignment=Alignment.BottomCenter) {
         Box(Modifier.fillMaxWidth().onSizeChanged {measuredKeyHeight=it.height}) {
-            ExpressiveKeyboardTransition(keysShown, bounceOnClose=wideKeyRow && !hideTiledDock) {showKeys->if(showKeys) workspaceKeyRow()}
+            ExpressiveKeyboardTransition(compactControls, bounceOnClose=wideKeyRow && !hideTiledDock, persistentToolbar=persistentToolbar) {showKeys->if(showKeys) workspaceKeyRow(false)}
         }
     }
     }
@@ -1614,7 +1626,7 @@ internal fun android.view.View.hideWorkspaceIme() {
 @Composable private fun WorkspaceBottomBar(
     model: RexModel,client: RexConnection,state: AppState,changingSession: Boolean,
     controlled: Boolean,ready: Boolean,keyboardVisible: Boolean,keyTarget: String,extraKeys: androidx.compose.runtime.MutableState<Boolean>,
-    onPaste: ()->Boolean,quickOpen: Boolean,onQuickActions: ()->Unit,onSettings: (() -> Unit)?,
+    floating: Boolean,floatingHaze: HazeState?,onPaste: ()->Boolean,quickOpen: Boolean,onQuickActions: ()->Unit,onSettings: (() -> Unit)?,
     composer: PromptDraft?,onSendPrompt: ()->Unit,onCompose: (() -> Unit)?,
     onShowSidebar: (() -> Unit)?,inlineTitle: (@Composable ()->Unit)?,inlineKeyboard: (@Composable RowScope.()->Unit)?,
     panel: @Composable ()->Unit,
@@ -1628,9 +1640,13 @@ internal fun android.view.View.hideWorkspaceIme() {
         state.programs[state.selectedBlock].takeUnless { state.selectedBlock in state.cachedPrograms },
     )
     val workspaceColors=MaterialTheme.colorScheme
-    KeyboardToolbarTheme(model.toolbarSystemColors,coverNavigation=toolbarCoversNavigation || quickOpen,
-        replacingKeyboard=quickOpen) {
-        Column(Modifier.fillMaxWidth().then(if(toolbarCoversNavigation || quickOpen) Modifier else Modifier.windowInsetsPadding(navigation))) {
+    val content: @Composable () -> Unit = {
+        val footer=when {
+            floating -> Modifier.windowInsetsPadding(navigation).padding(bottom=8.dp)
+            toolbarCoversNavigation || quickOpen -> Modifier
+            else -> Modifier.windowInsetsPadding(navigation)
+        }
+        Column(Modifier.fillMaxWidth().then(footer)) {
             KeyboardBar(controlled,ready,client.controlState,client.altModifier,client.shiftModifier,keyboardVisible,
                 client::changeControl,client::toggleAlt,client::toggleShift,client::pressShift,client::releaseShift,
                 {key->if(composer==null) client.keyForTarget(key,keyTarget)
@@ -1643,11 +1659,32 @@ internal fun android.view.View.hideWorkspaceIme() {
                 toolbarKeys=model.toolbarKeys,controlItems=model.controlItems,showTopDivider=false,onKeyboard=null,
                 enterAction=enterAction,onEnter={if(composer==null) client.toolbarEnter(it,keyTarget) else onSendPrompt()},
                 extraKeys=extraKeys,composer=composer,quickOpen=quickOpen,onQuickActions=onQuickActions,onCompose=onCompose,onSettings=onSettings,
-                onShowSidebar=onShowSidebar,inlineTitle=inlineTitle,dockColors=workspaceColors,inlineKeyboard=inlineKeyboard)
+                onShowSidebar=onShowSidebar,inlineTitle=inlineTitle,dockColors=workspaceColors,inlineKeyboard=inlineKeyboard,floatingHaze=floatingHaze)
             panel()
         }
     }
+    if(floating) {
+        CompositionLocalProvider(LocalFloatingKeyRow provides true,content=content)
+    } else KeyboardToolbarTheme(model.toolbarSystemColors,coverNavigation=toolbarCoversNavigation || quickOpen,
+        replacingKeyboard=quickOpen,content=content)
 }
+
+internal val DockFadeLeadIn = 16.dp
+
+internal fun Modifier.floatingToolbarFade(surface: Color,startInset: Dp=0.dp,dockHeight: ()->Int): Modifier = drawWithCache {
+    val lead=DockFadeLeadIn.toPx()
+    val end=lead+dockHeight()+(FloatingKeyRowHeight-ToolbarKeyVerticalPadding).toPx()
+    val border=lead/end
+    val fade=Brush.verticalGradient(
+        0f to surface.copy(alpha=0f), border to surface.copy(alpha=.70f),
+        border+(1f-border)*.25f to surface.copy(alpha=.93f),
+        border+(1f-border)*.5f to surface.copy(alpha=.97f), 1f to surface, endY=end,
+    )
+    val gap=startInset.roundToPx().toFloat().coerceAtMost(size.width)
+    val origin=if(layoutDirection==LayoutDirection.Ltr) Offset(gap,0f) else Offset.Zero
+    val paneSize=Size(size.width-gap,size.height)
+    onDrawBehind { drawRect(fade,topLeft=origin,size=paneSize) }
+}.padding(top=DockFadeLeadIn)
 
 @Composable private fun AppGestureBarContrast(useDarkHandle: Boolean) {
     val window=LocalActivity.current?.window ?: return
@@ -1696,7 +1733,8 @@ internal fun android.view.View.hideWorkspaceIme() {
             }
         }
     }
-    val blend=if(replacingKeyboard) 1f else imeBlend
+    val descending=coverNavigation && source.getBottom(density)>target.getBottom(density) && ime.getBottom(density)>navigation.getBottom(density)
+    val blend=if(replacingKeyboard || LocalHoldKeyboardColors.current || descending) 1f else imeBlend
     val toolbarColors=when(blend) {
         0f -> appColors
         1f -> systemColors

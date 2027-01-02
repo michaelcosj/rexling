@@ -304,11 +304,16 @@ internal fun MultiPaneLayout(
             val height=paneViewportHeight*heightFraction
             val active=!retiring && pane.id==focused
             val radius=paneRadius
-            val leftInset=if(!floating && x>0.5.dp) 3.dp else inset
+            val leftInset=when {
+                floating -> inset
+                x>0.5.dp -> 3.dp
+                showFocusOutline -> DockHorizontalInset
+                else -> inset
+            }
             val rightInset=when {
                 floating -> inset
                 x+width<maxWidth-0.5.dp -> 3.dp
-                showFocusOutline -> 4.dp
+                showFocusOutline -> DockHorizontalInset
                 else -> inset
             }
             val topInset=if(!floating && y>0.5.dp) 3.dp else inset
@@ -490,6 +495,8 @@ internal fun MultiPaneLayout(
                         if(live) onView(view)
                     },
                 )
+                if(!keyboardOpen && touchesBottom && !floating && floatingControlsHeight>0.dp)
+                    DockContentFade(Color(palette.background),bottomChrome)
                 if(retiring) return@Box
                 if(pane.id in otherOwnedBlocks) {
                     val reportedSize=if(live) client.screenDimensions else paneFrame?.let {it.columns to it.rows}

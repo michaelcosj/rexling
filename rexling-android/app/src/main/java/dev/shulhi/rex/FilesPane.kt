@@ -150,14 +150,14 @@ private data class Folder(val path: String, val shell: String, val entries: List
             }
             val hasColumnHeader = !stackedMetadata && (showSize || showModified)
             Column(Modifier.fillMaxSize().padding(start=listStart,end=6.dp,
-                top=headerHeight + if(hasColumnHeader) 8.dp else 2.dp,bottom=bottomInset)) {
+                top=headerHeight + if(hasColumnHeader) 8.dp else 2.dp)) {
                 if(hasColumnHeader) {
                     FileColumns(Modifier.heightIn(min=26.dp),compact,stackedMetadata,"Size".takeIf {showSize},"Modified".takeIf {showModified}) {
                         Spacer(Modifier.width(16.dp))
                         Text("Name",style=ExpressiveType.detail,color=scheme.secondary)
                     }
                 }
-                LazyColumn(modifier=Modifier.fillMaxSize(),state=listState,contentPadding=PaddingValues(bottom=16.dp)) {
+                LazyColumn(modifier=Modifier.fillMaxSize(),state=listState,contentPadding=PaddingValues(bottom=bottomInset + 16.dp)) {
                     if(folder?.truncated==true) item {Text("Too many files. Type the start of a name to narrow the list.",Modifier.padding(12.dp),fontSize=15.sp)}
                     if(rows.isEmpty() && folder?.truncated!=true) item {Text(if(query.isEmpty()) "This folder is empty." else "Nothing matches.",Modifier.padding(12.dp),fontSize=15.sp)}
                     items(rows,key={it.name}) { row ->
@@ -176,10 +176,7 @@ private data class Folder(val path: String, val shell: String, val entries: List
                 }
             }
         }
-        if(target==null && bottomInset>8.dp) {
-            Spacer(Modifier.align(Alignment.BottomCenter).padding(bottom=bottomInset).fillMaxWidth()
-                .height(24.dp).surfaceEdgeFade(scheme.surface,atTop=false))
-        }
+        if(bottomInset>8.dp) DockContentFade(scheme.surface,bottomInset)
         Column(Modifier.align(Alignment.TopCenter)) {
             Spacer(Modifier.fillMaxWidth().height(topInset).background(scheme.surface))
             val pathContent: @Composable () -> Unit = {

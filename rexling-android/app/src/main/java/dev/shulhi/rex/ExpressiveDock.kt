@@ -70,7 +70,7 @@ import androidx.compose.ui.unit.sp
 internal val ColorScheme.dockFill: Color
     get() = if (surface.luminance() > .5f) surface else surfaceContainer
 
-@Composable private fun Modifier.dockSurface(colors: ColorScheme, haze: HazeState? = null,
+@Composable internal fun Modifier.dockSurface(colors: ColorScheme, haze: HazeState? = null,
     shape: androidx.compose.ui.graphics.Shape=CircleShape): Modifier =
     clip(shape)
         .then(if (haze == null) Modifier.background(colors.dockFill)
@@ -293,15 +293,15 @@ internal val DockActionHeight = 52.dp
 
 @Composable internal fun ExpressiveDock(tabTitle: String, session: String, tabs: Int, menuOpen: Boolean,
     anotherTabWorking: Boolean, onTabs: ()->Unit, onSessions: ()->Unit, onPrevious: (()->Unit)?,
-    onKeyboard: ()->Unit, wide: Boolean=false, haze: HazeState?=null, onLatest: (() -> Unit)?=null, onCompose: (() -> Unit)?=null,onRestoreSidebar: (() -> Unit)?=null,floatingButton: (@Composable (Modifier)->Unit)?=null,contextProgram: ProgramIdentity?=null, filesFocused: Boolean=false, fileAction: (@Composable (Boolean)->Unit)?=null, panes: @Composable ()->Unit) {
+    onKeyboard: ()->Unit, wide: Boolean=false, haze: HazeState?=null, onLatest: (() -> Unit)?=null, onCompose: (() -> Unit)?=null,onRestoreSidebar: (() -> Unit)?=null,floatingButton: (@Composable (Modifier)->Unit)?=null,contextProgram: ProgramIdentity?=null, filesFocused: Boolean=false, fileAction: (@Composable (Boolean)->Unit)?=null, toolbarBelow: Boolean=false, panes: @Composable ()->Unit) {
     val colors=MaterialTheme.colorScheme
     val fileAnchor=LocalFilesWorkspace.current?.dockLeft.takeIf {filesFocused}
     DisposableEffect(fileAnchor) {onDispose {fileAnchor?.value=null}}
-    Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(start=DockHorizontalInset,end=DockHorizontalInset,bottom=8.dp),
+    Row(Modifier.fillMaxWidth().then(if(toolbarBelow) Modifier.padding(horizontal=DockHorizontalInset).padding(bottom=4.dp) else Modifier.navigationBarsPadding().padding(start=DockHorizontalInset,end=DockHorizontalInset,bottom=8.dp)),
         verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
         if(onRestoreSidebar!=null) SidebarVisibilityButton(true,onRestoreSidebar,Modifier.size(56.dp,52.dp))
         Box(Modifier.weight(1f)) {
-        BoxWithConstraints((if(wide) Modifier.widthIn(max=531.dp) else Modifier).dockMorph(DockPart.Title).fillMaxWidth().height(52.dp)
+        BoxWithConstraints((if(wide && !toolbarBelow) Modifier.widthIn(max=531.dp) else Modifier).dockMorph(DockPart.Title).fillMaxWidth().height(52.dp)
             .then(if(fileAnchor==null) Modifier else Modifier.onGloballyPositioned {fileAnchor.value=it.positionInRoot().x})
             .dockSurface(colors,haze).padding(3.dp)) {
             val narrow = maxWidth < 260.dp

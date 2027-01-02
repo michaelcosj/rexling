@@ -62,6 +62,8 @@ internal fun DockMotionHost(enabled: Boolean, content: @Composable () -> Unit) {
 
 private val LocalDockBounce = staticCompositionLocalOf<() -> Float> { { 0f } }
 
+internal val LocalHoldKeyboardColors = staticCompositionLocalOf { false }
+
 private val LocalDockLag = staticCompositionLocalOf<() -> Float> { { 0f } }
 private val LocalToolbarDrop = staticCompositionLocalOf<() -> Float> { { 0f } }
 
@@ -103,7 +105,7 @@ internal fun Modifier.dockMorph(part: DockPart): Modifier {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ExpressiveKeyboardTransition(typing: Boolean, bounceOnClose: Boolean=true,
-    ime: WindowInsets=WindowInsets.ime, target: WindowInsets=WindowInsets.imeAnimationTarget,
+    persistentToolbar: Boolean=false, ime: WindowInsets=WindowInsets.ime, target: WindowInsets=WindowInsets.imeAnimationTarget,
     content: @Composable (Boolean) -> Unit) {
     if (!ValueAnimator.areAnimatorsEnabled()) {
         content(typing)
@@ -120,7 +122,7 @@ internal fun ExpressiveKeyboardTransition(typing: Boolean, bounceOnClose: Boolea
     val fallingHeight = remember { Animatable(0f) }
     var compact by remember { mutableStateOf(typing) }
     var previousTyping by remember { mutableStateOf(typing) }
-    LaunchedEffect(typing, bounceOnClose) {
+    LaunchedEffect(typing, bounceOnClose, persistentToolbar) {
         val opening = typing && !previousTyping
         previousTyping = typing
         bounce.snapTo(0f)
@@ -128,7 +130,11 @@ internal fun ExpressiveKeyboardTransition(typing: Boolean, bounceOnClose: Boolea
             drop.snapTo(0f)
             fallingHeight.snapTo(0f)
         }
-        if (!typing && compact && bounceOnClose) {
+        if (!typing && compact && persistentToolbar) {
+            // Keep the key row at full height while the IME carries it down.
+            // The outgoing keyboard surface fades only once the row has landed.
+            snapshotFlow { clearance(ime) }.first { it == 0f }
+        } else if (!typing && compact && bounceOnClose) {
             val start = maxOf(clearance(ime), clearance(source))
             if (start > 0f) {
                 fallingHeight.snapTo(start)
@@ -159,7 +165,7 @@ internal fun ExpressiveKeyboardTransition(typing: Boolean, bounceOnClose: Boolea
         }
     }
     AnimatedContent(
-        targetState = typing || (compact && bounceOnClose),
+        targetState = typing || (compact && (bounceOnClose || persistentToolbar)),
         contentAlignment = Alignment.BottomCenter,
         label = "Workspace keyboard controls",
         transitionSpec = {
@@ -175,7 +181,8 @@ internal fun ExpressiveKeyboardTransition(typing: Boolean, bounceOnClose: Boolea
                     while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }
                 }
             }
-        CompositionLocalProvider(LocalDockVisibility provides this, LocalDockLag provides { if(showKeys && !typing) (fallingHeight.value - clearance(ime)).coerceAtLeast(0f) else 0f },
+        CompositionLocalProvider(LocalHoldKeyboardColors provides (persistentToolbar && showKeys && !typing),
+            LocalDockVisibility provides this, LocalDockLag provides { if(showKeys && !typing) (fallingHeight.value - clearance(ime)).coerceAtLeast(0f) else 0f },
             LocalToolbarDrop provides { if(showKeys && !typing) drop.value else 0f },
             LocalDockBounce provides { if(showKeys) bounce.value else 0f }) { Box(input) { content(showKeys) } }
     }

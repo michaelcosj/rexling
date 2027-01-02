@@ -1,5 +1,8 @@
 package dev.shulhi.rex
 
+import androidx.compose.foundation.background
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toPixelMap
 import android.view.KeyEvent
 import androidx.test.platform.app.InstrumentationRegistry
 
@@ -21,6 +24,48 @@ import org.junit.Test
 
 class KeyboardToolbarTest {
     @get:Rule val ui=createComposeRule()
+    @Test fun floatingToolbarFadeLeavesPinnedSidebarGapClear() {
+        ui.setContent {
+            Box(Modifier.size(160.dp,200.dp).testTag("footer").background(Color.Gray)
+                .floatingToolbarFade(Color.White,PinnedSidebarGap) { 0 })
+        }
+        val image=ui.onNodeWithTag("footer").captureToImage().toPixelMap()
+        val gap=with(ui.density) { PinnedSidebarGap.roundToPx() }
+        for(y in 0 until image.height) assertEquals(Color.Gray,image[gap-1,y])
+        assertEquals(Color.White,image[gap,image.height-1])
+    }
+
+    @Test fun expandedFloatingPanelCoversContentAndOmitsActiveKeyOutline() {
+        var primary=Color.Unspecified
+        var surface=Color.Unspecified
+        ui.setContent { RexTheme(false,ThemeCatalog.defaults[1]) {
+            primary=MaterialTheme.colorScheme.primary
+            surface=MaterialTheme.colorScheme.surface
+            CompositionLocalProvider(LocalFloatingKeyRow provides true) {
+                val dockPixels=with(androidx.compose.ui.platform.LocalDensity.current) { DockActionHeight.roundToPx() }
+                Column(Modifier.testTag("footer").background(Color.Magenta).floatingToolbarFade(surface) { dockPixels }) {
+                    Spacer(Modifier.height(DockActionHeight))
+                    KeyboardBar(true,true,ControlKeyState.OFF,false,false,false,{},{},{},{},{},{},
+                        onQuickActions={},onKeyboard=null,quickOpen=true)
+                    QuickActionPanel(true,true,true,false,emptyList(),{},{},{},{},{},null,{},{},
+                        modifier=Modifier.testTag("panel"))
+                }
+            }
+        }}
+        val panel=ui.onNodeWithTag("panel").captureToImage().toPixelMap()
+        val footer=ui.onNodeWithTag("footer").captureToImage().toPixelMap()
+        val border=with(ui.density) { DockFadeLeadIn.roundToPx() }
+        val edge=border+with(ui.density) { (DockActionHeight+FloatingKeyRowHeight-ToolbarKeyVerticalPadding).roundToPx() }
+        assertTrue(footer[0,border].green in .67f.. .73f)
+        assertTrue(footer[0,0].green < footer[0,edge/2].green)
+        assertTrue(footer[0,edge/2].green < surface.green)
+        assertEquals(surface,footer[0,edge])
+        assertEquals(surface,panel[panel.width/2,0])
+        assertEquals(surface,panel[0,panel.height/2])
+        val key=ui.onNodeWithContentDescription("Quick actions").captureToImage().toPixelMap()
+        assertEquals(primary,key[key.width/2,0])
+    }
+
     @Test fun escapeAndQuickActionsStayAvailableWithoutTheKeyboard() {
         var keyboardVisible by mutableStateOf(false)
         var open by mutableStateOf(false)
@@ -56,9 +101,11 @@ class KeyboardToolbarTest {
     }
 
     @Test fun expressiveQuickActionsUseConnectedShortcuts() {
+        var primary=Color.Unspecified
         val calls=mutableListOf<String>()
         ui.setContent {
             RexTheme(true,ThemeCatalog.defaults[0]) {
+                primary=MaterialTheme.colorScheme.primary
                 QuickActionPanel(true,true,true,false,
                     listOf(TerminalDrawerAction("Split right",ChromeIcon.SPLIT_RIGHT){calls+="split"},
                         TerminalDrawerAction("Split below",ChromeIcon.SPLIT_BELOW){},TerminalDrawerAction("Float",ChromeIcon.FLOAT){},
@@ -72,8 +119,10 @@ class KeyboardToolbarTest {
         val split=ui.onNodeWithContentDescription("Split right")
         val keys=ui.onNodeWithText("F1–F12")
         val top=photo.getUnclippedBoundsInRoot()
-        val primary=compose.getUnclippedBoundsInRoot()
-        assertTrue(primary.right-primary.left>top.right-top.left)
+        val face=compose.captureToImage().toPixelMap()
+        assertEquals(primary,face[face.width/2,1])
+        val primaryBounds=compose.getUnclippedBoundsInRoot()
+        assertTrue(primaryBounds.right-primaryBounds.left>top.right-top.left)
         assertTrue(top.bottom<split.getUnclippedBoundsInRoot().top)
         assertTrue(split.getUnclippedBoundsInRoot().bottom<keys.getUnclippedBoundsInRoot().top)
         listOf(photo,ui.onNodeWithContentDescription("File"),compose,split,keys,ui.onNodeWithText("Close pane"),

@@ -23,6 +23,31 @@ import org.junit.Test
 
 class ExpressiveTypingTest {
     @get:Rule val ui=createComposeRule()
+    @OptIn(ExperimentalLayoutApi::class)
+    @Test fun shortKeyboardCompletesQuickPanelHandoffAtItsReportedHeight() {
+        val ime=MutableWindowInsets(WindowInsets(bottom=0))
+        val target=MutableWindowInsets(WindowInsets(bottom=0))
+        var finished=false
+        ui.mainClock.autoAdvance=false
+        ui.setContent {
+            val density=androidx.compose.ui.platform.LocalDensity.current
+            LaunchedEffect(Unit) {
+                awaitQuickPanelKeyboard(ime,target,density)
+                finished=true
+            }
+        }
+        ui.mainClock.advanceTimeByFrame()
+        ui.runOnIdle {
+            assertEquals(false,finished)
+            target.insets=WindowInsets(bottom=120)
+            ime.insets=WindowInsets(bottom=72)
+        }
+        ui.mainClock.advanceTimeByFrame()
+        ui.runOnIdle { assertEquals(false,finished); ime.insets=WindowInsets(bottom=120) }
+        ui.mainClock.advanceTimeByFrame()
+        ui.runOnIdle { assertEquals(true,finished) }
+    }
+
     @Test fun disabledIconUsesMutedInkInBothThemes() {
         var dark by mutableStateOf(false)
         var enabled by mutableStateOf(true)
@@ -532,6 +557,26 @@ class ExpressiveTypingTest {
         assertEquals(distance.first(),distance.last(),1f)
         ui.mainClock.advanceTimeBy(400)
         assertEquals(resting,tops())
+    }
+
+    @OptIn(ExperimentalLayoutApi::class)
+    @Test fun persistentToolbarWaitsForKeyboardToLandBeforeFading() {
+        org.junit.Assume.assumeTrue(android.animation.ValueAnimator.areAnimatorsEnabled())
+        var typing by mutableStateOf(true)
+        val ime=MutableWindowInsets(WindowInsets(bottom=600))
+        val mounted=mutableSetOf<Boolean>()
+        ui.setContent {
+            ExpressiveKeyboardTransition(typing, persistentToolbar=true, ime=ime) { keys ->
+                DisposableEffect(keys) { mounted.add(keys); onDispose { mounted.remove(keys) } }
+                androidx.compose.material3.Text(if(keys) "Keyboard" else "Toolbar")
+            }
+        }
+        ui.mainClock.autoAdvance=false
+        ui.runOnIdle { typing=false; ime.insets=WindowInsets(bottom=350) }
+        ui.mainClock.advanceTimeBy(1000)
+        ui.runOnIdle { assertEquals(setOf(true),mounted); ime.insets=WindowInsets(bottom=0) }
+        ui.mainClock.advanceTimeBy(1000)
+        ui.runOnIdle { assertEquals(setOf(false),mounted) }
     }
 
     @Test fun closingKeepsCompactDockUntilBounceFinishes() {

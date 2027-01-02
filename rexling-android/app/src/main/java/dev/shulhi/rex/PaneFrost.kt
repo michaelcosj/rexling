@@ -1,6 +1,7 @@
 package dev.shulhi.rex
 
 import android.os.Build
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -382,6 +383,18 @@ internal fun collapsedChromeTint(surface: Color): Color =
         capture=visible
     }
     return visible || capture
+}
+
+/** Fade scrolled content toward the pane background, keeping the controls above it crisp. */
+internal val LocalFooterDrawsFade=compositionLocalOf { false }
+
+@Composable internal fun BoxScope.DockContentFade(surface: Color, clearance: Dp) {
+    if(clearance <= 0.dp || LocalFooterDrawsFade.current) return
+    val fade = remember(surface) {
+        Brush.verticalGradient(0f to surface.copy(alpha=0f), .35f to surface.copy(alpha=.48f),
+            .72f to surface.copy(alpha=.78f), 1f to surface.copy(alpha=.90f))
+    }
+    Spacer(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(clearance + 8.dp).background(fade))
 }
 
 internal fun Modifier.surfaceEdgeFade(surface: Color, atTop: Boolean): Modifier {
